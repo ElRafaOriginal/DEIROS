@@ -5,6 +5,8 @@
 #  · Datos de prueba FICTICIOS (ningún cliente real): 6 coches, propietario, clientes, presupuestos y movimientos.
 #  · Fecha y reloj fijos: 20/11/2026 10:00 en Madrid (se puede cambiar por prueba con new_context(..., fecha=...)).
 #  · jsPDF, xlsx y fuentes servidos desde tests/.cache/ (ver vendor.py); precios de carburante falsos.
+#  · Detector de matrículas (#172): onnxruntime-web desde tests/.cache/ y el modelo desde modelos/matriculas.onnx del repo, en
+#    https://deiros.local/modelos/… (con file:// el navegador no deja leer modelos/ con fetch): open_app lo apunta ahí (MT_LOCAL).
 # Uso desde una prueba:  import harness as H  ·  with H.playwright() as p: br=H.launch(p); ctx,pg=H.open_app(br)
 import os,sys,re,json,copy,datetime
 
@@ -115,6 +117,11 @@ _FONT_CSS=("".join("@font-face{font-family:'Syne';src:url(https://fonts.local/sy
            "".join("@font-face{font-family:'JetBrains Mono';src:url(https://fonts.local/jbm-%d.woff2) format('woff2');font-weight:%d}"%(w,w) for w in (400,500,600))+
            "@font-face{font-family:'Doto';src:url(https://fonts.local/doto-900.woff2) format('woff2');font-weight:100 900}")
 _vendor_ok=[False]
+# Modelo de matrículas (#172): el de la copia que se prueba (DEIROS_INDEX) o, si no tiene, el del repo
+MODELO=next((p for p in (os.path.join(os.path.dirname(INDEX),'modelos','matriculas.onnx'),os.path.join(REPO,'modelos','matriculas.onnx')) if os.path.isfile(p)),'')
+MODELO_URL='https://deiros.local/modelos/matriculas.onnx'
+MT_LOCAL="typeof MT_CFG==='object'&&(MT_CFG.model=%s)"%json.dumps(MODELO_URL)
+_CORS={'Access-Control-Allow-Origin':'*'}
 def prepare():
     """Prepara la caché de librerías (una vez por proceso)."""
     if not _vendor_ok[0]:
@@ -132,6 +139,13 @@ def make_route(stub=None):
             if k in u:
                 if vendor.have(f):return r.fulfill(path=vendor.path(f),content_type='text/javascript')
                 return r.fulfill(body='',content_type='text/javascript')
+        if u.startswith('https://cdn.jsdelivr.net/npm/onnxruntime-web@'):
+            f=u.rsplit('/',1)[1]
+            if vendor.have(f):return r.fulfill(path=vendor.path(f),content_type='application/wasm' if f.endswith('.wasm') else 'text/javascript',headers=_CORS)
+            return r.fulfill(status=404,body='',headers=_CORS)
+        if u==MODELO_URL:
+            if MODELO:return r.fulfill(path=MODELO,content_type='application/octet-stream',headers=_CORS)
+            return r.fulfill(status=404,body='',headers=_CORS)
         if 'fonts.googleapis' in u:return r.fulfill(body=_FONT_CSS,content_type='text/css')
         if u.startswith('https://fonts.local/'):
             f=u.rsplit('/',1)[1]
@@ -167,7 +181,7 @@ def open_app(br,data=None,extra='',theme='dark',company=True,wait=2000,errs=None
     pg=ctx.new_page()
     E=ERRS if errs is None else errs
     pg.on('pageerror',lambda e:E.append((tag+': ' if tag else '')+str(e)))
-    pg.goto('file://'+INDEX);pg.wait_for_timeout(wait)
+    pg.goto('file://'+INDEX);pg.wait_for_timeout(wait);pg.evaluate(MT_LOCAL)
     return ctx,pg
 
 # ───────────────────────── Resultados ─────────────────────────

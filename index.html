@@ -1786,6 +1786,31 @@ label.btn-sec.aj-up{width:100%;}
 .gx-ck input:not(:checked)~.f .phk{background:var(--bg2);color:transparent;border:1px solid var(--border2);}
 .gx-ck input:focus-visible~.f{outline:2px solid var(--amber);outline-offset:2px;}
 .gx-ck input:disabled~.f{opacity:.2;}
+/* #172 Matrículas tapadas al «Enviar fotos»: etiqueta bajo cada foto (texto + icono) y editor de recuadros; todo ≥ 44 px */
+.mt-c{display:grid;gap:4px;min-width:0;align-content:start;}
+.mt-tag{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:44px;padding:0 3px;border:1px solid var(--border2);border-radius:10px;font-family:var(--mono);font-size:10px;letter-spacing:0;text-transform:uppercase;color:var(--text2);white-space:nowrap;overflow:hidden;}
+.mt-tag span{overflow:hidden;text-overflow:ellipsis;}
+.mt-tag .ico{flex:none;width:12px;height:12px;}
+.mt-tag.t{color:var(--text);}
+.mt-tag.w{border:1.5px solid var(--amber);color:var(--amber);background:var(--acc-s);font-weight:600;}
+.mt-tag:focus-visible{outline:2px solid var(--amber);outline-offset:2px;}
+.mt-w{overflow:auto;max-height:52dvh;border-radius:12px;background:var(--bg3);overscroll-behavior:contain;}
+.mt-s{position:relative;width:100%;touch-action:pan-x pan-y;user-select:none;-webkit-user-select:none;}
+.mt-w.z .mt-s{width:250%;}
+.mt-s img,.mt-s canvas{display:block;width:100%;height:auto;pointer-events:none;-webkit-user-drag:none;}
+.mt-s canvas{position:absolute;inset:0;height:100%;}
+.mt-s canvas[hidden],#mtBx[hidden]{display:none;}
+.mt-b{position:absolute;box-sizing:border-box;border:2px solid var(--amber);border-radius:4px;background:rgba(0,0,0,.12);touch-action:none;cursor:move;}
+.mt-b.on{border-width:3px;box-shadow:0 0 0 2px rgba(0,0,0,.55);}
+.mt-b.d{border-style:dashed;}
+.mt-h{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:nwse-resize;}
+.mt-h::after{content:'';width:18px;height:18px;border-radius:50%;background:var(--amber);border:2px solid var(--bg);box-sizing:border-box;}
+.mt-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
+.mt-3 .btn-sec{padding:0 6px;font-size:14px;}
+.mt-3 .btn-sec:disabled{opacity:.45;cursor:default;}
+.mt-nav{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px;align-items:center;}
+.mt-nav .btn-sec[aria-pressed=true],.mt-3 .btn-sec[aria-pressed=true]{border-color:var(--amber);color:var(--amber);}
+#mtSeg{margin:0 0 12px;}
 .fl-k.cv .d-ct,.fl-k.cv .fl-p{margin-right:108px;}
 .fl-cv{position:absolute;top:58px;right:20px;width:96px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--border2);background:var(--bg3);}
 .vg-cv{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;margin-bottom:10px;border-radius:10px;background:var(--bg3);}
@@ -2096,6 +2121,7 @@ info:'<circle cx="12" cy="12" r="9"/><path d="M12 10.5v6.5"/><rect class="f" x="
 // ── Acciones
 edit:'<path d="M15 4.5l4.5 4.5L9 19.5H4.5V15z"/><path d="M12.5 7l4.5 4.5"/>',
 trash:'<path d="M3.5 6.5h17M9 6.5V3.5h6v3M5.8 6.5l1 14h10.4l1-14M10 10.5v6M14 10.5v6"/>',
+plus:'<path d="M12 5v14M5 12h14"/>',
 check:'<path d="M4.5 12.5l5 5 10-10.5"/>',
 'check-circle':'<circle cx="12" cy="12" r="9"/><path d="M7.8 12.2l3 3 5.4-5.9"/>',
 ban:'<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
@@ -12459,41 +12485,56 @@ function _gxV(){
     +'<button type="button" class="btn-txt" onclick="_gxVClose()">Cerrar</button></div></div>';
   if(f&&!_gx.full[f.id])_fxImg(gid,f.id).then(s=>{if(!s)return;_gx.full[f.id]=s;const i=document.getElementById('gxVImg');if(i&&_gx.vid===v.id&&_gx.vp===t[0])i.src=s;}).catch(()=>{});
 }
-// ── «Enviar fotos»: hoja con las fotos marcadas (todas); los ficheros se preparan al abrirla para compartir en el mismo toque
+// ── «Enviar fotos»: hoja con las fotos marcadas (todas) y las matrículas tapadas (#172); cada fichero se prepara antes del último toque para compartir en el mismo toque
 function _gxMark(c){
   const x=c.getContext('2d'),fs=Math.max(14,Math.round(Math.max(c.width,c.height)*0.026)),p=Math.round(fs*0.75);
   x.save();x.font='800 '+fs+'px Syne,sans-serif';if('letterSpacing' in x)x.letterSpacing=Math.round(fs*0.12)+'px';
   x.textAlign='right';x.textBaseline='alphabetic';x.shadowColor='rgba(0,0,0,.5)';x.shadowBlur=Math.round(fs/3);x.fillStyle='rgba(255,255,255,.72)';
   x.fillText('DEIROS',c.width-p,c.height-p);x.restore();
 }
-async function _gxFile(v,f){
-  const src=await _fxImg(_gxId(v.id),f.id);if(!src)throw new Error('sin foto');
-  const im=await new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>ko(new Error('imagen no válida'));i.src=src;});
-  const c=_fxCanvas(im,im.naturalWidth,im.naturalHeight,1280);_gxMark(c);
+// La foto de 1280 px que se envía: matrículas tapadas (B: recuadros relativos; vacío o null = sin tapar, #172) y sello «DEIROS»
+async function _gxFile(v,f,B){
+  const im=await _mtImg(v,f);
+  const c=_fxCanvas(im,im.naturalWidth,im.naturalHeight,1280);if(B&&B.length)_mtCensor(c,B);_gxMark(c);
   const b=await new Promise(ok=>c.toBlob(ok,'image/jpeg',0.82));if(!b)throw new Error('no se pudo preparar');
   const N=s=>String(s==null?'':s).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9-]+/g,'_').replace(/^_+|_+$/g,'');
   return new File([b],'Deiros-'+(N(v.name)||'coche')+'-'+String(f.pos).padStart(2,'0')+'.jpg',{type:'image/jpeg',lastModified:Date.parse(f.at)||Date.now()});
 }
+// Hoja: selector «Tapar matrículas / Sin tapar» (siempre empieza en tapar), cada foto con su etiqueta de matrículas (toca → editor)
+// y la barra de abajo. Se busca en orden y cada fichero se prepara en cuanto su foto está lista, para compartir en el mismo toque.
 function _gxSend(vid){
   const v=(V||[]).find(x=>x.id===vid);if(!v)return;
   const g=_fx.A[_gxId(vid)],F=((g&&g.fotos)||[]).slice().sort((p,q)=>p.pos-q.pos);if(!F.length)return;
-  _gx.sv=vid;_gx.sf={};const seq=++_gx.ss;
+  _gx.sv=vid;_gx.sf={};++_gx.ss;_mtStart(F);
   openSheet('<div class="d-ch al-ch"><span class="q ac">Galería</span><span class="q">'+F.length+' de 8</span></div>'
     +'<div class="stitle">Enviar fotos</div><div class="d-meta">'+esc(v.name)+' · '+esc(v.plate)+'</div>'
-    +'<p class="d-hint fx-mb">Quita las que no quieras enviar. Salen en grande, con un sello discreto «DEIROS».</p>'
-    +'<div class="ph-g gx-g" id="gxSG">'+F.map(f=>{const t=GX_T[f.pos-1]||GX_T[0];return '<label class="ph-t ok gx-ck"><input type="checkbox" checked data-p="'+f.pos+'" onchange="_gxSendBar()" aria-label="'+esc(String(f.pos).padStart(2,'0')+' '+t[2])+'"/>'
-      +'<span class="f"><img src="'+esc(_fxSrc(f.th))+'" alt=""><span class="phk">'+ico('check')+'</span></span><span class="l"><em>'+String(f.pos).padStart(2,'0')+'</em>'+esc(t[1])+'</span></label>';}).join('')+'</div>'
+    +'<p class="d-hint fx-mb">Quita las que no quieras enviar. Salen en grande, con un sello discreto «DEIROS» y las matrículas tapadas. Toca la etiqueta de una foto para revisar sus recuadros.</p>'
+    +'<div class="d-seg" id="mtSeg" role="group" aria-label="Matrículas"><button type="button" aria-pressed="true" onclick="_mtMode(1)">'+ico('eye-off')+' Tapar matrículas</button><button type="button" aria-pressed="false" onclick="_mtMode(0)">'+ico('eye')+' Sin tapar</button></div>'
+    +'<div class="ph-g gx-g" id="gxSG">'+F.map(f=>{const t=GX_T[f.pos-1]||GX_T[0];return '<div class="mt-c"><label class="ph-t ok gx-ck"><input type="checkbox" checked data-p="'+f.pos+'" onchange="_gxSendBar()" aria-label="'+esc(String(f.pos).padStart(2,'0')+' '+t[2])+'"/>'
+      +'<span class="f"><img src="'+esc(_fxSrc(f.th))+'" alt="" data-f="'+esc(f.id)+'"><span class="phk">'+ico('check')+'</span></span><span class="l"><em>'+String(f.pos).padStart(2,'0')+'</em>'+esc(t[1])+'</span></label>'
+      +'<button type="button" class="mt-tag" id="mtT'+f.pos+'" onclick="_mtEdit('+f.pos+')"></button></div>';}).join('')+'</div>'
     +'<div class="ph-bar" id="gxSB"></div>');
-  _gxSendBar();
-  (async()=>{for(const f of F){if(_gx.ss!==seq)return;let r=null;try{r=await _gxFile(v,f);}catch(e){console.warn('[galería]',e);}if(_gx.ss!==seq)return;_gx.sf[f.pos]=r;_gxSendBar();}})();
+  F.forEach(_mtTag);_gxSendBar();_mtKick();
 }
 function _gxSendBar(){
   const el=document.getElementById('gxSB');if(!el)return;
   const I=[...document.querySelectorAll('#gxSG input')];
   I.forEach(i=>{if(_gx.sf[i.dataset.p]===null&&!i.disabled){i.checked=false;i.disabled=true;}});
-  const C=I.filter(i=>i.checked),n=C.length,w=C.filter(i=>_gx.sf[i.dataset.p]===undefined).length,bad=I.filter(i=>i.disabled).length,all=n===I.length-bad;
-  el.innerHTML='<button type="button" class="btn-pri" onclick="_gxSendGo()"'+(n&&!w?'':' disabled')+'>'+ico('send')+' '+(w?'Preparando '+(n-w)+' de '+n+'…':n?'Enviar '+n+(n===1?' foto':' fotos'):'Marca alguna foto')+'</button>'
-    +(bad?'<p class="ph-w">'+ico('alert')+'<span>'+(bad===1?'Una foto no está':bad+' fotos no están')+' en este móvil y sin conexión no se '+(bad===1?'puede':'pueden')+' leer.</span></p>':'')
+  const C=I.filter(i=>i.checked),n=C.length,P=C.map(i=>Number(i.dataset.p)),bad=I.filter(i=>i.disabled).length,all=n===I.length-bad;
+  const busy=_mt.tap?P.filter(p=>_mtS(p).s==='busy').length:0,rv=_mt.tap?P.filter(p=>_mtRev(_mtS(p))):[],w=P.filter(p=>!_mtReady(p)).length;
+  let t,on='_gxSendGo()',ok=n>0&&!w,ic='send';
+  if(!n)t='Marca alguna foto';
+  else if(busy&&_mt.ld)t='Preparando el detector… '+_mt.pct+' %';
+  else if(busy)t='Buscando matrículas… '+(n-busy)+' de '+n;
+  else if(rv.length){t='Revisa '+(rv.length===1?'1 foto':rv.length+' fotos')+' para enviar';on='_mtEdit('+rv[0]+')';ok=true;ic='alert';}
+  else if(w)t='Preparando '+(n-w)+' de '+n+'…';
+  else{t='Enviar '+n+(n===1?' foto':' fotos')+(_mt.tap?'':' sin tapar');if(!_mt.tap)ic='eye';}
+  const W=[];
+  if(_mt.tap&&_mt.fail)W.push(_mt.fail);
+  if(rv.length)W.push(rv.length===1?'Una foto tiene una matrícula dudosa o sin buscar: ábrela, ajusta los recuadros y pulsa «Listo».':rv.length+' fotos tienen una matrícula dudosa o sin buscar: ábrelas, ajusta los recuadros y pulsa «Listo».');
+  if(bad)W.push((bad===1?'Una foto no está':bad+' fotos no están')+' en este móvil y sin conexión no se '+(bad===1?'puede':'pueden')+' leer.');
+  el.innerHTML='<button type="button" class="btn-pri'+(rv.length?' mt-rv':'')+'" onclick="'+on+'"'+(ok?'':' disabled')+'>'+ico(ic)+' '+t+'</button>'
+    +W.map(x=>'<p class="ph-w">'+ico('alert')+'<span>'+esc(x)+'</span></p>').join('')
     +'<div class="row"><button type="button" class="btn-txt" onclick="_gxSendAll()">'+(all?'Quitar todas':'Marcar todas')+'</button><button type="button" class="btn-txt" onclick="closeSheet()">Cancelar</button></div>';
 }
 function _gxSendAll(){const I=[...document.querySelectorAll('#gxSG input:not(:disabled)')],on=!I.every(i=>i.checked);I.forEach(i=>{i.checked=on;});_gxSendBar();}
@@ -12501,14 +12542,268 @@ function _gxDl(L){
   L.forEach((f,k)=>setTimeout(()=>{const u=URL.createObjectURL(f),a=document.createElement('a');a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);},k*400));
   _saveToast('Este navegador no deja compartir fotos: se descargan ('+L.length+(L.length===1?' foto).':' fotos).'),'w');
 }
-// Comparte en el mismo toque (los ficheros ya están listos); si no se puede compartir o falla, se descargan
+// Comparte en el mismo toque (los ficheros ya están listos); si no se puede compartir o falla, se descargan.
+// No sigue si falta algún fichero o, con «Tapar matrículas», si alguna foto marcada está en «Revisa» (abre el editor en esa foto).
 function _gxSendGo(){
   const v=(V||[]).find(x=>x.id===_gx.sv);if(!v)return;
-  const L=[...document.querySelectorAll('#gxSG input:checked')].map(i=>_gx.sf[i.dataset.p]).filter(Boolean);if(!L.length)return;
+  const P=[...document.querySelectorAll('#gxSG input:checked')].map(i=>Number(i.dataset.p));if(!P.length||P.some(p=>!_mtReady(p)))return;
+  const rv=_mt.tap?P.filter(p=>_mtRev(_mtS(p))):[];if(rv.length){_mtEdit(rv[0]);return;}
+  const L=P.map(p=>_gx.sf[p]).filter(Boolean);if(!L.length)return;
   let can=false;try{can=typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:L});}catch(e){}
   if(!can){_gxDl(L);closeSheet();return;}
   navigator.share({files:L,title:v.name}).then(()=>closeSheet()).catch(e=>{if(!e||e.name!=='AbortError'){_gxDl(L);closeSheet();}});
 }
+// ═══════════════════════════════════════════════════════════ MATRÍCULAS TAPADAS AL «ENVIAR FOTOS» (#172)
+// Solo en la galería del coche; las fotos de entrega y devolución (actas) no se tapan. La foto guardada no cambia: se tapa el
+// fichero que se envía. Detector en el móvil, sin mandar fotos a nadie: YOLOv9-t de matrículas (open-image-models, MIT; ver
+// modelos/NOTICE.txt) en modelos/matriculas.onnx y onnxruntime-web 1.31.1 (MIT, WASM, 1 hilo) desde jsDelivr con versión fija.
+// Se descargan la primera vez (≈ 12 MB) y, tras comprobar su SHA-256, se guardan en la Cache API «deiros-detector-v1»: después
+// funciona sin conexión. Si no se pueden descargar (sin red la primera vez) o no coinciden, las fotos 1–6 quedan en «Revisa».
+// Recuadros: {x,y,w,h} relativos (0–1) a la foto, con el margen ya puesto (lo que se ve es lo que se tapa); c = confianza.
+// Estado por foto (_mt.B[idFoto]): s = busy (por buscar) · ok · dud (alguna < 50 %) · none · err (sin detector) · int (interior,
+// no se busca) · man (cambiada a mano antes de buscar) · sv (guardada, PR 2); rev = revisada en el editor.
+const MT_CFG={ort:'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.bundle.min.mjs',
+  wasm:'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.wasm',model:'modelos/matriculas.onnx',
+  sha:{ort:'51bd7168175767324ab0acfcfc4ca94a096a3826e3ebac9ccc4f195eb865f8dd',wasm:'4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d',model:'746fdd358ec110418775d7c9d8d07910d48b1a21471f92bf4421f6510d6daade'},
+  kb:{ort:77,wasm:14501,model:7617},cache:'deiros-detector-v1',S:512,thr:0.25,dud:0.5,mx:0.12,my:0.25,max:6,auto:6};
+let _mt={ort:null,ses:null,p:null,ld:false,pct:0,fail:'',run:false,again:false,t:null,F:[],B:{},img:{},ver:{},fv:{},tap:true,ep:0,sel:-1,zoom:false,view:false,drag:null};
+// ── PR 2 (#172): los recuadros revisados se guardarán en fotos[i].mat del índice de la galería, con este formato:
+//   mat = {rev:true, b:[{x,y,w,h}, …]} (relativos 0–1, 4 decimales, como mucho 6). Aquí todavía no se lee ni se escribe.
+function _mtR4(n){return Math.round(Math.min(1,Math.max(0,Number(n)||0))*10000)/10000;}
+function _mtMat(s){return {rev:true,b:((s&&s.b)||[]).slice(0,MT_CFG.max).map(b=>({x:_mtR4(b.x),y:_mtR4(b.y),w:_mtR4(b.w),h:_mtR4(b.h)}))};}
+function _mtFromMat(m){
+  if(!m||typeof m!=='object'||m.rev!==true||!Array.isArray(m.b)||m.b.length>MT_CFG.max)return null;
+  const ok=b=>b&&['x','y','w','h'].every(k=>typeof b[k]==='number'&&b[k]>=0&&b[k]<=1)&&b.w>0&&b.h>0&&b.x+b.w<=1.0001&&b.y+b.h<=1.0001;
+  return m.b.every(ok)?{rev:true,b:m.b.map(b=>({x:b.x,y:b.y,w:b.w,h:b.h}))}:null;
+}
+function _mtSaved(f){return null;}         // PR 2: return _mtFromMat(f.mat);
+function _mtPersist(vid,f,s){}             // PR 2: f.mat=_mtMat(s) y guardar el índice con _gxSave
+// ── Estado de la hoja
+function _mtStart(F){
+  clearTimeout(_mt.t);
+  Object.assign(_mt,{F:F,B:{},img:{},ver:{},fv:{},tap:true,fail:'',again:false,ep:0,sel:-1,zoom:false,view:false,drag:null});
+  F.forEach(f=>{const sv=_mtSaved(f);_mt.B[f.id]=sv?{b:sv.b,s:'sv',rev:true}:{b:[],s:f.pos>MT_CFG.auto?'int':'busy',rev:false};_mt.ver[f.id]=0;});
+}
+function _mtF(p){return (_mt.F||[]).find(f=>f.pos===Number(p))||null;}
+function _mtS(p){const f=_mtF(p);return (f&&_mt.B[f.id])||{b:[],s:'none',rev:true};}
+function _mtRev(s){return !!s&&!s.rev&&(s.s==='dud'||s.s==='err');}
+function _mtWant(p){const f=_mtF(p);return _mt.tap&&f?_mt.ver[f.id]:-1;} // versión de fichero que hace falta (-1: sin tapar)
+function _mtReady(p){return !!_gx.sf[p]&&_mt.fv[p]===_mtWant(p);}
+function _mtLive(seq){const s=document.getElementById('SH');return _gx.ss===seq&&!!document.getElementById('gxSG')&&!!s&&s.classList.contains('open');}
+function _mtImg(v,f){
+  if(_mt.img[f.id])return _mt.img[f.id];
+  const p=_fxImg(_gxId(v.id),f.id).then(src=>{if(!src)throw new Error('sin foto');return new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>ko(new Error('imagen no válida'));i.src=src;});});
+  _mt.img[f.id]=p;p.catch(()=>{if(_mt.img[f.id]===p)delete _mt.img[f.id];});return p;
+}
+// Bucle de la hoja: busca en orden (fotos 1–6) y prepara cada fichero (tapado o sin tapar) en cuanto su foto está lista
+function _mtKick(){_mt.again=true;if(!_mt.run)_mtLoop();}
+async function _mtLoop(){
+  _mt.run=true;
+  try{
+    while(_mt.again){
+      _mt.again=false;const seq=_gx.ss,v=(V||[]).find(x=>x.id===_gx.sv);if(!v||!_mtLive(seq))break;
+      for(const f of _mt.F.slice()){
+        if(!_mtLive(seq))break;
+        let im=null;try{im=await _mtImg(v,f);}catch(e){console.warn('[galería]',e);}
+        if(!_mtLive(seq))break;
+        const s=_mt.B[f.id];
+        if(!im){_gx.sf[f.pos]=null;if(s.s==='busy')s.s='none';_mtTag(f);_gxSendBar();continue;}
+        if(s.s==='busy'&&_mt.tap){ // con «Sin tapar» no se busca (se buscará si se vuelve a «Tapar»)
+          let R=null;
+          if(!_mt.fail){try{R=await _mtDetect(im);}catch(e){console.warn('[matrículas]',e);if(!_mt.ses)_mt.fail=_mtFailTxt(e);}}
+          if(!_mtLive(seq))break;
+          if(s.s==='busy'){s.b=R||[];s.s=!R?'err':!R.length?'none':R.some(b=>b.c<MT_CFG.dud)?'dud':'ok';_mt.ver[f.id]++;}
+          if(_mt.fail)_mt.F.forEach(x=>{const y=_mt.B[x.id];if(y.s==='busy'){y.s='err';_mtTag(x);}});
+          _mtTag(f);_mtThumb(f);_gxSendBar();
+        }
+        const want=_mtWant(f.pos);if(_mtReady(f.pos))continue;
+        let r=null;try{r=await _gxFile(v,f,want>=0?s.b:null);}catch(e){console.warn('[galería]',e);}
+        if(!_mtLive(seq))break;
+        if(want===_mtWant(f.pos)){_gx.sf[f.pos]=r;_mt.fv[f.pos]=want;}else _mt.again=true;
+        _gxSendBar();
+      }
+    }
+  }finally{_mt.run=false;}
+  clearTimeout(_mt.t);_mt.t=setTimeout(_mtFree,60000); // sin uso un minuto: se libera la memoria del detector
+}
+function _mtFree(){if(_mt.run)return;if(_mt.ses){try{_mt.ses.release();}catch(e){}_mt.ses=null;}const s=document.getElementById('SH');if(!s||!s.classList.contains('open')||!document.getElementById('gxSG'))_mt.img={};}
+function _mtFailTxt(e){
+  const m=String((e&&e.message)||'');
+  if(/huella/.test(m))return 'El detector de matrículas descargado no es el esperado y no se usa. Marca las matrículas a mano o envía sin tapar.';
+  if(navigator.onLine===false||/descarg|fetch|network|Failed/i.test(m))return 'No se ha podido descargar el detector de matrículas (hace falta conexión la primera vez). Marca las matrículas a mano o envía sin tapar.';
+  return 'El detector de matrículas no funciona en este móvil. Marca las matrículas a mano o envía sin tapar.';
+}
+// ── Detector: ficheros de la caché (o de la red, con su SHA-256) y sesión de onnxruntime-web
+async function _mtHex(buf){const h=await crypto.subtle.digest('SHA-256',buf);return [...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join('');}
+async function _mtGet(k,url,prog){
+  const key='https://deiros.detector/'+k+'/'+MT_CFG.sha[k];let c=null;
+  try{c=await caches.open(MT_CFG.cache);const r=await c.match(key);if(r){const b=await r.arrayBuffer();if(await _mtHex(b)===MT_CFG.sha[k])return b;await c.delete(key);}}catch(e){c=null;}
+  let r;try{r=await fetch(url,{cache:'no-cache'});}catch(e){throw new Error('No se pudo descargar '+k);}
+  if(!r.ok)throw new Error('No se pudo descargar '+k+' ('+r.status+')');
+  let b;
+  if(r.body&&r.body.getReader){const rd=r.body.getReader(),L=[];let n=0;for(;;){const x=await rd.read();if(x.done)break;L.push(x.value);n+=x.value.length;prog(n);}
+    const u=new Uint8Array(n);let o=0;L.forEach(a=>{u.set(a,o);o+=a.length;});b=u.buffer;}
+  else{b=await r.arrayBuffer();prog(b.byteLength);}
+  if(await _mtHex(b)!==MT_CFG.sha[k])throw new Error('La huella de '+k+' no coincide');
+  if(c){try{await c.put(key,new Response(b));if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});}catch(e){}}
+  return b;
+}
+function _mtLoad(){
+  if(_mt.ses)return Promise.resolve(_mt.ses);
+  if(_mt.p)return _mt.p;
+  _mt.p=(async()=>{
+    if(typeof WebAssembly!=='object'||!window.crypto||!crypto.subtle)throw new Error('Sin WebAssembly');
+    const T=MT_CFG.kb.ort+MT_CFG.kb.wasm+MT_CFG.kb.model,G={ort:0,wasm:0,model:0};
+    const pr=k=>n=>{G[k]=n;const p=Math.min(99,Math.floor((G.ort+G.wasm+G.model)/1024/T*100));if(p!==_mt.pct){_mt.pct=p;_gxSendBar();}};
+    _mt.ld=true;_mt.pct=0;_gxSendBar();
+    try{
+      const L=await Promise.all([_mtGet('ort',MT_CFG.ort,pr('ort')),_mtGet('wasm',MT_CFG.wasm,pr('wasm')),_mtGet('model',MT_CFG.model,pr('model'))]);
+      if(!_mt.ort){const u=URL.createObjectURL(new Blob([L[0]],{type:'text/javascript'}));try{_mt.ort=await import(u);}finally{URL.revokeObjectURL(u);}}
+      const o=_mt.ort;o.env.wasm.numThreads=1;o.env.wasm.proxy=false;o.env.wasm.wasmBinary=L[1];
+      _mt.ses=await o.InferenceSession.create(new Uint8Array(L[2]),{executionProviders:['wasm']});return _mt.ses;
+    }finally{_mt.ld=false;_mt.p=null;}
+  })();
+  return _mt.p;
+}
+function _mtClamp(b){const w=Math.min(1,Math.max(0.02,b.w)),h=Math.min(1,Math.max(0.012,b.h));return Object.assign({},b,{x:Math.min(1-w,Math.max(0,b.x)),y:Math.min(1-h,Math.max(0,b.y)),w:w,h:h});}
+// Busca en la foto (cualquier tamaño) y devuelve los recuadros relativos con el margen (+12 % a cada lado y +25 % arriba y abajo)
+async function _mtDetect(im){
+  const ses=await _mtLoad(),o=_mt.ort,S=MT_CFG.S,W=im.naturalWidth||im.width,H=im.naturalHeight||im.height,r=Math.min(S/W,S/H),nw=Math.round(W*r),nh=Math.round(H*r),L=Math.round((S-nw)/2-.1),T=Math.round((S-nh)/2-.1);
+  const c=document.createElement('canvas');c.width=S;c.height=S;const x=c.getContext('2d',{willReadFrequently:true});
+  x.fillStyle='rgb(114,114,114)';x.fillRect(0,0,S,S);x.drawImage(im,L,T,nw,nh);
+  const d=x.getImageData(0,0,S,S).data,n=S*S,t=new Float32Array(3*n);
+  for(let i=0;i<n;i++){t[i]=d[i*4]/255;t[n+i]=d[i*4+1]/255;t[2*n+i]=d[i*4+2]/255;}
+  const out=await ses.run({[ses.inputNames[0]]:new o.Tensor('float32',t,[1,3,S,S])}),y=out[ses.outputNames[0]],R=[];
+  for(let i=0;i<y.dims[0];i++){
+    const k=i*7,cf=y.data[k+6];if(!(cf>=MT_CFG.thr))continue;
+    const x1=(y.data[k+1]-L)/nw,y1=(y.data[k+2]-T)/nh,x2=(y.data[k+3]-L)/nw,y2=(y.data[k+4]-T)/nh,mx=(x2-x1)*MT_CFG.mx,my=(y2-y1)*MT_CFG.my;
+    const a=Math.max(0,x1-mx),b=Math.max(0,y1-my),e=Math.min(1,x2+mx),g=Math.min(1,y2+my);if(e-a<=0||g-b<=0)continue;
+    R.push(Object.assign(_mtClamp({x:a,y:b,w:e-a,h:g-b}),{c:Math.round(cf*100)/100}));
+  }
+  return R.sort((p,q)=>q.c-p.c).slice(0,MT_CFG.max);
+}
+// ── Tapar (irreversible): de cada recuadro solo quedan 3 colores medios (izquierda, centro, derecha), en degradado suave con un
+// poco de grano; el borde se difumina hacia fuera. Dentro del recuadro no queda nada de la imagen original.
+function _mtCensor(cv,B){
+  const W=cv.width,H=cv.height,x=cv.getContext('2d',{willReadFrequently:true});
+  (B||[]).forEach((b,bi)=>{
+    const x0=Math.max(0,Math.floor(b.x*W)),y0=Math.max(0,Math.floor(b.y*H)),x1=Math.min(W,Math.ceil((b.x+b.w)*W)),y1=Math.min(H,Math.ceil((b.y+b.h)*H)),w=x1-x0,h=y1-y0;if(w<2||h<2)return;
+    const f=Math.max(2,Math.round(Math.min(w,h)*0.35)),X0=Math.max(0,x0-f),Y0=Math.max(0,y0-f),X1=Math.min(W,x1+f),Y1=Math.min(H,y1+f),WW=X1-X0;
+    const im=x.getImageData(X0,Y0,WW,Y1-Y0),d=im.data,M=[[0,0,0,0],[0,0,0,0],[0,0,0,0]];
+    for(let yy=y0;yy<y1;yy++)for(let xx=x0;xx<x1;xx++){const s=Math.min(2,Math.floor((xx-x0)*3/w)),i=((yy-Y0)*WW+xx-X0)*4;M[s][0]+=d[i];M[s][1]+=d[i+1];M[s][2]+=d[i+2];M[s][3]++;}
+    const C=M.map(m=>[m[0]/m[3],m[1]/m[3],m[2]/m[3]]);let sd=(bi+1)*9301+w*7+h;
+    const rnd=()=>{sd=(sd*16807)%2147483647;return sd/2147483647;};
+    for(let yy=Y0;yy<Y1;yy++)for(let xx=X0;xx<X1;xx++){
+      const dx=xx<x0?x0-xx:xx>=x1?xx-x1+1:0,dy=yy<y0?y0-yy:yy>=y1?yy-y1+1:0,q=Math.max(0,1-Math.hypot(dx,dy)/f),a=q*q*(3-2*q);if(a<=0)continue;
+      const u=Math.min(2,Math.max(0,(xx-x0+.5)/w*3-.5)),k=Math.min(1,Math.floor(u)),t=u-k,z=(rnd()-.5)*6,i=((yy-Y0)*WW+xx-X0)*4;
+      for(let ch=0;ch<3;ch++)d[i+ch]=Math.round((C[k][ch]*(1-t)+C[k+1][ch]*t+z)*a+d[i+ch]*(1-a));
+    }
+    x.putImageData(im,X0,Y0);
+  });
+  return cv;
+}
+// ── Etiqueta y miniatura de cada foto en la hoja (texto + icono, no solo color)
+function _mtLab(s){
+  if(s.s==='busy')return ['hourglass','Buscando',''];
+  if(_mtRev(s))return ['alert','Revisa','w'];
+  const n=s.b.length;if(n)return ['eye-off',n+(n===1?' tapada':' tapadas'),'t'];
+  return s.s==='int'&&!s.rev?['info','Interior','']:['check','Ninguna',''];
+}
+function _mtTag(f){
+  const el=document.getElementById('mtT'+f.pos);if(!el)return;const s=_mt.B[f.id],L=_mtLab(s);
+  el.className='mt-tag'+(L[2]?' '+L[2]:'');el.innerHTML=ico(L[0])+'<span>'+L[1]+'</span>';
+  el.setAttribute('aria-label','Matrículas de la foto '+String(f.pos).padStart(2,'0')+': '+L[1]+'. Revisar recuadros');
+}
+function _mtThumb(f){
+  const el=document.querySelector('#gxSG img[data-f="'+f.id+'"]');if(!el)return;const s=_mt.B[f.id],th=_fxSrc(f.th);
+  if(!_mt.tap||!s.b.length){el.src=th;return;}
+  const i=new Image();i.onload=()=>{const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;c.getContext('2d').drawImage(i,0,0);_mtCensor(c,s.b);el.src=c.toDataURL('image/jpeg',0.8);};i.src=th;
+}
+function _mtMode(on){
+  _mt.tap=!!on;document.querySelectorAll('#mtSeg button').forEach((b,k)=>b.setAttribute('aria-pressed',String(k===(on?0:1))));
+  _mt.F.forEach(_mtThumb);_gxSendBar();_mtKick();
+}
+// ── Editor de recuadros (pantalla completa): mover (arrastrar el recuadro), tamaño (tiradores de 44 px), Añadir, Quitar, Ampliar,
+// «Ver cómo sale», ‹ › entre fotos y Listo. Salir de una foto (Listo, ‹, › o cerrar) la deja revisada.
+function _mtList(){return (_mt.F||[]).filter(f=>_gx.sf[f.pos]!==null);}
+function _mtEdit(p){const f=_mtF(p);if(!f||_gx.sf[f.pos]===null)return;_mt.ep=f.pos;_mt.sel=-1;_mt.zoom=false;_mt.view=false;_mt.drag=null;_mtE();}
+function _mtCur(){const f=_mtF(_mt.ep);return f?_mt.B[f.id]:null;}
+function _mtE(){
+  const v=(V||[]).find(x=>x.id===_gx.sv),f=_mtF(_mt.ep);if(!v||!f){_mtEClose();return;}
+  const t=GX_T[f.pos-1]||GX_T[0],L=_mtList(),k=L.indexOf(f),im=_mt.img[f.id];
+  let o=document.getElementById('mtE');
+  if(!o){o=document.createElement('div');o.id='mtE';o.className='fx-v';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');o.setAttribute('aria-label','Matrículas de la foto');document.body.appendChild(o);}
+  o.innerHTML='<div class="fx-in"><div class="d-ch"><span class="q ac">'+esc(String(f.pos).padStart(2,'0')+' · '+t[1])+' · '+(k+1)+' de '+L.length+'</span><button type="button" class="d-ib" aria-label="Cerrar" onclick="_mtEClose()">'+ico('close')+'</button></div>'
+    +'<div><div class="stitle">Matrículas</div><div class="d-meta">'+esc(t[2])+'</div><div class="d-meta" id="mtEM"></div></div>'
+    +'<div class="mt-w'+(_mt.zoom?' z':'')+'" id="mtW"><div class="mt-s" id="mtS"><img id="mtImg" alt="'+esc(t[2])+'" src="'+esc(_fxSrc(f.th))+'"/><canvas id="mtPv" hidden></canvas><div id="mtBx"></div></div></div>'
+    +'<div class="d-acts"><div class="mt-3"><button type="button" class="btn-sec" id="mtAdd" onclick="_mtAdd()">'+ico('plus')+' Añadir</button><button type="button" class="btn-sec" id="mtDel" onclick="_mtDel()">'+ico('trash')+' Quitar</button><button type="button" class="btn-sec" id="mtZ" aria-pressed="'+_mt.zoom+'" onclick="_mtZoom()">'+ico('search')+' '+(_mt.zoom?'Entera':'Ampliar')+'</button></div>'
+    +'<div class="mt-nav"><button type="button" class="d-ib" aria-label="Foto anterior" onclick="_mtGo(-1)">'+ico('arrow-left')+'</button><button type="button" class="btn-sec" id="mtVw" aria-pressed="'+_mt.view+'" onclick="_mtView()">'+ico(_mt.view?'eye':'eye-off')+' '+(_mt.view?'Ver recuadros':'Ver cómo sale')+'</button><button type="button" class="d-ib" aria-label="Foto siguiente" onclick="_mtGo(1)">'+ico('chevron')+'</button></div>'
+    +'<button type="button" class="btn-pri" onclick="_mtEClose()">'+ico('check')+' Listo</button></div></div>';
+  const S=document.getElementById('mtS');S.addEventListener('pointerdown',_mtPD);S.addEventListener('pointermove',_mtPM);S.addEventListener('pointerup',_mtPU);S.addEventListener('pointercancel',_mtPU);
+  const set=i=>{const x=document.getElementById('mtImg');if(x&&_mt.ep===f.pos){x.src=i.src;_mtView(_mt.view);}};
+  if(im&&im.then)im.then(set).catch(()=>{});else _mtImg(v,f).then(set).catch(()=>{});
+  _mtBoxes();
+}
+function _mtMeta(){
+  const el=document.getElementById('mtEM'),s=_mtCur();if(!el||!s)return;const n=s.b.length,lo=s.b.filter(b=>b.c!=null&&b.c<MT_CFG.dud);
+  el.textContent=s.s==='busy'?'Buscando matrículas…':s.s==='err'&&!n?'No se ha podido buscar: añade un recuadro por cada matrícula que se vea.'
+    :lo.length&&!s.rev?'Matrícula dudosa ('+Math.round(lo[0].c*100)+' %): comprueba el recuadro.':n?(n===1?'1 matrícula tapada':n+' matrículas tapadas')+' · toca un recuadro para moverlo o cambiar su tamaño.':'Sin matrículas. Si ves alguna, pulsa «Añadir».';
+  const a=document.getElementById('mtAdd'),d=document.getElementById('mtDel');if(a)a.disabled=_mt.view||n>=MT_CFG.max;if(d)d.disabled=_mt.view||_mt.sel<0||_mt.sel>=n;
+}
+function _mtBoxes(){
+  const el=document.getElementById('mtBx'),s=_mtCur();if(!el||!s)return;
+  el.hidden=_mt.view;
+  el.innerHTML=s.b.map((b,i)=>'<div class="mt-b'+(i===_mt.sel?' on':'')+(b.c!=null&&b.c<MT_CFG.dud&&!s.rev?' d':'')+'" data-i="'+i+'" role="button" aria-label="Matrícula '+(i+1)+'" style="left:'+(b.x*100)+'%;top:'+(b.y*100)+'%;width:'+(b.w*100)+'%;height:'+(b.h*100)+'%">'
+    +(i===_mt.sel?['nw','ne','sw','se'].map(h=>'<i class="mt-h" data-h="'+h+'" style="left:'+(h[1]==='w'?0:100)+'%;top:'+(h[0]==='n'?0:100)+'%"></i>').join(''):'')+'</div>').join('');
+  _mtMeta();
+}
+function _mtPD(e){
+  if(_mt.view)return;const bx=e.target.closest('.mt-b'),s=_mtCur();if(!s)return;
+  if(!bx){if(_mt.sel>=0){_mt.sel=-1;_mtBoxes();}return;}
+  e.preventDefault();const i=Number(bx.dataset.i),R=document.getElementById('mtImg').getBoundingClientRect();
+  _mt.sel=i;_mt.drag={i:i,h:e.target.dataset.h||'',x:e.clientX,y:e.clientY,b0:Object.assign({},s.b[i]),W:R.width||1,H:R.height||1,m:false};
+  try{document.getElementById('mtS').setPointerCapture(e.pointerId);}catch(er){}
+  _mtBoxes();
+}
+function _mtPM(e){
+  const d=_mt.drag,s=_mtCur();if(!d||!s)return;e.preventDefault();
+  const dx=(e.clientX-d.x)/d.W,dy=(e.clientY-d.y)/d.H,b=d.b0;let x0=b.x,y0=b.y,x1=b.x+b.w,y1=b.y+b.h;
+  if(!d.h){const nx=Math.min(1-b.w,Math.max(0,b.x+dx)),ny=Math.min(1-b.h,Math.max(0,b.y+dy));x0=nx;y0=ny;x1=nx+b.w;y1=ny+b.h;}
+  else{if(d.h[1]==='w')x0=Math.min(x1-0.02,Math.max(0,x0+dx));if(d.h[1]==='e')x1=Math.max(x0+0.02,Math.min(1,x1+dx));if(d.h[0]==='n')y0=Math.min(y1-0.012,Math.max(0,y0+dy));if(d.h[0]==='s')y1=Math.max(y0+0.012,Math.min(1,y1+dy));}
+  const nb=Object.assign({},b,{x:x0,y:y0,w:x1-x0,h:y1-y0});s.b[d.i]=nb;d.m=true;
+  const el=document.querySelector('#mtBx .mt-b[data-i="'+d.i+'"]');if(el){el.style.left=nb.x*100+'%';el.style.top=nb.y*100+'%';el.style.width=nb.w*100+'%';el.style.height=nb.h*100+'%';}
+}
+function _mtPU(){const d=_mt.drag;_mt.drag=null;if(d&&d.m)_mtChanged();}
+function _mtChanged(){
+  const f=_mtF(_mt.ep),s=_mtCur();if(!f||!s)return;
+  if(s.s==='busy')s.s='man';_mt.ver[f.id]=(_mt.ver[f.id]||0)+1;
+  _mtBoxes();_mtTag(f);_mtThumb(f);_gxSendBar();_mtKick();
+}
+function _mtAdd(){
+  const s=_mtCur(),im=document.getElementById('mtImg');if(!s||_mt.view||s.b.length>=MT_CFG.max)return;
+  const r=im&&im.naturalWidth?im.naturalWidth/im.naturalHeight:4/3,w=0.25,h=Math.max(0.012,w*r/4.7),W=document.getElementById('mtW');
+  let cx=0.5,cy=0.5;if(_mt.zoom&&W&&W.scrollWidth){cx=(W.scrollLeft+W.clientWidth/2)/W.scrollWidth;cy=(W.scrollTop+W.clientHeight/2)/W.scrollHeight;}
+  s.b.push(_mtClamp({x:cx-w/2,y:cy-h/2,w:w,h:h}));_mt.sel=s.b.length-1;_mtChanged();
+}
+function _mtDel(){const s=_mtCur();if(!s||_mt.view||_mt.sel<0||_mt.sel>=s.b.length)return;s.b.splice(_mt.sel,1);_mt.sel=-1;_mtChanged();}
+function _mtZoom(){
+  _mt.zoom=!_mt.zoom;const W=document.getElementById('mtW'),z=document.getElementById('mtZ'),s=_mtCur();if(!W)return;
+  W.classList.toggle('z',_mt.zoom);if(z){z.setAttribute('aria-pressed',String(_mt.zoom));z.innerHTML=ico('search')+' '+(_mt.zoom?'Entera':'Ampliar');}
+  const b=s&&(s.b[_mt.sel]||s.b[0]);
+  if(_mt.zoom&&b){W.scrollLeft=(b.x+b.w/2)*W.scrollWidth-W.clientWidth/2;W.scrollTop=(b.y+b.h/2)*W.scrollHeight-W.clientHeight/2;}
+}
+function _mtView(on){
+  _mt.view=on===undefined?!_mt.view:!!on;const c=document.getElementById('mtPv'),im=document.getElementById('mtImg'),b=document.getElementById('mtVw'),s=_mtCur();
+  if(b){b.setAttribute('aria-pressed',String(_mt.view));b.innerHTML=ico(_mt.view?'eye':'eye-off')+' '+(_mt.view?'Ver recuadros':'Ver cómo sale');}
+  if(c){c.hidden=!_mt.view;if(_mt.view&&im&&im.naturalWidth&&s){c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext('2d').drawImage(im,0,0);_mtCensor(c,s.b);}}
+  if(_mt.view)_mt.sel=-1;_mtBoxes();
+}
+function _mtSeen(){
+  const f=_mtF(_mt.ep),s=_mtCur();if(!f||!s||s.s==='busy'||s.rev)return;
+  s.rev=true;_mtPersist(_gx.sv,f,s);_mtTag(f);_gxSendBar();
+}
+function _mtGo(d){const L=_mtList();if(!L.length)return;_mtSeen();const k=L.findIndex(f=>f.pos===_mt.ep);_mt.ep=L[(k+d+L.length)%L.length].pos;_mt.sel=-1;_mt.view=false;_mt.drag=null;_mtE();}
+function _mtEClose(){_mtSeen();_mt.drag=null;const o=document.getElementById('mtE');if(o)o.remove();_gxSendBar();}
 // ── Borrar el coche: se borran también su galería (en la nube, por la cola) y sus fotos de este móvil
 async function _gxDrop(vid){
   const id=_gxId(vid);

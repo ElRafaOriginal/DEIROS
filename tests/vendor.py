@@ -8,6 +8,9 @@ CACHE=os.path.join(os.path.dirname(os.path.abspath(__file__)),'.cache')
 LIBS={  # nombre en caché: (URL de index.html, paquete npm, fichero dentro del paquete)
  'jspdf.umd.min.js':('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js','jspdf@2.5.1','dist/jspdf.umd.min.js'),
  'xlsx.full.min.js':('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js','xlsx@0.18.5','dist/xlsx.full.min.js'),
+ # Detector de matrículas (#172): onnxruntime-web, la misma versión fija que MT_CFG en index.html (el modelo está en modelos/)
+ 'ort.wasm.bundle.min.mjs':('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.bundle.min.mjs','onnxruntime-web@1.31.1','dist/ort.wasm.bundle.min.mjs'),
+ 'ort-wasm-simd-threaded.wasm':('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.wasm','onnxruntime-web@1.31.1','dist/ort-wasm-simd-threaded.wasm'),
 }
 FONTS={  # fuentes de la app (Google Fonts) desde los paquetes @fontsource, mismas familias y pesos
  'syne-400.woff2':('@fontsource/syne@5.3.0','files/syne-latin-400-normal.woff2'),

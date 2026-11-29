@@ -51,7 +51,7 @@ def new_page(b,html,seed=None,deny=False,offv=False,old=True):
     ctx.add_init_script(ini+SHARE);ctx.add_init_script(FAKE0)
     pg=ctx.new_page();tag=os.path.basename(os.path.dirname(html))+'/'+os.path.basename(html)
     pg.on('pageerror',lambda e:ERR.append(tag+': '+str(e)))
-    pg.goto('file://'+os.path.abspath(html));wait(pg,3200)
+    pg.goto('file://'+os.path.abspath(html));wait(pg,3200);pg.evaluate(H.MT_LOCAL)  # modelo de matrículas (#172) desde el repo
     pg.evaluate("window.__toasts=[];new MutationObserver(m=>m.forEach(r=>r.addedNodes.forEach(n=>{if(n.classList&&n.classList.contains('d-toast'))window.__toasts.push(n.textContent)}))).observe(document.body,{childList:true})")
     return ctx,pg
 def fs_keys(pg,pre):return pg.evaluate("p=>Object.keys(window.__FS).filter(k=>k.startsWith(p)).sort()",pre)

@@ -46,7 +46,7 @@ Opciones útiles:
 
 ## Red
 
-La app carga jsPDF, xlsx y las fuentes (Syne, JetBrains Mono, Doto) desde internet. Las pruebas las sirven desde
+La app carga jsPDF, xlsx, onnxruntime-web (detector de matrículas, #172) y las fuentes (Syne, JetBrains Mono, Doto) desde internet. Las pruebas las sirven desde
 `tests/.cache/` (no se sube al repo). **La primera vez hace falta red**: `vendor.py` las descarga de la misma URL que usa
 `index.html` (cdnjs), de jsDelivr o, si no, con `npm pack` (registro de npm: hace falta `npm`). Después todo funciona sin
 red. Se puede preparar a mano con `python3 tests/vendor.py`. Los precios de carburante (`precios.json`) son de prueba.
@@ -74,6 +74,7 @@ red. Se puede preparar a mano con `python3 tests/vendor.py`. Los precios de carb
 | `test_fotos_actas.py` | **Fotos y actas** de entrega/devolución: guardado **fuera de data/main**, compresión, **cola sin conexión** que se sube sola, daños, Comparar, **borrado** con el alquiler, limpieza a 6 meses con «Conservar», error de reglas de Firebase. |
 | `test_actas_pdf.py` | Actas en PDF con 0, 3 y 8 fotos (textos, páginas, < 1 MB), Generar y Enviar acta, acta sin red, avisos al confirmar, borrar alquiler o coche avisa de cuántas fotos (nube lenta y sin red). |
 | `test_galeria.py` | **Galería** de 8 fotos por coche: huecos, cámara/galería, visor, Enviar fotos con sello, portada en Flota, migración de la foto antigua, cola sin red, borrar coche, nube que no responde, reglas. |
+| `test_matriculas.py` | **Matrículas tapadas al «Enviar fotos»** (#172, PR 1): detector en el móvil (modelo del repo + onnxruntime-web) con fotos sintéticas de matrículas ficticias (de frente, de lado con dos coches, de noche, cartel que engaña al detector, calle vacía e interior, que no se busca); etiquetas con texto e icono; **«Revisa»** bloquea Enviar hasta revisar la foto; editor (mover, cambiar tamaño, quitar, añadir, ampliar, «Ver cómo sale»); «Sin tapar»; el fichero enviado lleva la matrícula tapada de forma **irreversible** (solo 3 colores medios) y el sello; la foto guardada y el índice no cambian (sin `mat`); **primera vez sin conexión**, después sin conexión desde la caché, modelo alterado (SHA-256) y **actas sin tocar**. |
 | `test_copia_fotos.py` | **Copia con fotos**: incluye galería y actas, importar en otro móvil sin duplicar, sobre una galería existente, copia con fotos antigua, sin red. |
 | `test_copia.py` | **Copia v4**: exportar (claves de siempre), importar (vuelta completa idéntica y subida a la nube), **copias antiguas** (sin settings, clientId, lugares, depósito, version; «solo vehículos y finanzas») y ficheros no válidos. |
 | `test_resenas.py` | **Reseñas en settings**: Ajustes, limpieza del enlace, sincronización entre «móviles» (Firestore compartido, conflicto, migración desde localStorage), copia v4 con y sin settings, WhatsApp «Gracias + reseña». |
@@ -86,7 +87,7 @@ red. Se puede preparar a mano con `python3 tests/vendor.py`. Los precios de carb
 
 Ficheros de apoyo: `harness.py` (arnés: Firebase falso con subcolecciones, `where`, `FieldPath`, `documentId`, modo lento
 y sin red; datos ficticios; fecha fija; red simulada; fotos sintéticas), `galeria_comun.py` (utilidades de la galería),
-`vendor.py` (caché de librerías), `datos/entrega121_antiguos.json` (alquileres y presupuestos guardados con la app de antes
+`vendor.py` (caché de librerías), `matriculas_fotos.py` (fotos sintéticas de coches con matrículas ficticias, solo Pillow), `datos/entrega121_antiguos.json` (alquileres y presupuestos guardados con la app de antes
 de #121, inventados) y `run_all.py`.
 
 ## De dónde salen
