@@ -3123,7 +3123,7 @@ async function generateAnalyticsPDF(fromMonth,toMonth){
 
   const filterLabel=[_analyticsOwnership==='own'?'Vehículos propios':_analyticsOwnership==='managed'?'En gestión':'Toda la flota',_analyticsVtype?((VTYPES.find(t=>t.id===_analyticsVtype)||{}).label||''):''].filter(Boolean).join(' · ');
   _pdfBrand(doc,'INFORME DE ANALÍTICAS',[up(R.q),filterLabel]);
-  _savePDF(doc,'Informe_Analiticas_'+fm+'_'+tm+'.pdf');
+  _savePDF(doc,_pdfName('Informe-analitica',fm===tm?[fm]:[fm,tm]));
   }catch(e){alert('Error al generar el informe analítico:\n'+e.message+'\n'+(e.stack||'').slice(0,300));}
 }
 
@@ -4663,15 +4663,26 @@ function _ctGo(n){
   const sc=document.getElementById('SC');if(sc)sc.scrollTop=0;
 }
 
+// Nombre de todos los PDF (Rafael, 29/11/2026): «Tipo_Dato_Dato_…_Fecha.pdf», el mismo al descargar y al «Enviar».
+// Cada dato sin tildes ni eñes (NFD), sin espacios ni signos (las palabras se unen con «-»: Juan-Perez), de 40 caracteres como mucho;
+// un dato vacío se omite (nunca «__»). La matrícula pasa antes por _pdfMat (sin espacios ni guiones). Fecha: _qtHoyMadrid() (hoy en Madrid).
+function _pdfName(tipo,partes){
+  const M={'ß':'ss','Æ':'AE','æ':'ae','Œ':'OE','œ':'oe','Ø':'O','ø':'o','Ł':'L','ł':'l','Đ':'D','đ':'d'};
+  const F=s=>{let x=String(s==null?'':s).replace(/[ßÆæŒœØøŁłĐđ]/g,c=>M[c]).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+    if(x.length>40){const c=x.slice(0,41),i=c.lastIndexOf('-');x=(i>=20?c.slice(0,i):x.slice(0,40)).replace(/-+$/,'');}
+    return x;};
+  return [tipo].concat(partes||[]).map(F).filter(Boolean).join('_')+'.pdf';
+}
+function _pdfMat(p){return String(p==null?'':p).replace(/[\s.·-]+/g,'');}
 // ── Helper universal de guardado PDF (móvil + escritorio) ────────────────────
 function _savePDF(doc, filename, late){
-  if(_pdfLate(doc,filename,_savePDF,late))return;if(_pdfShareTry(doc,d=>_savePDF(d,filename,1)))return; // «Enviar»: menú de compartir con el PDF adjunto (#96)
+  if(_pdfLate(doc,filename,_savePDF,late))return;if(_pdfShareTry(doc,d=>_savePDF(d,filename,1),filename))return; // «Enviar»: menú de compartir con el PDF adjunto (#96)
   try{
     const blob=doc.output('blob');
-    const url=URL.createObjectURL(blob);
     const isMobile=/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-    if(isMobile){
-      // Móvil: abrir en nueva pestaña para que el usuario pueda guardarlo
+    if(isMobile&&!('download' in HTMLAnchorElement.prototype)){
+      // Móvil sin «download» (navegador muy antiguo): abrir en nueva pestaña, como antes
+      const url=URL.createObjectURL(blob);
       const w=window.open(url,'_blank');
       if(!w){
         // Popup bloqueado — navegar directamente al PDF
@@ -4681,10 +4692,13 @@ function _savePDF(doc, filename, late){
       }
       setTimeout(()=>URL.revokeObjectURL(url),120000);
     } else {
-      // Escritorio: descarga directa
+      // Descarga con su nombre. En el móvil ya no se abre una pestaña con el blob (el fichero salía con un nombre aleatorio):
+      // Android lo guarda con este nombre y ofrece abrirlo; iOS pregunta «Ver» o «Descargar» (en la app instalada, vista previa).
+      let f=blob;if(isMobile){try{f=new File([blob],filename,{type:'application/pdf'});}catch(e){}}
+      const url=URL.createObjectURL(f);
       const a=document.createElement('a');a.href=url;a.download=filename;
       document.body.appendChild(a);a.click();
-      setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},2000);
+      setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},isMobile?120000:2000);
     }
   }catch(e){
     // Fallback: datauri en nueva pestaña
@@ -4818,21 +4832,15 @@ window.addEventListener('popstate',function(e){if(_waEl){e.stopImmediatePropagat
 // (navigator.share con el fichero) si el navegador lo admite; si no, o si falla, hacen lo de siempre (abrir o descargar).
 var _pdfSendName=null;
 async function _pdfSend(k,a,c){
-  const F=s=>String(s==null?'':s).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9-]+/g,'_').replace(/^_+|_+$/g,'');
-  const bk=id=>{let r=null;V.forEach(v=>(v.bookings||[]).forEach(b=>{if(b.id===id)r={v,b};}));return r;};
-  let n='',run=null;
-  if(k==='ct'){const r=bk(c);n='Contrato-'+F((document.getElementById('ctVPlate')||{}).value||(r&&r.v.plate))+'-'+((r&&r.b.startDate)||todayStr());run=()=>generateContractPDF(a,c);}
-  else if(k==='qt'){const q=QT.find(x=>x.id===a);n='Presupuesto-'+F(q&&q.num);run=()=>generateQuotePDF(a);}
-  else if(k==='ax'){const r=bk(a);n='Anexo-ampliacion-'+F(r&&r.v.plate)+'-'+((r&&r.b.endDate)||todayStr());run=()=>generateExtensionPDF(a);}
-  else if(k==='rc'){const r=bk(a);n='Recibo-'+F(r&&r.v.plate)+'-'+((r&&r.b.endDate)||todayStr());run=()=>generateReceiptPDF(a);}
-  else if(k==='lq'){const o=OW.find(x=>x.id===a);n='Liquidacion-'+F(o&&o.name)+'-'+c;run=()=>dlOwnerReport(a,c);}
+  // El nombre del fichero es el mismo que al descargar: lo pone cada generador con _pdfName; aquí solo se activa el «modo Enviar»
+  const run=k==='ct'?()=>generateContractPDF(a,c):k==='qt'?()=>generateQuotePDF(a):k==='ax'?()=>generateExtensionPDF(a):k==='rc'?()=>generateReceiptPDF(a):k==='lq'?()=>dlOwnerReport(a,c):null;
   if(!run)return;
-  _pdfSendName=n.replace(/-+(?=-|$)/g,'')+'.pdf';
+  _pdfSendName=true;
   try{await run();}finally{_pdfSendName=null;}
 }
 // jsPDF solo comprime en la PRIMERA llamada a output(): el PDF se saca una sola vez y, si compartir falla, se reutiliza (mismos bytes).
-function _pdfShareTry(doc,fallback){
-  const n=_pdfSendName;if(!n)return false;_pdfSendName=null;
+function _pdfShareTry(doc,fallback,filename){
+  const n=String(filename||'documento.pdf');if(!_pdfSendName)return false;_pdfSendName=null;
   try{
     if(typeof navigator.share!=='function'||typeof navigator.canShare!=='function')return false;
     if(!navigator.canShare({files:[new File([],n,{type:'application/pdf'})]}))return false;
@@ -5060,7 +5068,7 @@ const _plCob=(!_isCanc&&_cb.plat&&_cb.st==='pen')?'LO COBRA '+_cb.plat.toUpperCa
   y=_pdfSign(doc,y-4,['El arrendador',arNombre,arNif],['El arrendatario',b.clientName||'',b.clientDni||''],L);
 
   _pdfBrand(doc,_isCanc?'RECIBO DE CANCELACIÓN':'RECIBO DE RESERVA',[receiptNum,new Date().toLocaleDateString('es-ES')]);
-  _savePDF(doc,'Recibo_'+receiptNum+'_'+(b.clientName||'').replace(/\s+/g,'_')+'.pdf');
+  _savePDF(doc,_pdfName('Recibo',[_pdfMat(v.plate),b.clientName,_qtHoyMadrid()]));
   }catch(e){alert('Error al generar el recibo:\n'+e.message);}
 }
 
@@ -5183,7 +5191,7 @@ let y=_pdfTitle(doc,PDFS.TOP,'Anexo','AMPLIACIÓN');
   y=_pdfSign(doc,y-4,['El arrendador',arNombre,arNif],['El arrendatario',_bb.clientName||'',_bb.clientDni||''],L);
 
   _pdfBrand(doc,'ANEXO DE AMPLIACIÓN',[annexNum,new Date().toLocaleDateString('es-ES')]);
-  _savePDF(doc,'Anexo_Ampliacion_'+annexNum+'_'+(_bb.clientName||'').replace(/\s+/g,'_')+'.pdf');
+  _savePDF(doc,_pdfName('Anexo-ampliacion',[_pdfMat(_bv.plate),_bb.clientName,_qtHoyMadrid()]));
   }catch(e){alert('Error al generar el anexo:\n'+e.message);}
 }
 
@@ -5492,7 +5500,7 @@ async function generateContractPDF(vId,bookingId){
   doc.setDrawColor(...PURPLE);doc.setLineWidth(0.3);doc.roundedRect(mg+80,y,cW-80,14,1,1,'S');y+=20;
   _pdfBrand(doc,'CONTRATO DE ARRENDAMIENTO',[(veh.make?(veh.make+' '+(veh.model||'')).trim():(v.name||veh.model||'—'))+' · '+veh.plate,new Date().toLocaleDateString('es-ES')]);
 
-  const fname='Contrato_'+veh.plate.replace(/\s/g,'')+'_'+b.startDate+'_'+(cl.nombre||'').replace(/\s/g,'_')+'.pdf';
+  const fname=_pdfName('Contrato',[_pdfMat(veh.plate||v.plate),cl.nombre,_qtHoyMadrid()]);
   _savePDF(doc,fname);
 }
 
@@ -5758,7 +5766,7 @@ async function generateMgmtContractPDF(ownerId,vIdParam){
   sigBlock('EL PROPIETARIO',owner.name,owner.dni||'','EL GESTOR',gestor.nombre,gestor.nif);
   _pdfBrand(doc,'CONTRATO DE GESTIÓN',[owner.name+(veh?' · '+veh.plate:''),new Date().toLocaleDateString('es-ES')]);
 
-  const fname='ContratoGestion_'+owner.name.replace(/\s/g,'_')+(veh?'_'+veh.plate.replace(/\s/g,''):'')+'.pdf';
+  const fname=_pdfName('Contrato-gestion',[_pdfMat(veh&&veh.plate),owner.name,_qtHoyMadrid()]);
   _savePDF(doc,fname);
 }
 
@@ -8913,7 +8921,7 @@ async function dlMaintReport(vId){
   }
 
   _pdfBrand(doc,'LIBRO DE MANTENIMIENTO',[v.name+' · '+v.plate,dateStr]);
-  _savePDF(doc,'Libro_Mantenimientos_'+v.name.replace(/ /g,'_')+'.pdf');
+  _savePDF(doc,_pdfName('Mantenimientos',[_pdfMat(v.plate),_qtHoyMadrid()]));
 }
 
 
@@ -9330,7 +9338,7 @@ async function dlBizReport(fromMonth,toMonth,periodLabel){
 
   _pdfBrand(doc,'INFORME DE NEGOCIO',[periodSub,dateStr]);
 
-  _savePDF(doc,'Informe_DEIROS_'+periodLabel.replace(/ /g,'_')+'_'+ymd(now)+'.pdf');
+  _savePDF(doc,_pdfName('Informe-negocio',!fromMonth&&!toMonth?['Todo',_qtHoyMadrid()]:fromMonth===toMonth?[fromMonth]:[fromMonth,toMonth]));
   }catch(e){alert('Error al generar el informe de negocio:\n'+e.message+'\n'+(e.stack||'').slice(0,300));}
 }
 
@@ -9851,9 +9859,7 @@ async function dlOwnerReport(ownerId,month){
   const totOwner=vData.reduce((s,d)=>s+d.toOwner,0);
   const totComm=vData.reduce((s,d)=>s+d.commAmt,0);
   const totI=vData.reduce((s,d)=>s+d.tI,0);
-  const dniPart=(o.dni||'SNDNI').replace(/\s+/g,'_');
-  const namePart=o.name.replace(/\s+/g,'_');
-  const filename='INFORME_'+dniPart+'_'+namePart+'_'+month+'.pdf';
+  const filename=_pdfName('Liquidacion',[o.name,month]);
   const doc=_pdfSetup();
   const W=210,margin=16,cW=W-margin*2;
   const subtitle=(o.dni?o.dni+' · ':'')+mLabel.toUpperCase()+' · '+vehicles.length+' VEHÍCULO'+(vehicles.length!==1?'S':'');
@@ -11432,7 +11438,7 @@ function _pdfLate(doc,filename,go,late){
   const ua=navigator.userActivation;if(late||!ua||ua.isActive!==false)return false;
   const n=_pdfSendName;_pdfSendName=null;
   const L=n?['Enviar','send']:go===_savePDF&&/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)?['Abrir','doc']:['Descargar','download'];
-  _actaToast('PDF listo: '+(n||filename),[[L[0],L[1],'btn-pri',(b,el)=>{el.remove();_pdfSendName=n;try{go(doc,filename,1);}finally{_pdfSendName=null;}}]],30000);
+  _actaToast('PDF listo: '+filename,[[L[0],L[1],'btn-pri',(b,el)=>{el.remove();_pdfSendName=n;try{go(doc,filename,1);}finally{_pdfSendName=null;}}]],30000);
   return true;
 }
 // Cabecera y pie «Ficha suiza» en todas las páginas: fondo blanco, logo dorado, filete negro y datos en mono (sin bloques de color)
@@ -11519,7 +11525,7 @@ function _pdfField(doc,x,y,lbl,val,w,font){
   doc.text(w?_pdfFit(doc,String(val),w):String(val),x,y+4.8);
 }
 function _pdfDownload(doc,filename,late){
-  if(_pdfLate(doc,filename,_pdfDownload,late))return;if(_pdfShareTry(doc,d=>_pdfDownload(d,filename,1)))return; // «Enviar»: menú de compartir con el PDF adjunto (#96)
+  if(_pdfLate(doc,filename,_pdfDownload,late))return;if(_pdfShareTry(doc,d=>_pdfDownload(d,filename,1),filename))return; // «Enviar»: menú de compartir con el PDF adjunto (#96)
   try{const blob=doc.output('blob');const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},2000);}
   catch(e){const a=document.createElement('a');a.href=doc.output('datauristring');a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),2000);}
 }
@@ -11542,7 +11548,7 @@ async function dlReport(vId,month){
   const fmtE=n=>new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(n||0);
   const incRows=fins.filter(e=>e.type==='income');
   const expRows=fins.filter(e=>e.type==='expense');
-  const filename='Informe_'+(v.plate.replace(/\s+/g,''))+'_'+month+'.pdf';
+  const filename=_pdfName('Informe-coche',[_pdfMat(v.plate),month]);
   const doc=_pdfSetup();
   const W=210,margin=16,cW=W-margin*2;
   const kmStr=v.km?Number(v.km).toLocaleString('es-ES')+' km':'Sin datos';
@@ -12774,8 +12780,7 @@ async function _actaPDF(bid,fase){
     doc.text('La fecha y la hora de cada foto son las del móvil al hacerla y van impresas en ella.',mg,Math.min(y+2,PDFS.BOT));
   }
   _pdfBrand(doc,dev?'ACTA DE DEVOLUCIÓN':'ACTA DE ENTREGA',[num,D(dia)]);
-  const Fn=s=>String(s==null?'':s).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9-]+/g,'_').replace(/^_+|_+$/g,'');
-  return {doc:doc,name:(dev?'Acta-devolucion-':'Acta-entrega-')+(Fn(v.plate)||'coche')+'-'+dia+'.pdf',n:nF,sinRed:sinRed};
+  return {doc:doc,name:_pdfName(dev?'Acta-devolucion':'Acta-entrega',[_pdfMat(v.plate),b.clientName,_qtHoyMadrid()]),n:nF,sinRed:sinRed};
 }
 // «Generar acta» (abre o descarga, como el recibo) y «Enviar acta» (menú de compartir del móvil con el PDF, como «Enviar» #99)
 async function _actaGo(bid,fase,send,btn){
@@ -14555,7 +14560,7 @@ async function generateQuotePDF(id){
 
   _pdfBrand(doc,'PRESUPUESTO',[q.num,'Emitido el '+fmtDMY(ymd(new Date(q.createdAt)))]);
 
-  _savePDF(doc,'Presupuesto-'+q.num+'.pdf');
+  _savePDF(doc,_pdfName('Presupuesto',[_pdfMat(v&&v.plate),q.clientName,_qtHoyMadrid(),q.num]));
 }
 
 

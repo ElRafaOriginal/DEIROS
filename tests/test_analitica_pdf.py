@@ -62,7 +62,7 @@ with H.playwright() as p:
     chk(f and not al and not any(t.startswith('ERROR') for t in L),'Noviembre: el PDF se genera sin avisos ni errores',[al,[t for t in L if t.startswith('ERROR')]])
     chk(f and pages(f)==4,'4 páginas (antes 6)',pages(f) if f else None)
     chk(f and os.path.getsize(f)<150*1024,'Tamaño pequeño (< 150 KB)',os.path.getsize(f) if f else None)
-    chk(name=='Informe_Analiticas_2026-11_2026-11.pdf','Nombre del fichero con el período',name)
+    chk(name=='Informe-analitica_2026-11.pdf','Nombre del fichero con el período (un mes)',name)
     chk('INFORME DE ANALÍTICAS' in L and 'NOV 2026' in L and 'Toda la flota' in L and 'Página 4 de 4' in L,'Cabecera y pie de los PDF de siempre (_pdfBrand): título, período, filtro y «Página N de 4»')
     if f:
         p1,p2,p3,p4=ptext(f,1),ptext(f,2),ptext(f,3),ptext(f,4)
@@ -114,7 +114,7 @@ with H.playwright() as p:
     chk(not malos,'Sin bloques ni textos antiguos (proyección, ranking, ROI, plataformas, eficiencia, «€/día», explicaciones…)',malos)
     # ── 7. Período desde/hasta: octubre y noviembre = 1025 €; enero a noviembre = pantalla «Año» ──
     L2,f2,name2,_=pdf(pg,'2026-10','2026-11')
-    chk('OCT-NOV 2026' in L2 and after(L2,'BENEFICIO FLOTA')==['1025,00 €'] and name2=='Informe_Analiticas_2026-10_2026-11.pdf','Octubre y noviembre: 1025 €, «OCT-NOV 2026»',[after(L2,'BENEFICIO FLOTA'),name2])
+    chk('OCT-NOV 2026' in L2 and after(L2,'BENEFICIO FLOTA')==['1025,00 €'] and name2=='Informe-analitica_2026-10_2026-11.pdf','Octubre y noviembre: 1025 €, «OCT-NOV 2026»',[after(L2,'BENEFICIO FLOTA'),name2])
     chk(after(L2,'+583 %')==['vs oct-nov 2025'] and not any(t.startswith('vs ago') for t in L2),'Variación: +583 % vs oct-nov 2025; sin variación frente a ago-sep (sin actividad)',[t for t in L2 if t.startswith('vs ')])
     chk(f2 and pages(f2)==4,'Octubre y noviembre: también 4 páginas')
     L3,_,_,_=pdf(pg,'2026-11','2026-01')
