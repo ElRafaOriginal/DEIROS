@@ -12,7 +12,7 @@ sys.path.insert(0,T)
 import vendor
 INDEX=os.path.abspath(os.environ.get('DEIROS_INDEX') or os.path.join(REPO,'index.html'))
 # (fichero, argumentos, ¿en --rapido?) — de más lenta a más rápida, para repartir mejor
-TODAS=[('test_galeria.py',[],False),('test_fotos_actas.py',[],False),('test_pantallas.py',[],False),('test_enviar.py',[],False),
+TODAS=[('test_galeria.py',[],False),('test_matriculas.py',[],False),('test_fotos_actas.py',[],False),('test_pantallas.py',[],False),('test_enviar.py',[],False),
        ('test_actas_pdf.py',[],False),('test_copia_fotos.py',[],False),('test_resenas.py',[],False),('test_entrega_extra.py',[],False),
        ('test_teclado.py',[],False),('test_cobros.py',[],True),('test_devolucion.py',[],True),('test_copia.py',[],True),
        ('test_pdfs.py',[],True),('test_pdf_textos.py',[],True),('test_cifras_cancelados.py',[],True),('test_dinero_cancelados.py',[],True),('test_edad.py',[],True),

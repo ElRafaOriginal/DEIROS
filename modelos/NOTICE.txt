@@ -1,0 +1,50 @@
+DEIROS Fleet · modelos/matriculas.onnx (detector de matrículas para «Enviar fotos» de la galería, issue #172)
+
+Qué es
+  Modelo YOLOv9-t de detección de matrículas, entrada de 512 × 512 px, ONNX opset 17, con supresión de duplicados (NMS)
+  incluida. Una sola clase: «License Plate». Se ejecuta en el propio móvil con onnxruntime-web (WASM); las fotos no salen del móvil.
+
+Origen (reproducible)
+  Proyecto:  open-image-models (ankandrew) · https://github.com/ankandrew/open-image-models · paquete PyPI open-image-models 0.6.0
+  Fichero:   https://github.com/ankandrew/open-image-models/releases/download/assets/yolo-v9-t-512-license-plates-end2end.onnx
+  Tamaño:    7.799.480 bytes
+  SHA-256:   746fdd358ec110418775d7c9d8d07910d48b1a21471f92bf4421f6510d6daade
+  Se copia tal cual, solo cambia el nombre. La app comprueba esta misma huella (MT_CFG.sha.model) antes de usarlo.
+  Para obtenerlo otra vez:
+    curl -L -o modelos/matriculas.onnx https://github.com/ankandrew/open-image-models/releases/download/assets/yolo-v9-t-512-license-plates-end2end.onnx
+    sha256sum modelos/matriculas.onnx   # debe dar la huella de arriba
+
+Licencia del modelo: MIT (la del repositorio open-image-models, que publica el fichero)
+  MIT License
+
+  Copyright (c) 2024 ankandrew
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+Avisos
+  · La arquitectura es YOLOv9 (Wang, Yeh y Liao, 2024, arXiv:2402.13616), cuyo código original (WongKinYiu/yolov9) es GPL-3.0.
+    El autor del modelo publica los pesos entrenados bajo MIT. No documenta con qué fotos se entrenó.
+  · No se usa ningún modelo de Ultralytics (AGPL-3.0).
+
+Motor (no está en el repo): onnxruntime-web 1.31.1, © Microsoft Corporation, licencia MIT. index.html lo carga desde
+  https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.bundle.min.mjs
+    SHA-256 51bd7168175767324ab0acfcfc4ca94a096a3826e3ebac9ccc4f195eb865f8dd (77.024 bytes)
+  https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.wasm
+    SHA-256 4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d (14.848.852 bytes)
+  Son los ficheros del paquete npm onnxruntime-web@1.31.1 (dist/). La app comprueba su huella antes de usarlos y de guardarlos en la caché.
