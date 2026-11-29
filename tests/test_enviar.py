@@ -185,12 +185,12 @@ def run():
     chk(pg.evaluate("!document.querySelector('#PC .wa-two')"),'Presupuesto sin ficha de cliente con teléfono: sin botones')
     # ── 7. «Enviar» PDF: idéntico al del botón de siempre; navigator.share con File PDF; y si no se puede, lo de siempre ──
     pm.evaluate("window.__shareOff()");pg.evaluate("window.__shareOff()")
-    PDFS=[('Contrato',"openContractForm('v3','b3');_ctGo(4)","generateContractPDF('v3','b3')",'#SC .al-nav button:has-text("Enviar")',r'^Contrato-2222CCC-\d{4}-\d\d-\d\d\.pdf$'),
-          ('Presupuesto',"nav('quotes');_quoteEditId='q2';showQuoteDetail(document.getElementById('PC'))","generateQuotePDF('q2')",'#PC .qt-acts button:has-text("Enviar")',r'^Presupuesto-PRE-2026-0041\.pdf$'),
-          ('Anexo (ficha del alquiler)',"showBookingById('b3')","generateExtensionPDF('b3')",'#SC button:has-text("Enviar anexo")',r'^Anexo-ampliacion-2222CCC-\d{4}-\d\d-\d\d\.pdf$'),
-          ('Anexo (hoja de ampliación)',"openV('v3');openExtendBooking('b3')","generateExtensionPDF(window._extBookingId)",'#SC button:has-text("Enviar anexo")',r'^Anexo-ampliacion-2222CCC-\d{4}-\d\d-\d\d\.pdf$'),
-          ('Recibo',"showBookingById('T_fz')","generateReceiptPDF('T_fz')",'#SC button:has-text("Enviar recibo")',r'^Recibo-3333DDD-\d{4}-\d\d-\d\d\.pdf$'),
-          ('Liquidación',"openOwnerReport('o1');genOwnerReport('o1')","dlOwnerReport('o1',_RM())",'#ownerRepOv button[aria-label="Enviar PDF"]',r'^Liquidacion-Ana_Propietaria_Ejemplo-\d{4}-\d\d\.pdf$')]
+    PDFS=[('Contrato',"openContractForm('v3','b3');_ctGo(4)","generateContractPDF('v3','b3')",'#SC .al-nav button:has-text("Enviar")',r'^Contrato_2222CCC_Alejandro-Jose-Martinez-de-la-Fuente_\d{4}-\d\d-\d\d\.pdf$'),
+          ('Presupuesto',"nav('quotes');_quoteEditId='q2';showQuoteDetail(document.getElementById('PC'))","generateQuotePDF('q2')",'#PC .qt-acts button:has-text("Enviar")',r'^Presupuesto_3333DDD_Maria-Cia-3_\d{4}-\d\d-\d\d_PRE-2026-0041\.pdf$'),
+          ('Anexo (ficha del alquiler)',"showBookingById('b3')","generateExtensionPDF('b3')",'#SC button:has-text("Enviar anexo")',r'^Anexo-ampliacion_2222CCC_Alejandro-Jose-Martinez-de-la-Fuente_\d{4}-\d\d-\d\d\.pdf$'),
+          ('Anexo (hoja de ampliación)',"openV('v3');openExtendBooking('b3')","generateExtensionPDF(window._extBookingId)",'#SC button:has-text("Enviar anexo")',r'^Anexo-ampliacion_2222CCC_Alejandro-Jose-Martinez-de-la-Fuente_\d{4}-\d\d-\d\d\.pdf$'),
+          ('Recibo',"showBookingById('T_fz')","generateReceiptPDF('T_fz')",'#SC button:has-text("Enviar recibo")',r'^Recibo_3333DDD_Eva-Ruiz_\d{4}-\d\d-\d\d\.pdf$'),
+          ('Liquidación',"openOwnerReport('o1');genOwnerReport('o1')","dlOwnerReport('o1',_RM())",'#ownerRepOv button[aria-label="Enviar PDF"]',r'^Liquidacion_Ana-Propietaria-Ejemplo_\d{4}-\d\d\.pdf$')]
     import re
     LAST="(async()=>{const a=__AC[__AC.length-1];if(!a)return null;const bl=__BL[a.href];return {download:a.download,n:__AC.length,h:bl?await __hash(bl):null,type:bl?bl.type:null};})()"
     for pgx in (pm,pg): pgx.evaluate("window._RM=()=>{const m=document.querySelector('#ownerRepOv [onclick*=dlOwnerReport]')?.getAttribute('onclick').match(/'([0-9]{4}-[0-9]{2})'/);return m?m[1]:todayStr().slice(0,7);}")
@@ -223,17 +223,17 @@ def run():
         # Después de Enviar, el botón normal ya no comparte
         prep(pg);pg.evaluate("__shareOn()");pg.evaluate(gen);pg.wait_for_timeout(300)
         chk(pg.evaluate("__SH.length")==0 and pg.evaluate("__AC.length")==1,f'{name}: después de «Enviar», el botón de siempre vuelve a descargar (no queda «modo enviar» pegado)')
-    # Móvil (abre el PDF en otra pestaña): con NotAllowedError, «Enviar» abre el mismo PDF que el botón de siempre
+    # Móvil (descarga el PDF con su nombre, sin abrir otra pestaña): con NotAllowedError, «Enviar» descarga el mismo PDF que el botón de siempre
     for x in (pm,pg): x.evaluate("Object.defineProperty(navigator,'userAgent',{get:()=>'Mozilla/5.0 (Linux; Android 14; Pixel) Mobile'})")
-    LO="(async()=>{const o=__OPEN[__OPEN.length-1];if(!o)return null;const bl=__BL[o[0]];return bl?await __hash(bl):null;})()"
+    LO="(async()=>{const a=__AC[__AC.length-1];if(!a||__OPEN.length||!a.download)return null;const bl=__BL[a.href];return bl?await __hash(bl):null;})()"
     for x in (pm,pg): x.evaluate("document.getElementById('ownerRepOv')?.remove();closeSheet();nav('quotes');_quoteEditId='q2';showQuoteDetail(document.getElementById('PC'));window.__OPEN=[];window.__AC=[];window.__SH=[]")
     pm.evaluate("generateQuotePDF('q2')");pm.wait_for_timeout(300);hm=pm.evaluate(LO)
     pg.evaluate("__shareOn();window.__can=true;window.__shRes='NotAllowedError'");pg.click('#PC .qt-acts button:has-text("Enviar")');pg.wait_for_timeout(500);hn=pg.evaluate(LO)
-    chk(hm and hm==hn and pg.evaluate("__SH.length")==1,f'Móvil: si compartir falla, abre el mismo PDF que el botón de siempre en otra pestaña (sha {str(hn)[:12]})')
-    pg.evaluate("window.__OPEN=[];window.__SH=[];window.__shRes='ok'");pg.click('#PC .qt-acts button:has-text("Enviar")');pg.wait_for_timeout(400)
-    chk(pg.evaluate("[__SH.length,__OPEN.length]")==[1,0],'Móvil: con compartir disponible, «Enviar» no abre ninguna pestaña')
-    pg.evaluate("window.__OPEN=[];window.__SH=[]");pg.evaluate("generateQuotePDF('q2')");pg.wait_for_timeout(300)
-    chk(pg.evaluate(LO)==hm and pg.evaluate("__SH.length")==0,'Móvil: el botón PDF de siempre abre el PDF como hasta ahora')
+    chk(hm and hm==hn and pg.evaluate("__SH.length")==1,f'Móvil: si compartir falla, descarga con su nombre el mismo PDF que el botón de siempre, sin abrir otra pestaña (sha {str(hn)[:12]})')
+    pg.evaluate("window.__OPEN=[];window.__AC=[];window.__SH=[];window.__shRes='ok'");pg.click('#PC .qt-acts button:has-text("Enviar")');pg.wait_for_timeout(400)
+    chk(pg.evaluate("[__SH.length,__OPEN.length,__AC.length]")==[1,0,0],'Móvil: con compartir disponible, «Enviar» no abre ninguna pestaña ni descarga')
+    pg.evaluate("window.__OPEN=[];window.__AC=[];window.__SH=[]");pg.evaluate("generateQuotePDF('q2')");pg.wait_for_timeout(300)
+    chk(pg.evaluate(LO)==hm and pg.evaluate("__SH.length")==0,'Móvil: el botón PDF de siempre descarga el mismo PDF con su nombre (sin pestaña con el blob)')
     pg.evaluate("window.__shRes='ok'")
     # Enviar que no llega a generar (alerta) no deja el modo pegado
     pg.evaluate("__shareOn();window.__SH=[];window.__AC=[];window.__OPEN=[];window.__AL=[];_pdfSend('ax','b1')");pg.wait_for_timeout(400)  # (los PDF ya son asíncronos: el siguiente toque llega después del aviso)

@@ -99,7 +99,7 @@ with sync_playwright() as p:
         for fase in ('entrega','devolucion'):
             path,r=pdf_of(pg,bid,fase);t=flat(pdftext(path));kb=os.path.getsize(path)//1024
             dev=fase=='devolucion';plate={'b20':'0000AAA','b21':'3333DDD','bk22ZZ8Q7':'4444EEE'}[bid]
-            ok(f'{bid} {fase} ({n} fotos): nombre «{r["name"]}»',r['name']==('Acta-devolucion-' if dev else 'Acta-entrega-')+plate+'-'+(d(-1) if bid=='bk22ZZ8Q7' and dev else d(-5) if bid=='bk22ZZ8Q7' else d(-7) if bid=='b21' and dev else d(-9) if bid=='b21' else d(-10) if dev else d(-12))+'.pdf')
+            ok(f'{bid} {fase} ({n} fotos): nombre «{r["name"]}» (cliente y fecha de hoy)',r['name']==('Acta-devolucion_' if dev else 'Acta-entrega_')+plate+'_'+{'b20':'Cliente-Sin-Fotos','b21':'Jorge-Perez-Ejemplo','bk22ZZ8Q7':'Lucia-Herrera-Gomez'}[bid]+'_'+d(0)+'.pdf')
             ok(f'{bid} {fase}: {pgs} página(s), {ni} imágenes de fotos (+ logo), {kb} KB',pages(path)==pgs and nimgs(path)==ni+pgs,(pages(path),nimgs(path)))
             num=('ACT-D-' if dev else 'ACT-E-')+re.sub('[^A-Za-z0-9]','',bid)[-6:].upper()
             need=[('Acta de devolución' if dev else 'Acta de entrega'),num,plate,'01 PARTES','02 VEHÍCULO','03 KM Y COMBUSTIBLE','04 DAÑOS Y NOTAS',(TXD if dev else TXE),'POR EL ARRENDADOR','EL CLIENTE','Página 1 de %d'%pgs]
@@ -133,21 +133,21 @@ with sync_playwright() as p:
         pg.screenshot(path=os.path.join(SHOTS,'ficha-fotos-y-actas.png'))
     with pg.expect_download(timeout=30000) as dl:pg.locator('#fxSec .ac-r',has_text='Devolución').locator('button',has_text='Generar acta').click()
     dp=os.path.join(TMP,'dl.pdf');dl.value.save_as(dp)
-    ok('Generar acta (devolución): descarga «%s», %d páginas'%(dl.value.suggested_filename,pages(dp)),dl.value.suggested_filename=='Acta-devolucion-4444EEE-'+d(-1)+'.pdf' and pages(dp)==2)
+    ok('Generar acta (devolución): descarga «%s», %d páginas'%(dl.value.suggested_filename,pages(dp)),dl.value.suggested_filename=='Acta-devolucion_4444EEE_Lucia-Herrera-Gomez_'+d(0)+'.pdf' and pages(dp)==2)
     wait(pg,500)
     pg.locator('#fxSec .ac-r',has_text='Entrega').locator('button',has_text='Enviar acta').click()
     pg.wait_for_function("window.__SH.length>0",timeout=30000)
     sh=pg.evaluate("window.__SH[0]")
-    ok('Enviar acta: navigator.share con el PDF «Acta-entrega-4444EEE-…» (< 1 MB) en el mismo toque',sh['name']=='Acta-entrega-4444EEE-'+d(-5)+'.pdf' and sh['type']=='application/pdf' and sh['size']<1024*1024 and sh['act'] is not False,sh)
+    ok('Enviar acta: navigator.share con el PDF «Acta-entrega_4444EEE_…» (< 1 MB) en el mismo toque',sh['name']=='Acta-entrega_4444EEE_Lucia-Herrera-Gomez_'+d(0)+'.pdf' and sh['type']=='application/pdf' and sh['size']<1024*1024 and sh['act'] is not False,sh)
     ok('El botón vuelve a su texto',pg.evaluate("[...document.querySelectorAll('#fxSec .ac-b button')].filter(b=>/Preparando/.test(b.textContent)).length")==0)
     # Sin el toque (el navegador ya no deja compartir): aviso «Acta lista» con el botón para enviarla
     # Playwright evalúa con «toque activo»: se simula que ya caducó (p. ej., si leer las fotos de la nube tarda)
     pg.evaluate("window.__UA=navigator.userActivation;Object.defineProperty(navigator,'userActivation',{configurable:true,get:()=>({isActive:false,hasBeenActive:true})})")
     pg.evaluate("window.__SH=[];_actaGo('b21','devolucion',1)");pg.wait_for_function("!!document.getElementById('actaOf')",timeout=20000)
-    ok('Sin toque activo: aviso «Acta lista: Acta-devolucion-3333DDD-…» y no comparte solo',pg.evaluate("document.getElementById('actaOf').textContent").startswith('Acta lista: Acta-devolucion-3333DDD-') and pg.evaluate("window.__SH.length")==0,pg.evaluate("document.getElementById('actaOf').textContent"))
+    ok('Sin toque activo: aviso «Acta lista: Acta-devolucion_3333DDD_…» y no comparte solo',pg.evaluate("document.getElementById('actaOf').textContent").startswith('Acta lista: Acta-devolucion_3333DDD_Jorge-Perez-Ejemplo_') and pg.evaluate("window.__SH.length")==0,pg.evaluate("document.getElementById('actaOf').textContent"))
     pg.locator('#actaOf button',has_text='Enviar acta').click();wait(pg,800)
     pg.evaluate("Object.defineProperty(navigator,'userActivation',{configurable:true,get:()=>window.__UA})")
-    ok('Al tocarlo, comparte el PDF',pg.evaluate("window.__SH.length")==1 and pg.evaluate("window.__SH[0].name").startswith('Acta-devolucion-3333DDD'))
+    ok('Al tocarlo, comparte el PDF',pg.evaluate("window.__SH.length")==1 and pg.evaluate("window.__SH[0].name").startswith('Acta-devolucion_3333DDD_'))
     pg.evaluate("closeSheet()");wait(pg,300)
     # ───────────── 3 · Fotos en la cola (sin subir) y sin red
     ctx.set_offline(True);wait(pg,300)
@@ -173,7 +173,7 @@ with sync_playwright() as p:
     ok('Entrega confirmada: aviso «Entrega guardada…» con Enviar acta y Ver acta','Entrega guardada' in of and 'Enviar acta' in of and 'Ver acta' in of,of)
     if SHOTS:pg.screenshot(path=os.path.join(TMP,'aviso.png'))
     pg.evaluate("window.__SH=[]");pg.locator('#actaOf button',has_text='Enviar acta').click();pg.wait_for_function("window.__SH.length>0",timeout=20000)
-    ok('Desde el aviso: comparte «Acta-entrega-2222CCC-hoy.pdf»',pg.evaluate("window.__SH[0].name")=='Acta-entrega-2222CCC-'+d(0)+'.pdf',pg.evaluate("window.__SH[0].name"))
+    ok('Desde el aviso: comparte «Acta-entrega_2222CCC_Jorge-P_hoy.pdf»',pg.evaluate("window.__SH[0].name")=='Acta-entrega_2222CCC_Jorge-P_'+d(0)+'.pdf',pg.evaluate("window.__SH[0].name"))
     pg.evaluate("openReturnModal('b31')");wait(pg,1200);pg.fill('#retKm','143300');pg.locator('.d-seg[data-for=retFuel] button',has_text='Lleno').click();wait(pg,300)
     pg.locator('#SC .btn-pri',has_text='Confirmar devolución').click();wait(pg,1500)
     ok('Devolución confirmada: aviso «Devolución guardada…»','Devolución guardada' in pg.evaluate("(document.getElementById('actaOf')||{}).textContent||''"))
