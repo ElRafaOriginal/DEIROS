@@ -8,9 +8,9 @@ import harness as H
 chk=H.chk
 CO='users/demo/data/company'
 KEYS='version,exportedAt,vehicles,bizFinances,owners,clients,recurring,quotes,settings,company,photos'
-def app(br,local=None,cloud=None,extra='',**kw):
+def app(br,local=None,cloud=None,extra='',confirm=True,**kw):
     """local: dict de deiros_company (None = vacío); cloud: documento data/company ya existente (None = no existe)."""
-    ex="window.alert=m=>{(window.__AL=window.__AL||[]).push(String(m))};window.confirm=()=>true;"+extra
+    ex="window.alert=m=>{(window.__AL=window.__AL||[]).push(String(m))};window.confirm=m=>{(window.__CF=window.__CF||[]).push(String(m));return %s};"%('true' if confirm else 'false')+extra
     if cloud is not None:ex+="window.__CLOUDCO=%s;"%json.dumps(cloud)
     if local is not None:ex+="localStorage.setItem('deiros_company',%s);"%json.dumps(json.dumps(local))
     ctx,pg=H.open_app(br,extra=ex,company=False,wait=kw.get('wait',2500))
@@ -19,15 +19,11 @@ def cloud(pg):return pg.evaluate("(()=>{const d=window.__FS['%s'];return d?JSON.
 def local(pg):return pg.evaluate("JSON.parse(localStorage.getItem('deiros_company')||'null')")
 def pend(pg):return pg.evaluate("JSON.parse(localStorage.getItem('deiros_company_pend')||'null')")
 def deny_set(pg):
-    pg.evaluate("""()=>{const o=db.collection('users').doc('demo').collection('data').doc('company').constructor.prototype;
-      if(!window.__setOrig)window.__setOrig=o.set;
-      o.set=function(){return Promise.reject(new Error('x'))};return true;}""")
+    pg.evaluate("()=>{window.__COSETDENY=true;}")
 def hang_set(pg):
-    pg.evaluate("""()=>{const o=db.collection('users').doc('demo').collection('data').doc('company').constructor.prototype;
-      if(!window.__setOrig)window.__setOrig=o.set;
-      o.set=function(){return new Promise(function(){})};return true;}""")
+    pg.evaluate("()=>{window.__COSETHANG=true;}")
 def allow_set(pg):
-    pg.evaluate("""()=>{if(window.__setOrig)db.collection('users').doc('demo').collection('data').doc('company').constructor.prototype.set=window.__setOrig;}""")
+    pg.evaluate("""()=>{window.__COSETDENY=false;window.__COSETHANG=false;if(window.__TXHANGRES){const r=window.__TXHANGRES;window.__TXHANGRES=null;r();}}""")
 def biz(o):
     return {k:v for k,v in (o or {}).items() if k not in ('updatedAt','fieldsAt','_coUid')}
 with H.playwright() as p:
@@ -51,8 +47,8 @@ with H.playwright() as p:
         chk(cloud(pg)==C and pg.evaluate("window.__FSOPS.filter(p=>/data\\/company$/.test(p)).length")==0,'…y no se vuelve a subir nada')
         ctx.close()
     # ── 3. Fusión campo a campo con fechas ──
-    L={'nombre':'DEIROS','nif':'B00000000','telefono':'600 111 111','ciudad':'Pinto','updatedAt':'2026-10-01T10:00:00.000Z'}
-    C={'nombre':'DEIROS','nif':'B00000000','email':'prueba@example.com','ciudad':'Madrid','updatedAt':'2026-11-01T10:00:00.000Z'}
+    L={'nombre':'DEIROS','nif':'B00000000','telefono':'600 111 111','ciudad':'Pinto','updatedAt':'2026-10-01T10:00:00.000Z','fieldsAt':{'nombre':'2026-10-01T10:00:00.000Z','nif':'2026-10-01T10:00:00.000Z','telefono':'2026-10-01T10:00:00.000Z','ciudad':'2026-10-01T10:00:00.000Z'}}
+    C={'nombre':'DEIROS','nif':'B00000000','email':'prueba@example.com','ciudad':'Madrid','updatedAt':'2026-11-01T10:00:00.000Z','fieldsAt':{'nombre':'2026-10-01T10:00:00.000Z','nif':'2026-10-01T10:00:00.000Z','email':'2026-11-01T10:00:00.000Z','ciudad':'2026-11-01T10:00:00.000Z'}}
     ctx,pg=app(br,L,C)
     M={'nombre':'DEIROS','nif':'B00000000','telefono':'600 111 111','email':'prueba@example.com','ciudad':'Madrid'}
     chk(biz(local(pg))==M,'Fusión: teléfono local, email de la nube y ciudad de la nube (más reciente) en la caché',local(pg))
@@ -88,7 +84,7 @@ with H.playwright() as p:
     # ── 8. Copia v4 ──
     bo=pg.evaluate("JSON.parse(JSON.stringify(_backupObject()))")
     chk(','.join(bo)==KEYS and bo['version']==4 and isinstance(bo['company'],dict),'Copia v4: mismas claves de siempre y company presente',','.join(bo))
-    chk('_coUid' not in bo['company'],'La copia v4 no lleva el uid interno')
+    chk('_coUid' not in bo['company'] and 'updatedAt' not in bo['company'] and 'fieldsAt' not in bo['company'],'La copia v4 no lleva el uid interno ni updatedAt/fieldsAt de company')
     chk(pg.evaluate("_validateBackup(_backupObject())")=='','_validateBackup en verde')
     bo['company']=dict(bo['company'],nombre='DEIROS RESTAURADA (prueba)',nif='B11111111')
     pg.evaluate("o=>{const f=new File([JSON.stringify(o)],'copia.json',{type:'application/json'});importData({target:{files:[f],value:''}});}",bo);pg.wait_for_timeout(2000)
@@ -99,10 +95,10 @@ with H.playwright() as p:
     pg.evaluate("window.__FS['users/demo/data/company'].email='viejo@example.com'")
     slim=dict(bo);slim['company']={'nombre':'DEIROS SLIM (prueba)','nif':'B22222222'}
     pg.evaluate("o=>{const f=new File([JSON.stringify(o)],'copia.json',{type:'application/json'});importData({target:{files:[f],value:''}});}",slim);pg.wait_for_timeout(2000)
-    chk(cloud(pg).get('nombre')=='DEIROS SLIM (prueba)' and 'email' not in biz(cloud(pg)),'O3: restaurar una copia con menos campos no deja el email antiguo en la nube',cloud(pg))
+    chk(cloud(pg).get('nombre')=='DEIROS SLIM (prueba)' and cloud(pg).get('email')=='' and (cloud(pg).get('fieldsAt') or {}).get('email'),'O3/N4: restaurar con menos campos deja el email en lápida («») con fecha',cloud(pg))
     empty=dict(bo);empty['company']={}
     pg.evaluate("o=>{const f=new File([JSON.stringify(o)],'copia.json',{type:'application/json'});importData({target:{files:[f],value:''}});}",empty);pg.wait_for_timeout(2000)
-    chk(cloud(pg) is not None and biz(cloud(pg))=={},'O3: company:{} explícito se sube y deja el documento vacío de negocio',cloud(pg))
+    chk(cloud(pg) is not None and all(v=='' for v in biz(cloud(pg)).values()) and (cloud(pg).get('fieldsAt') or {}),'O3/N4: company:{} escribe lápidas («») con fecha, no omite los campos',cloud(pg))
     old=dict(bo);old.pop('company')
     pg.evaluate("saveCompanyData({nombre:'DEIROS RESTAURADA (prueba)',nif:'B11111111'},{replace:true})");pg.wait_for_timeout(400)
     pg.evaluate("o=>{const f=new File([JSON.stringify(o)],'copia.json',{type:'application/json'});importData({target:{files:[f],value:''}});}",old);pg.wait_for_timeout(2000)
@@ -213,5 +209,67 @@ with H.playwright() as p:
     ctx,pg=app(br,{'nombre':'DEIROS','nif':'B00000000','email':'queda@example.com','telefono':'600 000 000'})
     pg.evaluate("saveCompanyData(Object.assign(getCompanyData(),{telefono:'600 444 444'}))");pg.wait_for_timeout(400)
     chk(cloud(pg).get('telefono')=='600 444 444' and cloud(pg).get('email')=='queda@example.com','O2: un guardado parcial no borra campos que este dispositivo no ha tocado',cloud(pg))
+    ctx.close()
+
+    # ── N2. Un reintento no pisa el cambio de otro dispositivo ──
+    # A cambia el teléfono sin red; B cambia el email con red; A recupera la red: quedan ambos.
+    L={'nombre':'DEIROS','nif':'B00000000','telefono':'600 000 000','email':'viejo@example.com',
+       'updatedAt':'2026-10-01T10:00:00.000Z',
+       'fieldsAt':{'nombre':'2026-10-01T10:00:00.000Z','nif':'2026-10-01T10:00:00.000Z','telefono':'2026-10-01T10:00:00.000Z','email':'2026-10-01T10:00:00.000Z'}}
+    ctx,pg=app(br,L,L)
+    deny_set(pg)
+    pg.evaluate("saveCompanyData(Object.assign(getCompanyData(),{telefono:'600 999 999'}))");pg.wait_for_timeout(400)
+    # Dispositivo B escribe el email nuevo directamente en la nube (y su fieldsAt)
+    pg.evaluate("""()=>{const p='users/demo/data/company';const c=Object.assign({},window.__FS[p]);c.email='nuevo@example.com';c.updatedAt='2026-12-02T12:00:00.000Z';c.fieldsAt=Object.assign({},c.fieldsAt||{},{email:'2026-12-02T12:00:00.000Z'});window.__FS[p]=c;}""")
+    allow_set(pg)
+    pg.evaluate("window.dispatchEvent(new Event('online'))");pg.wait_for_timeout(800)
+    c=cloud(pg)
+    chk(c.get('telefono')=='600 999 999' and c.get('email')=='nuevo@example.com','N2: al reintentar se fusiona con la nube (teléfono de A, email de B)',c)
+    ctx.close()
+    # ── N3. Campo sin fieldsAt propio cuenta como fecha 0, no la del documento ──
+    C={'nombre':'DEIROS','nif':'B00000000','ciudad':'Madrid','telefono':'600 000 000',
+       'updatedAt':'2026-11-01T09:03:00.000Z',
+       'fieldsAt':{'nombre':'2026-10-01T10:00:00.000Z','nif':'2026-10-01T10:00:00.000Z','ciudad':'2026-11-01T09:03:00.000Z','telefono':'2026-10-01T10:00:00.000Z'}}
+    L={'nombre':'DEIROS','nif':'B00000000','ciudad':'Pinto','telefono':'600 000 000',
+       'updatedAt':'2026-11-01T09:05:00.000Z'}  # sin fieldsAt: fecha 0 en todos los campos
+    ctx,pg=app(br,L,C)
+    chk(local(pg).get('ciudad')=='Madrid' and cloud(pg).get('ciudad')=='Madrid','N3: la ciudad de B (con fieldsAt) gana a la de A aunque el documento de A sea más reciente',[local(pg),cloud(pg)])
+    # A, ya sincronizado, no recarga; B cambia la ciudad otra vez en la nube; A solo toca el teléfono
+    pg.evaluate("""()=>{const p='users/demo/data/company';const c=Object.assign({},window.__FS[p]);c.ciudad='Coslada';c.updatedAt='2026-11-01T09:06:00.000Z';c.fieldsAt=Object.assign({},c.fieldsAt||{},{ciudad:'2026-11-01T09:06:00.000Z'});window.__FS[p]=c;}""")
+    pg.evaluate("saveCompanyData(Object.assign(getCompanyData(),{telefono:'600 555 555'}))");pg.wait_for_timeout(600)
+    c=cloud(pg)
+    chk(c.get('telefono')=='600 555 555' and c.get('ciudad')=='Coslada','N3: al editar solo el teléfono se sella ese campo y no se pisa la ciudad nueva de B',c)
+    ctx.close()
+    # ── N4. Los borrados se propagan: B recarga con caché vieja y no resucita el campo ──
+    C={'nombre':'DEIROS SLIM (prueba)','nif':'B22222222','email':'','telefono':'',
+       'updatedAt':'2026-12-02T12:00:00.000Z',
+       'fieldsAt':{'nombre':'2026-12-02T12:00:00.000Z','nif':'2026-12-02T12:00:00.000Z','email':'2026-12-02T12:00:00.000Z','telefono':'2026-12-02T12:00:00.000Z'}}
+    L={'nombre':'DEIROS','nif':'B00000000','email':'viejo@example.com','telefono':'600 000 000',
+       'updatedAt':'2026-10-01T10:00:00.000Z',
+       'fieldsAt':{'nombre':'2026-10-01T10:00:00.000Z','nif':'2026-10-01T10:00:00.000Z','email':'2026-10-01T10:00:00.000Z','telefono':'2026-10-01T10:00:00.000Z'}}
+    ctx,pg=app(br,L,C)
+    chk(local(pg).get('email')=='' and local(pg).get('telefono')=='' and cloud(pg).get('email')=='','N4: al recargar, las lápidas de la nube ganan a la caché vieja de B',[local(pg),cloud(pg)])
+    ctx.close()
+    # ── N5. Un set() viejo en cola no pisa un cambio posterior de otro dispositivo ──
+    L={'nombre':'DEIROS','nif':'B00000000','telefono':'600 000 000','email':'viejo@example.com',
+       'updatedAt':'2026-10-01T10:00:00.000Z',
+       'fieldsAt':{'nombre':'2026-10-01T10:00:00.000Z','nif':'2026-10-01T10:00:00.000Z','telefono':'2026-10-01T10:00:00.000Z','email':'2026-10-01T10:00:00.000Z'}}
+    ctx,pg=app(br,L,L)
+    hang_set(pg)
+    pg.evaluate("saveCompanyData(Object.assign(getCompanyData(),{telefono:'600 888 888'}))");pg.wait_for_timeout(500)
+    # B escribe el email (cambia el documento: la transacción colgada debe reintentar)
+    pg.evaluate("""()=>{const p='users/demo/data/company';const c=Object.assign({},window.__FS[p]);c.email='despues@example.com';c.updatedAt='2026-12-02T13:00:00.000Z';c.fieldsAt=Object.assign({},c.fieldsAt||{},{email:'2026-12-02T13:00:00.000Z'});window.__FS[p]=c;}""")
+    allow_set(pg);pg.wait_for_timeout(800)
+    c=cloud(pg)
+    chk(c.get('telefono')=='600 888 888' and c.get('email')=='despues@example.com','N5: la transacción relee la nube al descolgarse y no pisa el email de B',c)
+    ctx.close()
+    # ── N6. Datos heredados de main: se pregunta antes de adoptarlos; si no, se conservan en local y no se suben ──
+    L={'nombre':'DEIROS AJENA (prueba)','nif':'B00000000','telefono':'600 333 333'}
+    ctx,pg=app(br,L,confirm=False)
+    cf=pg.evaluate("window.__CF||[]")
+    chk(any('¿Quieres usarlos en esta cuenta' in (m or '') for m in cf),'N6: se pregunta con confirm() antes de adoptar',cf)
+    chk(cloud(pg) is None,'N6: si se rechaza, no se sube nada',cloud(pg))
+    chk(local(pg) and local(pg).get('nombre')=='DEIROS AJENA (prueba)' and not local(pg).get('_coUid'),'N6: los datos se conservan en local sin adoptar',local(pg))
+    chk(pg.evaluate("JSON.stringify(getCompanyData())")=='{}','N6: esta cuenta no los muestra')
     ctx.close()
 H.fin()
