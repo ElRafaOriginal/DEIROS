@@ -3616,7 +3616,7 @@ function openReturnModal(bookingId){
     +'<div id="fxGrid" data-bid="'+esc(bookingId)+'"><p class="d-hint">Cargando fotos…</p></div>'
     +'<div class="al-h"><span class="q ac">02</span><h3>Kilómetros</h3></div>'
     +'<div class="d-f"><label class="q" for="retKm">Km actuales *</label>'
-    +'<input id="retKm" type="number" inputmode="numeric" placeholder="Ej: 141200" oninput="_calcReturnSummary()"/></div>'
+    +'<input id="retKm" type="text" inputmode="numeric" placeholder="Ej: 141200" oninput="_calcReturnSummary()"/></div>'
     +'<div class="al-h"><span class="q ac">03</span><h3>Combustible</h3></div>'
     +(delivFuel?'':'<div class="d-f"><span class="q">Nivel en entrega</span>'+_fuSeg('retDeliv','Lleno (100%)')
     +'<select id="retDeliv" class="al-hid" onchange="_calcReturnSummary()">'
@@ -3686,7 +3686,7 @@ function _calcReturnSummary(){
   const delivFuel=window._retDelivFuel||document.getElementById('retDeliv')?.value||'';
   const setV=(id,v)=>{const i=document.getElementById(id);if(i)i.value=v;};
   const el=document.getElementById('retSummary');if(!el)return;
-  const kmEnd=parseInt(document.getElementById('retKm')?.value)||0;
+  const kmEnd=_parseKm(document.getElementById('retKm')?.value)||0;
   const retFuel=document.getElementById('retFuel')?.value||'';
   if(!kmEnd||!retFuel){el.style.display='none';return;}
   const fmtE=n=>new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(n);
@@ -3708,10 +3708,11 @@ function _calcReturnSummary(){
   el.innerHTML=html;el.style.display='block';
 }
 // Km de fin menores que los de inicio (solo si ambos están rellenos). Solo se usa al guardar; abrir/ver nunca bloquea.
-function _kmEndBelowStart(s,e){const a=parseInt(s),z=parseInt(e);return Number.isFinite(a)&&Number.isFinite(z)&&z<a;}
+function _parseKm(x){let t=String(x==null?'':x).replace(/\s+/g,'');if(!t)return null;if(t.indexOf(',')>=0)t=t.replace(/\./g,'').replace(',','.');else if(/^\d{1,3}(\.\d{3})+$/.test(t))t=t.replace(/\./g,'');if(!/^\d+(\.\d+)?$/.test(t))return null;return Number(t);} // «12.000»→12000, «12.000,5»→12000.5; vacío o no numérico→null
+function _kmEndBelowStart(s,e){const a=_parseKm(s),z=_parseKm(e);return a!=null&&z!=null&&z<a;}
 function _confirmReturn(){
   const bookingId=window._retBookingId;
-  const kmEnd=parseInt(document.getElementById('retKm')?.value)||0;
+  const kmEnd=_parseKm(document.getElementById('retKm')?.value)||0;
   const retFuel=document.getElementById('retFuel')?.value||'';
   if(!kmEnd){alert('Introduce los km actuales del vehículo.');return;}
   if(_kmEndBelowStart(window._retKmStart||'',kmEnd)){alert('Los km de fin no pueden ser menores que los de inicio');return;}
@@ -5257,7 +5258,7 @@ async function generateContractPDF(vId,bookingId){
   const _kmXR=(String(co.kmExtra||'').trim()||'0.19').replace('.',',');
   const _recN=parseFloat(String(co.recargoCombL||'').replace(',','.'));
   const _recXR=(Number.isFinite(_recN)&&_recN>=0?_recN:2).toFixed(2).replace('.',',');
-  const veh={make:g('ctVMake'),model:g('ctVModel'),plate:g('ctVPlate'),fuel:g('ctVFuel'),km:g('ctVKm')};
+  const veh={make:g('ctVMake'),model:g('ctVModel'),plate:g('ctVPlate'),fuel:g('ctVFuel'),km:String(_parseKm(g('ctVKm'))??g('ctVKm'))};
   const vehDesc=(veh.make&&veh.model?veh.make+' '+veh.model:veh.model||v.name);
   const cl={nombre:g('ctClNombre'),nif:g('ctClNif'),dir:g('ctClDir'),tel:g('ctClTel'),nac:g('ctClNac'),lic:g('ctClLic'),licExp:g('ctClLicExp'),nacionalidad:g('ctClNacionalidad')};
   const hasExtra=document.getElementById('ctHasExtra')?.checked;
@@ -7598,8 +7599,8 @@ function editBooking(id){
       <span class="d-hint">Reembolsable</span></div>
     <div class="al-h"><h3>Kilómetros</h3></div>
     <div class="d-2">
-      <div class="al-suf"><input type="number" id="rKmStart" placeholder="Km inicio" inputmode="numeric" value="${esc(b.kmStart||'')}"/><span>km</span></div>
-      <div class="al-suf"><input type="number" id="rKmEnd" placeholder="Km fin" inputmode="numeric" value="${esc(b.kmEnd||'')}"/><span>km</span></div>
+      <div class="al-suf"><input type="text" id="rKmStart" placeholder="Km inicio" inputmode="numeric" value="${esc(b.kmStart||'')}"/><span>km</span></div>
+      <div class="al-suf"><input type="text" id="rKmEnd" placeholder="Km fin" inputmode="numeric" value="${esc(b.kmEnd||'')}"/><span>km</span></div>
     </div>
     <div class="al-h"><h3>Cliente</h3></div>
     <input id="rCN" type="hidden" value="${esc(b.clientName||'')}"/>
@@ -7779,10 +7780,10 @@ function submitEditBooking(id){
   const conflict=_findBookingConflict(targetV,sd,st,ed,et,id);
   if(conflict){alert('Conflicto en '+targetV.name+':\n'+_conflictText(conflict));return;}
 
-  const kmStart=document.getElementById('rKmStart')?.value?parseInt(document.getElementById('rKmStart').value):null;
-  const kmEnd=document.getElementById('rKmEnd')?.value?parseInt(document.getElementById('rKmEnd').value):null;
+  const kmStart=_parseKm(document.getElementById('rKmStart')?.value);
+  const kmEnd=_parseKm(document.getElementById('rKmEnd')?.value);
   // Km de fin < inicio: se bloquea solo si el par ha cambiado (un alquiler antiguo con el par ya guardado puede seguir editándose)
-  if(_kmEndBelowStart(kmStart,kmEnd)&&!(kmStart===(b.kmStart==null?null:parseInt(b.kmStart))&&kmEnd===(b.kmEnd==null?null:parseInt(b.kmEnd)))){alert('Los km de fin no pueden ser menores que los de inicio');return;}
+  if(_kmEndBelowStart(kmStart,kmEnd)&&!(kmStart===(b.kmStart==null?null:_parseKm(b.kmStart))&&kmEnd===(b.kmEnd==null?null:_parseKm(b.kmEnd)))){alert('Los km de fin no pueden ser menores que los de inicio');return;}
 
   // DNI escrito: si es de otra ficha, se decide ANTES de tocar el alquiler (cancelar = no cambia nada)
   const _chgE=_clDniChange(_curE?_curE.id:_pkE,_clD.dni,{bId:id,startDate:sd,requireBirth:false});
@@ -7994,8 +7995,8 @@ function openNewRental(){
     <div data-rw="2" style="display:none">
     <div class="al-h al-h0"><h3>Kilómetros</h3><span class="mono2">Opcional</span></div>
     <div class="d-2">
-      <div class="al-suf"><input type="number" id="rKmStart" placeholder="Km inicio" inputmode="numeric"/><span>km</span></div>
-      <div class="al-suf"><input type="number" id="rKmEnd" placeholder="Km fin" inputmode="numeric"/><span>km</span></div>
+      <div class="al-suf"><input type="text" id="rKmStart" placeholder="Km inicio" inputmode="numeric"/><span>km</span></div>
+      <div class="al-suf"><input type="text" id="rKmEnd" placeholder="Km fin" inputmode="numeric"/><span>km</span></div>
     </div>
     <div class="d-f al-mt"><label class="q" for="rNotes">Notas</label><input id="rNotes" placeholder="Notas..." type="text" autocomplete="off"/></div>
     <div class="al-h"><h3>Extras</h3><span class="mono2" id="rExDurLabel">(${durNR} día)</span></div>
@@ -8143,8 +8144,8 @@ function submitRental(){
   let clientName=_clD.name||'',clientPhone=_clD.phone||'',clientDni=(_clD.dni||'').toUpperCase();
   const notes=(document.getElementById('rNotes')?.value||'').trim();
   const deliveryPlace=(document.getElementById('rDelP')?.value||'').trim(),returnPlace=(document.getElementById('rRetP')?.value||'').trim()||deliveryPlace;
-  const kmStart=document.getElementById('rKmStart')?.value?parseInt(document.getElementById('rKmStart').value):null;
-  const kmEnd=document.getElementById('rKmEnd')?.value?parseInt(document.getElementById('rKmEnd').value):null;
+  const kmStart=_parseKm(document.getElementById('rKmStart')?.value);
+  const kmEnd=_parseKm(document.getElementById('rKmEnd')?.value);
   if(!sd||!ed||!st||!et){alert('Completa las fechas y horas');return;}
   if(_kmEndBelowStart(kmStart,kmEnd)){alert('Los km de fin no pueden ser menores que los de inicio');return;}
   const ns=new Date(sd+'T'+st),ne=new Date(ed+'T'+et);
@@ -8707,7 +8708,7 @@ function openEditV(id){
           ${['Gasolina','Diésel','Híbrido','Eléctrico','GLP'].map(f=>`<option${f===(v.fuel||'')?'  selected':''}>${f}</option>`).join('')}
         </select>
       </div>
-      <div class="d-f"><label class="q" for="evKm">Km actuales</label><input id="evKm" type="number" value="${esc(v.km||'')}" inputmode="numeric"/></div>
+      <div class="d-f"><label class="q" for="evKm">Km actuales</label><input id="evKm" type="text" value="${esc(v.km||'')}" inputmode="numeric"/></div>
     </div>
     <div class="d-f"><label class="q" for="evTank">Depósito</label><div class="al-suf"><input id="evTank" type="number" min="0" step="0.1" inputmode="decimal" placeholder="Ej: 50" value="${esc(Number(v.tankL)>0?v.tankL:'')}"/><span>litros</span></div><div class="d-hint">Para calcular el combustible que falta</div></div>
     <div class="d-2">
@@ -8765,7 +8766,7 @@ function submitEditV(){
   v.model=(document.getElementById('evM')?.value||'').trim();
   v.year=(document.getElementById('evY')?.value||'').trim();
   v.fuel=(document.getElementById('evFuel')?.value||'').trim();
-  v.km=(document.getElementById('evKm')?.value||'').trim();
+  v.km=String(_parseKm(document.getElementById('evKm')?.value)??'');
   {const _tk=parseFloat(document.getElementById('evTank')?.value);v.tankL=_tk>0?_tk:null;}
   v.purchase_price=(document.getElementById('evPrice')?.value||'').trim();
   v.purchase_year=(document.getElementById('evBuyYear')?.value||'').trim();
@@ -10923,7 +10924,7 @@ function openAddV(){
     </div>
     <div class="d-2">
       <div class="d-f"><label class="q" for="vFuel">Combustible</label><select id="vFuel"><option value="">—</option><option>Gasolina</option><option>Diésel</option><option>Híbrido</option><option>Eléctrico</option><option>GLP</option></select></div>
-      <div class="d-f"><label class="q" for="vKm">Km actuales</label><input id="vKm" type="number" placeholder="45000" inputmode="numeric"/></div>
+      <div class="d-f"><label class="q" for="vKm">Km actuales</label><input id="vKm" type="text" placeholder="45000" inputmode="numeric"/></div>
     </div>
     <div class="d-f"><label class="q" for="vTank">Depósito</label><div class="al-suf"><input id="vTank" type="number" min="0" step="0.1" inputmode="decimal" placeholder="Ej: 50"/><span>litros</span></div><div class="d-hint">Para calcular el combustible que falta</div></div>
     <div class="d-2">
@@ -11015,7 +11016,7 @@ function submitV(){
     model:(document.getElementById('vM')?.value||'').trim(),
     year:(document.getElementById('vY')?.value||'').trim(),
     fuel:(document.getElementById('vFuel')?.value||'').trim(),
-    km:(document.getElementById('vKm')?.value||'').trim(),
+    km:String(_parseKm(document.getElementById('vKm')?.value)??''),
     tankL:(parseFloat(document.getElementById('vTank')?.value)>0?parseFloat(document.getElementById('vTank').value):null),
     maint_km:'',// set after first maintenance
     purchase_price:(document.getElementById('vPrice')?.value||'').trim(),
@@ -11923,7 +11924,7 @@ function _fxDeliver(bid){
     +'<div class="d-meta">'+esc(v.name)+' · '+esc(v.plate)+(b.clientName?' · '+esc(b.clientName):'')+'</div>'
     +_fxPreHtml(bid) // #138 «Antes de entregar»
     +'<div class="al-h"><span class="q ac">01</span><h3>Km y combustible</h3></div>'
-    +'<div class="d-2"><div class="d-f"><label class="q" for="fxKm">Km actuales</label><input id="fxKm" type="number" min="0" inputmode="numeric" value="'+esc(km)+'" placeholder="Ej: 140100"/></div>'
+    +'<div class="d-2"><div class="d-f"><label class="q" for="fxKm">Km actuales</label><input id="fxKm" type="text" inputmode="numeric" value="'+esc(km)+'" placeholder="Ej: 140100"/></div>'
     +'<div class="d-f"><label class="q" for="fxPlace">Lugar</label><input id="fxPlace" type="text" maxlength="200" autocomplete="off" value="'+esc(b.deliveryPlace||'')+'" placeholder="Dirección o punto"/></div></div>'
     +'<div class="d-f"><span class="q">Combustible</span><div class="d-seg al-fu" role="group" aria-label="Combustible">'
     +FX_FUEL.map(f=>'<button type="button" aria-pressed="'+(f===fu)+'" data-v="'+esc(f)+'" onclick="_fxSeg(this)">'+esc(_fxFu(f))+'</button>').join('')+'</div>'
@@ -11974,7 +11975,9 @@ function _fxPreCob(bid,mode){
 function _fxSeg(btn){const g=btn.parentNode;g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===btn)));const i=document.getElementById('fxFuel');if(i)i.value=btn.getAttribute('data-v');}
 function _fxConfirmDelivery(){
   const bid=_fx.bid,vb=_fxVB(bid);if(!vb)return;const b=vb.b;
-  const km=parseInt(document.getElementById('fxKm')?.value)||0,fu=document.getElementById('fxFuel')?.value||'';
+  const km=_parseKm(document.getElementById('fxKm')?.value)||0,fu=document.getElementById('fxFuel')?.value||'';
+  // Misma regla B5 que el alquiler (antes de tocar nada): solo bloquea si ambos están rellenos y el inicio ha cambiado; un par antiguo sin tocar se puede confirmar
+  if(km>0&&_kmEndBelowStart(km,b.kmEnd)&&km!==_parseKm(b.kmStart)){alert('Los km de fin no pueden ser menores que los de inicio');return;}
   const pl=(document.getElementById('fxPlace')?.value||'').trim(),nota=(document.getElementById('fxNota')?.value||'').trim().slice(0,300);
   b.delivered=true;if(!b.deliveredAt)b.deliveredAt=new Date().toISOString();
   if(km>0)b.kmStart=km;
