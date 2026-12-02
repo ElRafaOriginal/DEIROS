@@ -96,7 +96,7 @@ async function W(p,fn){await new Promise(r=>setTimeout(r,5));if(deny(p))throw er
 async function R(p){await new Promise(r=>setTimeout(r,window.__SLOW&&/\/actas/.test(p)?12000:5));if(deny(p))throw err('permission-denied','Missing or insufficient permissions.');if(!navigator.onLine)throw err('unavailable','offline');}
 function Doc(path){this.path=path;this.id=path.split('/').pop();}
 Doc.prototype.collection=function(n){return new Col(this.path+'/'+n);};
-Doc.prototype.get=async function(){await R(this.path);const d=FS[this.path];return {exists:d!==undefined,id:this.id,ref:this,data:()=>clone(d)};};
+Doc.prototype.get=async function(){await R(this.path);if(window.__COGETFAIL&&/\/data\/company$/.test(this.path)){if(window.__COGETFAIL===true||window.__COGETFAIL>0){if(typeof window.__COGETFAIL==='number')window.__COGETFAIL--;else window.__COGETFAIL=false;throw err('unavailable','timeout');}}const d=FS[this.path];return {exists:d!==undefined,id:this.id,ref:this,data:()=>clone(d)};};
 Doc.prototype.set=function(data,o){const p=this.path;return W(p,()=>{const v=res(clone(data));FS[p]=o&&o.merge?Object.assign({},FS[p]||{},v):v;});};
 Doc.prototype.update=function(data){const p=this.path;return W(p,()=>{FS[p]=Object.assign({},FS[p]||{},res(clone(data)));});};
 Doc.prototype.delete=function(){const p=this.path;return W(p,()=>{delete FS[p];});};

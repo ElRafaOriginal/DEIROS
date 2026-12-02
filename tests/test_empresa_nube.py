@@ -1,5 +1,6 @@
-# Datos de empresa sincronizados con Firebase (#177): documento users/{uid}/data/company (aparte de data/main), caché en
-# localStorage deiros_company, migración y fusión al entrar, cierre de sesión y copia v4. Todos los datos son de PRUEBA.
+# Datos de empresa sincronizados con Firebase (#177/#187): documento users/{uid}/data/company (aparte de data/main),
+# caché en localStorage, migración y fusión por campo y fecha, cierre de sesión sin perder datos, copia v4.
+# Todos los datos son de PRUEBA.
 # Uso: python3 tests/test_empresa_nube.py
 import sys,os,json
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
@@ -7,12 +8,12 @@ import harness as H
 chk=H.chk
 CO='users/demo/data/company'
 KEYS='version,exportedAt,vehicles,bizFinances,owners,clients,recurring,quotes,settings,company,photos'
-def app(br,local=None,cloud=None):
+def app(br,local=None,cloud=None,extra='',**kw):
     """local: dict de deiros_company (None = vacío); cloud: documento data/company ya existente (None = no existe)."""
-    ex="window.alert=m=>{(window.__AL=window.__AL||[]).push(String(m))};window.confirm=()=>true;"
+    ex="window.alert=m=>{(window.__AL=window.__AL||[]).push(String(m))};window.confirm=()=>true;"+extra
     if cloud is not None:ex+="window.__CLOUDCO=%s;"%json.dumps(cloud)
     if local is not None:ex+="localStorage.setItem('deiros_company',%s);"%json.dumps(json.dumps(local))
-    ctx,pg=H.open_app(br,extra=ex,company=False,wait=2500)
+    ctx,pg=H.open_app(br,extra=ex,company=False,wait=kw.get('wait',2500))
     return ctx,pg
 def cloud(pg):return pg.evaluate("(()=>{const d=window.__FS['%s'];return d?JSON.parse(JSON.stringify(d)):null})()"%CO)
 def local(pg):return pg.evaluate("JSON.parse(localStorage.getItem('deiros_company')||'null')")
@@ -21,9 +22,14 @@ def deny_set(pg):
     pg.evaluate("""()=>{const o=db.collection('users').doc('demo').collection('data').doc('company').constructor.prototype;
       if(!window.__setOrig)window.__setOrig=o.set;
       o.set=function(){return Promise.reject(new Error('x'))};return true;}""")
+def hang_set(pg):
+    pg.evaluate("""()=>{const o=db.collection('users').doc('demo').collection('data').doc('company').constructor.prototype;
+      if(!window.__setOrig)window.__setOrig=o.set;
+      o.set=function(){return new Promise(function(){})};return true;}""")
 def allow_set(pg):
     pg.evaluate("""()=>{if(window.__setOrig)db.collection('users').doc('demo').collection('data').doc('company').constructor.prototype.set=window.__setOrig;}""")
-def biz(o):return {k:v for k,v in (o or {}).items() if k!='updatedAt'}
+def biz(o):
+    return {k:v for k,v in (o or {}).items() if k not in ('updatedAt','fieldsAt','_coUid')}
 with H.playwright() as p:
     br=H.launch(p)
     # ── 1. Local con datos y nube sin documento → se sube ──
@@ -82,18 +88,27 @@ with H.playwright() as p:
     # ── 8. Copia v4 ──
     bo=pg.evaluate("JSON.parse(JSON.stringify(_backupObject()))")
     chk(','.join(bo)==KEYS and bo['version']==4 and isinstance(bo['company'],dict),'Copia v4: mismas claves de siempre y company presente',','.join(bo))
+    chk('_coUid' not in bo['company'],'La copia v4 no lleva el uid interno')
     chk(pg.evaluate("_validateBackup(_backupObject())")=='','_validateBackup en verde')
     bo['company']=dict(bo['company'],nombre='DEIROS RESTAURADA (prueba)',nif='B11111111')
     pg.evaluate("o=>{const f=new File([JSON.stringify(o)],'copia.json',{type:'application/json'});importData({target:{files:[f],value:''}});}",bo);pg.wait_for_timeout(2000)
     chk(local(pg)['nif']=='B11111111' and cloud(pg)['nombre']=='DEIROS RESTAURADA (prueba)','Restaurar una copia con company distinto: queda en local y en data/company',[local(pg),cloud(pg)])
     mn=pg.evaluate("JSON.parse(JSON.stringify(window.__FS['users/demo/data/main']))")
     chk('company' not in mn,'data/main sigue sin «company» tras restaurar')
-    # copia antigua sin company: no borra los datos de empresa
+    # O3: restaurar con menos campos sustituye el documento (sin merge); company:{} también se sube
+    pg.evaluate("window.__FS['users/demo/data/company'].email='viejo@example.com'")
+    slim=dict(bo);slim['company']={'nombre':'DEIROS SLIM (prueba)','nif':'B22222222'}
+    pg.evaluate("o=>{const f=new File([JSON.stringify(o)],'copia.json',{type:'application/json'});importData({target:{files:[f],value:''}});}",slim);pg.wait_for_timeout(2000)
+    chk(cloud(pg).get('nombre')=='DEIROS SLIM (prueba)' and 'email' not in biz(cloud(pg)),'O3: restaurar una copia con menos campos no deja el email antiguo en la nube',cloud(pg))
+    empty=dict(bo);empty['company']={}
+    pg.evaluate("o=>{const f=new File([JSON.stringify(o)],'copia.json',{type:'application/json'});importData({target:{files:[f],value:''}});}",empty);pg.wait_for_timeout(2000)
+    chk(cloud(pg) is not None and biz(cloud(pg))=={},'O3: company:{} explícito se sube y deja el documento vacío de negocio',cloud(pg))
     old=dict(bo);old.pop('company')
+    pg.evaluate("saveCompanyData({nombre:'DEIROS RESTAURADA (prueba)',nif:'B11111111'},{replace:true})");pg.wait_for_timeout(400)
     pg.evaluate("o=>{const f=new File([JSON.stringify(o)],'copia.json',{type:'application/json'});importData({target:{files:[f],value:''}});}",old);pg.wait_for_timeout(2000)
     chk(local(pg) and local(pg)['nif']=='B11111111','Copia antigua sin company: se conservan los datos de empresa actuales',local(pg))
     ctx.close()
-    # ── 9. Fallo de la nube: los datos se quedan en el móvil y no hay pantalla de error ──
+    # ── 9. Fallo de la nube (rechazo): los datos se quedan en el móvil ──
     ctx,pg=app(br,{'nombre':'DEIROS','nif':'B00000000'})
     deny_set(pg)
     pg.evaluate("saveCompanyData(Object.assign(getCompanyData(),{ciudad:'Getafe'}))");pg.wait_for_timeout(400)
@@ -107,7 +122,7 @@ with H.playwright() as p:
     pg.evaluate("__AUTHCB(null)");pg.wait_for_timeout(300)
     chk(local(pg) is None and pend(pg) is None,'Sin pendientes: al cerrar sesión no quedan deiros_company ni deiros_company_pend',[local(pg),pend(pg)])
     ctx.close()
-    # ── 11. Cerrar sesión con subida fallida: se intenta otra vez; si sigue fallando, queda pendiente por uid ──
+    # ── 11. Cerrar sesión con subida rechazada: pendiente por uid; al reabrir SIN entrar no se borra (F1) ──
     ctx,pg=app(br,{'nombre':'DEIROS','nif':'B00000000'})
     deny_set(pg)
     pg.evaluate("saveCompanyData(Object.assign(getCompanyData(),{ciudad:'Getafe (prueba)'}))");pg.wait_for_timeout(400)
@@ -118,7 +133,11 @@ with H.playwright() as p:
     chk(local(pg) is None,'La caché en vivo se borra para que otro usuario no la vea',local(pg))
     chk(pe and pe.get('uid')=='demo' and pe['company'].get('ciudad')=='Getafe (prueba)','Queda deiros_company_pend marcado para ese uid',pe)
     chk('Hay datos de empresa sin subir' in pg.evaluate("document.body.innerText"),'Aviso de que hay datos de empresa sin subir')
-    # Al volver a entrar con el mismo uid: se adoptan, se fusionan y se suben
+    # F1: un segundo arranque sin sesión (AUTHCB null otra vez) NO borra el pendiente
+    pg.evaluate("__AUTHCB(null)");pg.wait_for_timeout(300)
+    pe2=pend(pg)
+    chk(pe2 and pe2.get('uid')=='demo' and pe2['company'].get('ciudad')=='Getafe (prueba)','F1: reabrir sin sesión no borra lo pendiente',pe2)
+    chk(pg.evaluate("JSON.stringify(getCompanyData())")=='{}','Sin sesión, getCompanyData() no muestra los datos')
     allow_set(pg)
     pg.evaluate("__AUTHCB({uid:'demo'})");pg.wait_for_timeout(2800)
     chk(local(pg) and local(pg).get('ciudad')=='Getafe (prueba)','Al volver a entrar con el mismo uid, getCompanyData() recupera lo pendiente',local(pg))
@@ -134,5 +153,65 @@ with H.playwright() as p:
     chk(ok is True and cloud(pg).get('ciudad')=='Leganés (prueba)','El reintento al cerrar sesión sube los datos pendientes',cloud(pg))
     pg.evaluate("__AUTHCB(null)");pg.wait_for_timeout(300)
     chk(local(pg) is None and pend(pg) is None,'Tras subirlos, al salir no quedan caché ni pendiente',[local(pg),pend(pg)])
+    ctx.close()
+    # ── F2. Usuario de main, sesión cerrada: deiros_company se conserva y se sube al entrar ──
+    ctx,pg=app(br,None,None)
+    pg.evaluate("__AUTHCB(null)");pg.wait_for_timeout(300)
+    pg.evaluate("localStorage.setItem('deiros_company',JSON.stringify({nombre:'DEIROS MAIN (prueba)',nif:'B00000000',telefono:'600 333 333'}))")
+    pg.evaluate("__AUTHCB(null)");pg.wait_for_timeout(300)
+    chk(local(pg) and local(pg).get('nombre')=='DEIROS MAIN (prueba)','F2: al arrancar sin sesión no se borra deiros_company',local(pg))
+    chk(pg.evaluate("JSON.stringify(getCompanyData())")=='{}','F2: sin sesión no se muestran en getCompanyData()')
+    pg.evaluate("__AUTHCB({uid:'demo'})");pg.wait_for_timeout(2800)
+    chk(pg.evaluate("getCompanyData().nombre")=='DEIROS MAIN (prueba)' and cloud(pg).get('telefono')=='600 333 333','F2: al entrar se adoptan y se suben a la nube',[local(pg),cloud(pg)])
+    ctx.close()
+    # ── F3. set() que nunca resuelve: aviso a los ~8 s y el cierre de sesión termina ──
+    ctx,pg=app(br,{'nombre':'DEIROS','nif':'B00000000'})
+    hang_set(pg)
+    pg.evaluate("saveCompanyData(Object.assign(getCompanyData(),{ciudad:'Parla (prueba)'}))")
+    pg.wait_for_timeout(8500)
+    chk('No se han podido subir los datos de empresa' in pg.evaluate("document.body.innerText"),'F3: con set() colgado sale el aviso al guardar')
+    chk(pg.evaluate("_coDirty") is True and local(pg).get('ciudad')=='Parla (prueba)','F3: se marca como no subido y los datos siguen en el móvil',local(pg))
+    t0=pg.evaluate("Date.now()")
+    ok=pg.evaluate("()=>_coThenSignOut()")
+    elapsed=pg.evaluate("Date.now()")-t0
+    chk(elapsed<9000,'F3: _coThenSignOut no espera indefinidamente',elapsed)
+    pg.evaluate("__AUTHCB(null)");pg.wait_for_timeout(400)
+    pe=pend(pg)
+    chk(pe and pe.get('uid')=='demo' and pe['company'].get('ciudad')=='Parla (prueba)','F3: al cerrar de verdad queda el pendiente',pe)
+    chk('Hay datos de empresa sin subir' in pg.evaluate("document.body.innerText"),'F3: aviso al cerrar sesión')
+    ctx.close()
+    # ── F4. Falla la primera lectura de data/company: al salir la caché se trata como pendiente ──
+    ctx,pg=app(br,{'nombre':'DEIROS','nif':'B00000000','ciudad':'Fuenlabrada (prueba)'},extra='window.__COGETFAIL=1;')
+    chk(pg.evaluate("_coUnread||_coDirty") and local(pg).get('ciudad')=='Fuenlabrada (prueba)','F4: si falla la lectura, la caché local sigue y se marca como pendiente',local(pg))
+    ok=pg.evaluate("()=>_coFlushOnLogout()");pg.wait_for_timeout(400)
+    chk(ok is True and cloud(pg).get('ciudad')=='Fuenlabrada (prueba)','F4: al cerrar sesión con red se sube la caché y no se pierde',cloud(pg))
+    pg.evaluate("__AUTHCB(null)");pg.wait_for_timeout(300)
+    chk(pend(pg) is None,'F4: tras subirlo no queda pendiente')
+    ctx.close()
+    # ── F5. Un campo vaciado a propósito gana por su fecha, también si es '' ──
+    # variante a: la nube tiene email '' más reciente; la caché vieja no lo pisa
+    C={'nombre':'DEIROS','nif':'B00000000','email':'','telefono':'600 000 000','updatedAt':'2026-11-20T12:00:00.000Z','fieldsAt':{'email':'2026-11-20T12:00:00.000Z','telefono':'2026-10-01T10:00:00.000Z'}}
+    L={'nombre':'DEIROS','nif':'B00000000','email':'viejo@example.com','telefono':'600 000 000','updatedAt':'2026-10-01T10:00:00.000Z'}
+    ctx,pg=app(br,L,C)
+    chk(local(pg).get('email')=='' and cloud(pg).get('email')=='','F5a: el email vaciado en la nube no resucita al recargar con caché vieja',[local(pg),cloud(pg)])
+    ctx.close()
+    # variante b: se vacía en local (sin red) y al sincronizar se sube el vacío
+    C={'nombre':'DEIROS','nif':'B00000000','email':'viejo@example.com','updatedAt':'2026-10-01T10:00:00.000Z'}
+    L={'nombre':'DEIROS','nif':'B00000000','email':'','updatedAt':'2026-11-20T12:00:00.000Z','fieldsAt':{'email':'2026-11-20T12:00:00.000Z'}}
+    ctx,pg=app(br,L,C)
+    chk(local(pg).get('email')=='' and cloud(pg).get('email')=='','F5b: vaciar el email en local (con fecha) lo deja vacío en la nube',[local(pg),cloud(pg)])
+    ctx.close()
+    # ── O4. Al volver la red se reintenta la subida pendiente ──
+    ctx,pg=app(br,{'nombre':'DEIROS','nif':'B00000000'})
+    deny_set(pg)
+    pg.evaluate("saveCompanyData(Object.assign(getCompanyData(),{ciudad:'Coslada (prueba)'}))");pg.wait_for_timeout(400)
+    allow_set(pg)
+    pg.evaluate("window.dispatchEvent(new Event('online'))");pg.wait_for_timeout(600)
+    chk(cloud(pg).get('ciudad')=='Coslada (prueba)' and not pg.evaluate("_coDirty"),'O4: al evento online se sube lo pendiente',cloud(pg))
+    ctx.close()
+    # ── O2 (comprobación): A cambia el teléfono (delta) y no pisa un email que solo está en la nube ──
+    ctx,pg=app(br,{'nombre':'DEIROS','nif':'B00000000','email':'queda@example.com','telefono':'600 000 000'})
+    pg.evaluate("saveCompanyData(Object.assign(getCompanyData(),{telefono:'600 444 444'}))");pg.wait_for_timeout(400)
+    chk(cloud(pg).get('telefono')=='600 444 444' and cloud(pg).get('email')=='queda@example.com','O2: un guardado parcial no borra campos que este dispositivo no ha tocado',cloud(pg))
     ctx.close()
 H.fin()
