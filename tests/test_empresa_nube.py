@@ -16,6 +16,13 @@ def app(br,local=None,cloud=None):
     return ctx,pg
 def cloud(pg):return pg.evaluate("(()=>{const d=window.__FS['%s'];return d?JSON.parse(JSON.stringify(d)):null})()"%CO)
 def local(pg):return pg.evaluate("JSON.parse(localStorage.getItem('deiros_company')||'null')")
+def pend(pg):return pg.evaluate("JSON.parse(localStorage.getItem('deiros_company_pend')||'null')")
+def deny_set(pg):
+    pg.evaluate("""()=>{const o=db.collection('users').doc('demo').collection('data').doc('company').constructor.prototype;
+      if(!window.__setOrig)window.__setOrig=o.set;
+      o.set=function(){return Promise.reject(new Error('x'))};return true;}""")
+def allow_set(pg):
+    pg.evaluate("""()=>{if(window.__setOrig)db.collection('users').doc('demo').collection('data').doc('company').constructor.prototype.set=window.__setOrig;}""")
 def biz(o):return {k:v for k,v in (o or {}).items() if k!='updatedAt'}
 with H.playwright() as p:
     br=H.launch(p)
@@ -88,15 +95,44 @@ with H.playwright() as p:
     ctx.close()
     # ── 9. Fallo de la nube: los datos se quedan en el móvil y no hay pantalla de error ──
     ctx,pg=app(br,{'nombre':'DEIROS','nif':'B00000000'})
-    pg.evaluate("window.__FSDENY=false;const o=db.collection('users').doc('demo').collection('data').doc('company').constructor.prototype;window.__setOrig=o.set;o.set=function(){return Promise.reject(new Error('x'))};true")
+    deny_set(pg)
     pg.evaluate("saveCompanyData(Object.assign(getCompanyData(),{ciudad:'Getafe'}))");pg.wait_for_timeout(400)
     chk(local(pg)['ciudad']=='Getafe' and local(pg).get('updatedAt'),'Si falla la subida, los datos quedan en la caché con updatedAt',local(pg))
     chk('No se han podido subir los datos de empresa' in pg.evaluate("document.body.innerText"),'Aviso breve de que no se han podido subir')
     ctx.close()
-    # ── 10. Cerrar sesión (rama sin usuario) borra la caché ──
+    # ── 10. Cerrar sesión sin pendientes: se borra la caché ──
     ctx,pg=app(br,{'nombre':'DEIROS','nif':'B00000000'})
-    chk(local(pg) is not None,'Antes de salir hay caché local')
+    chk(local(pg) is not None and not pg.evaluate("_coDirty"),'Antes de salir hay caché y no hay subida pendiente',local(pg))
+    ok0=pg.evaluate("()=>_coThenSignOut()");pg.wait_for_timeout(200)
     pg.evaluate("__AUTHCB(null)");pg.wait_for_timeout(300)
-    chk(local(pg) is None,'Al cerrar sesión (rama sin usuario) ya no queda deiros_company en localStorage',local(pg))
+    chk(local(pg) is None and pend(pg) is None,'Sin pendientes: al cerrar sesión no quedan deiros_company ni deiros_company_pend',[local(pg),pend(pg)])
+    ctx.close()
+    # ── 11. Cerrar sesión con subida fallida: se intenta otra vez; si sigue fallando, queda pendiente por uid ──
+    ctx,pg=app(br,{'nombre':'DEIROS','nif':'B00000000'})
+    deny_set(pg)
+    pg.evaluate("saveCompanyData(Object.assign(getCompanyData(),{ciudad:'Getafe (prueba)'}))");pg.wait_for_timeout(400)
+    ok=pg.evaluate("()=>_coFlushOnLogout()");pg.wait_for_timeout(400)
+    chk(ok is False and pg.evaluate("_coDirty") and local(pg)['ciudad']=='Getafe (prueba)','El reintento al cerrar sesión sigue fallando y no se pierden los datos',[ok,local(pg)])
+    pg.evaluate("__AUTHCB(null)");pg.wait_for_timeout(400)
+    pe=pend(pg)
+    chk(local(pg) is None,'La caché en vivo se borra para que otro usuario no la vea',local(pg))
+    chk(pe and pe.get('uid')=='demo' and pe['company'].get('ciudad')=='Getafe (prueba)','Queda deiros_company_pend marcado para ese uid',pe)
+    chk('Hay datos de empresa sin subir' in pg.evaluate("document.body.innerText"),'Aviso de que hay datos de empresa sin subir')
+    # Al volver a entrar con el mismo uid: se adoptan, se fusionan y se suben
+    allow_set(pg)
+    pg.evaluate("__AUTHCB({uid:'demo'})");pg.wait_for_timeout(2800)
+    chk(local(pg) and local(pg).get('ciudad')=='Getafe (prueba)','Al volver a entrar con el mismo uid, getCompanyData() recupera lo pendiente',local(pg))
+    chk(cloud(pg) and cloud(pg).get('ciudad')=='Getafe (prueba)','…y se sube a data/company con la regla de fusión',cloud(pg))
+    chk(pend(pg) is None and not pg.evaluate("_coDirty"),'Tras subirlos bien, se borra el pendiente',pend(pg))
+    ctx.close()
+    # ── 12. Cerrar sesión con pendiente: si el reintento sube bien, no queda nada local ──
+    ctx,pg=app(br,{'nombre':'DEIROS','nif':'B00000000'})
+    deny_set(pg)
+    pg.evaluate("saveCompanyData(Object.assign(getCompanyData(),{ciudad:'Leganés (prueba)'}))");pg.wait_for_timeout(400)
+    allow_set(pg)
+    ok=pg.evaluate("()=>_coFlushOnLogout()");pg.wait_for_timeout(400)
+    chk(ok is True and cloud(pg).get('ciudad')=='Leganés (prueba)','El reintento al cerrar sesión sube los datos pendientes',cloud(pg))
+    pg.evaluate("__AUTHCB(null)");pg.wait_for_timeout(300)
+    chk(local(pg) is None and pend(pg) is None,'Tras subirlos, al salir no quedan caché ni pendiente',[local(pg),pend(pg)])
     ctx.close()
 H.fin()
