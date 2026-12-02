@@ -13,7 +13,9 @@ STUB=H.STUB.replace(
     "signOut(){},signInWithEmailAndPassword(){return Promise.reject()},"
     "sendPasswordResetEmail(e){window.__RESETS=(window.__RESETS||[]).concat([e]);"
     "const r=window.__RESET_RES||{ok:true};"
-    "return r.ok?Promise.resolve():Promise.reject(Object.assign(new Error(r.msg||'err'),{code:r.code||'auth/unknown'}));}"
+    "const d=window.__RESET_DELAY||0;"
+    "const done=()=>r.ok?Promise.resolve():Promise.reject(Object.assign(new Error(r.msg||'err'),{code:r.code||'auth/unknown'}));"
+    "return d?new Promise((ok,ko)=>setTimeout(()=>done().then(ok,ko),d)):done();}"
     "};}return window.__AUTH;}"
 )
 
@@ -49,6 +51,23 @@ with H.playwright() as p:
           envios:window.__RESETS})""")
         chk(r['msg']==OKMSG and r['envios']==['ana@ejemplo.es'],
             f'{theme}: si el envío va bien, mensaje genérico y se llama a sendPasswordResetEmail',r)
+        # F1: envío lento y 3 toques seguidos → una sola llamada; el botón se deshabilita
+        im=pg.evaluate("""()=>{
+          window.__RESETS=[];window.__RESET_RES={ok:true};window.__RESET_DELAY=800;
+          doResetPassword();doResetPassword();doResetPassword();
+          const b=document.getElementById('loginResetBtn'),e=document.querySelector('#loginScreen .btn-pri');
+          const br=b.getBoundingClientRect(),er=e.getBoundingClientRect();
+          return {n:window.__RESETS.length,disabled:!!b.disabled,h:Math.round(br.height),hEntrar:Math.round(er.height)};}""")
+        chk(im['n']==1 and im['disabled'],
+            f'{theme}: con Auth lento, 3 toques lanzan una sola llamada y el botón queda deshabilitado',im)
+        chk(im['h']==im['hEntrar'] and im['h']>=48,
+            f'{theme}: el botón de recuperar mide lo mismo que «Entrar» (--tap, 48 px)',im)
+        pg.wait_for_timeout(1000)
+        af=pg.evaluate("""()=>({n:window.__RESETS.length,disabled:!!document.getElementById('loginResetBtn').disabled,
+          msg:document.getElementById('loginError').textContent})""")
+        chk(af['n']==1 and not af['disabled'] and af['msg']==OKMSG,
+            f'{theme}: al terminar el envío lento se rehabilita el botón y el mensaje es el de siempre',af)
+        pg.evaluate("window.__RESET_DELAY=0")
         # user-not-found: el mismo mensaje (no revela que no existe)
         pg.evaluate("window.__RESETS=[];window.__RESET_RES={ok:false,code:'auth/user-not-found'}")
         pg.click('button:has-text("He olvidado la contraseña")')
