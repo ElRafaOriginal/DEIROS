@@ -4329,7 +4329,56 @@ function deleteRecurring(id){if(!confirm('¿Eliminar este gasto recurrente?'))re
 function getCompanyData(){
   try{return JSON.parse(localStorage.getItem('deiros_company')||'{}');}catch(e){return{};}
 }
-function saveCompanyData(d){localStorage.setItem('deiros_company',JSON.stringify(d));}
+// Datos de empresa en la nube (#177): documento users/{uid}/data/company, aparte de data/main. localStorage es la caché.
+let _coWarned=false,_coDirty=false,_coRetry=0;
+function _coRef(){return db.collection('users').doc(_uid).collection('data').doc('company');}
+function _coBiz(o){const r={};if(o&&typeof o==='object')Object.keys(o).forEach(k=>{if(k!=='resenasUrl'&&k!=='updatedAt'&&typeof o[k]==='string')r[k]=o[k];});return r;}
+function _coHas(o){return Object.values(_coBiz(o)).some(v=>v.trim()!=='');}
+function _coSame(a,b){const x=_coBiz(a),y=_coBiz(b);return Array.from(new Set(Object.keys(x).concat(Object.keys(y)))).every(k=>(x[k]||'')===(y[k]||''));}
+// Escribe la caché sin subir nada; conserva el enlace de reseñas antiguo hasta que _rvMigrate lo recoja
+function _coWriteLocal(biz,ts){
+  const n=Object.assign({},biz);if(ts)n.updatedAt=ts;
+  const cur=getCompanyData();if(cur&&typeof cur.resenasUrl==='string'&&cur.resenasUrl)n.resenasUrl=cur.resenasUrl;
+  try{localStorage.setItem('deiros_company',JSON.stringify(n));}catch(e){}
+}
+async function _coPut(biz,ts){
+  const uid=_uid;if(!uid)return false;
+  try{await _coRef().set(Object.assign({},biz,{updatedAt:ts}),{merge:true});if(_uid===uid)_coDirty=false;return true;}
+  catch(e){if(_uid===uid){_coDirty=true;if(!_coWarned){_coWarned=true;_saveToast('No se han podido subir los datos de empresa');}}return false;}
+}
+function saveCompanyData(d){
+  const o=(d&&typeof d==='object'&&!Array.isArray(d))?Object.assign({},d):{};
+  const prev=getCompanyData(),changed=!_coSame(o,prev);
+  if(changed)o.updatedAt=new Date().toISOString();else if(!o.updatedAt&&prev&&prev.updatedAt)o.updatedAt=prev.updatedAt;
+  localStorage.setItem('deiros_company',JSON.stringify(o));
+  if(_uid&&_loadedOK&&(changed||_coDirty)&&_coHas(o))_coPut(_coBiz(o),o.updatedAt||new Date().toISOString()); // en segundo plano, sin esperar
+}
+// Al entrar: lee data/company y reparte entre la nube y la caché (nada se pierde; ver #177). Nunca bloquea ni muestra error de carga.
+async function _coSync(){
+  const uid=_uid;if(!uid)return;
+  try{
+    const doc=await Promise.race([_coRef().get(),new Promise((_,rj)=>setTimeout(()=>rj(new Error('timeout')),12000))]);
+    if(_uid!==uid)return;
+    const C=doc.exists?(doc.data()||{}):{},L=getCompanyData()||{},hc=_coHas(C),hl=_coHas(L),now=new Date().toISOString();
+    if(!hc&&!hl)return;
+    if(!hc){const ts=L.updatedAt||now;_coWriteLocal(_coBiz(L),ts);await _coPut(_coBiz(L),ts);return;}
+    if(!hl){_coWriteLocal(_coBiz(C),C.updatedAt||'');return;}
+    if(_coSame(C,L)){
+      if(C.updatedAt){if(L.updatedAt!==C.updatedAt)_coWriteLocal(_coBiz(C),C.updatedAt);return;}
+      const ts=L.updatedAt||now;_coWriteLocal(_coBiz(C),ts);await _coPut(_coBiz(C),ts);return;
+    }
+    const lt=Date.parse(L.updatedAt),ct=Date.parse(C.updatedAt),cb=_coBiz(C),lb=_coBiz(L),M={};
+    Object.keys(Object.assign({},cb,lb)).forEach(k=>{
+      const c=cb[k]||'',l=lb[k]||'';
+      if(!l.trim())M[k]=c;else if(!c.trim()||c===l)M[k]=l;
+      else if(!isNaN(ct)&&(isNaN(lt)||ct>lt))M[k]=c;else M[k]=l; // conflicto: la fecha más reciente; sin fechas, lo de este dispositivo
+    });
+    _coWriteLocal(M,now);await _coPut(M,now);
+  }catch(e){
+    console.warn('[DEIROS] Datos de empresa: se usa la caché local',e&&e.message);
+    if(_coRetry++<3)setTimeout(()=>{if(_uid===uid)_coSync();},30000);
+  }
+}
 // Fianza por defecto: 200 €. «300» era el valor por defecto antiguo del formulario: se trata como no elegido.
 function _fianzaDefault(){const f=String(getCompanyData().fianza||'').trim();return(f===''||f==='300')?'200':f;}
 
@@ -14868,6 +14917,7 @@ auth.onAuthStateChanged(async user=>{
     const _loadResult=await _loadFromCloud();
     if(_loadResult==='error')return;
     _rvMigrate(); // #139
+    _coRetry=0;_coSync(); // #177: datos de empresa en la nube, en segundo plano
     if((await _qtAutoRejectBoot())==='error')return; // presupuestos pendientes con el inicio ya pasado → «Rechazado»
     V.forEach(v=>{v.color=v.vtype==='managed'?COLOR_MAN:COLOR_OWN;});
     showLoading(false);
@@ -14896,6 +14946,8 @@ auth.onAuthStateChanged(async user=>{
     _saveBlocked=false;
     _saveQueued=null;
     _uid=null;
+    _coDirty=false;_coWarned=false;
+    try{localStorage.removeItem('deiros_company');}catch(e){} // #177: los datos de empresa están en la nube
     V=[];BF=[];OW=[];CL=[];RR=[];QT=[];
     _cloudCounts={vehicles:0,movements:0};
     _invalidateRsCache();

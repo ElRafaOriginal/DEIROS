@@ -107,9 +107,10 @@ Col.prototype.get=async function(){await R(this.path);const pre=this.path+'/';co
 Col.prototype.where=function(f,op,vals){const col=this;return {get:async function(){await R(col.path);const docs=(vals||[]).map(id=>col.path+'/'+id).filter(k=>FS[k]!==undefined).map(k=>{const r=new Doc(k);return {id:r.id,ref:r,exists:true,data:()=>clone(FS[k])};});window.__FSQ=(window.__FSQ||0)+1;return {docs,size:docs.length,empty:!docs.length,forEach:f=>docs.forEach(f)};}};};
 const dbo={collection:n=>new Col(n),enablePersistence:async()=>{},runTransaction:async fn=>{const ops=[];const tx={get:r=>r.get(),set:(r,d,o)=>{ops.push(()=>r.set(d,o));return tx;},update:(r,d)=>{ops.push(()=>r.update(d));return tx;}};const out=await fn(tx);for(const o of ops)await o();return out;}};
 const fsf=function(){return dbo;};fsf.FieldValue={serverTimestamp:()=>({__st:1})};fsf.FieldPath={documentId:()=>'__name__'};
-window.firebase={initializeApp(){},auth(){return{onAuthStateChanged(cb){setTimeout(()=>cb({uid:'demo'}),30)},signOut(){},signInWithEmailAndPassword(){return Promise.reject()}}},firestore:fsf};
+window.firebase={initializeApp(){},auth(){return{onAuthStateChanged(cb){window.__AUTHCB=cb;setTimeout(()=>cb({uid:'demo'}),30)},signOut(){},signInWithEmailAndPassword(){return Promise.reject()}}},firestore:fsf};
 FS['users/demo/data/main']=clone(window.__DATA);
 if(window.__ACTAS)Object.assign(FS,clone(window.__ACTAS));
+if(window.__CLOUDCO)FS['users/demo/data/company']=clone(window.__CLOUDCO);
 })();"""
 
 # ───────────────────────── Red simulada ─────────────────────────
