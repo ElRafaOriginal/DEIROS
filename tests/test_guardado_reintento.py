@@ -94,6 +94,12 @@ def run():
     pg.click('#pdDis');W(300)
     chk(J("localStorage.getItem('%s')"%KEY) is None,'Descartar (con confirmación): borra la copia local')
     ctx.close()
+    # rev distinto pero contenido igual al de la nube (se subió justo al cerrar): sin hoja y copia borrada
+    ctx,pg=abrir(br);J=pg.evaluate
+    ig=J("(()=>{const p=_cloudPayload(0);return p})()");ig['rev']=J("_loadedRev")+1;ctx.close()
+    ctx,pg=abrir(br,{'uid':'demo','baseRev':0,'at':'2026-11-19T18:30:00.000Z','payload':ig});J=pg.evaluate
+    chk(J("document.getElementById('SC').innerText").find('Hay cambios sin subir')<0 and J("localStorage.getItem('%s')"%KEY) is None,'rev distinto pero mismo contenido que la nube: sin hoja y copia borrada en silencio')
+    ctx.close()
     ctx,pg=abrir(br,pend(1,'otra-cuenta'));J=pg.evaluate;W=pg.wait_for_timeout
     chk(J("document.getElementById('SC').innerText").find('Hay cambios sin subir')<0 and J("JSON.parse(localStorage.getItem('%s')).uid"%KEY)=='otra-cuenta','Copia de otra cuenta: se ignora y se deja como está')
     ctx.close()

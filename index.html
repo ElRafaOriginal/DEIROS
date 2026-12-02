@@ -14971,7 +14971,13 @@ auth.onAuthStateChanged(async user=>{
     const _loadResult=await _loadFromCloud();
     if(_loadResult==='error')return;
     const _pend=_pendRead();
-    const _pendMine=(_pend&&_pend.uid===_uid)?{p:_pend,match:Number(_pend.baseRev)===(Number(_loadedRev)||0)}:null; // copia local sin subir de esta cuenta (F1)
+    let _pendMine=(_pend&&_pend.uid===_uid)?{p:_pend,match:Number(_pend.baseRev)===(Number(_loadedRev)||0)}:null; // copia local sin subir de esta cuenta (F1)
+    if(_pendMine&&!_pendMine.match){ // rev distinto: si la nube ya tiene este mismo estado (se subió justo al cerrar), se borra la copia en silencio
+      try{
+        const _sx=o=>{const c=Object.assign({},o);delete c.rev;delete c.updatedAt;return JSON.stringify(c);};
+        if(_sx(_pend.payload)===_sx(_cloudPayload(0))){localStorage.removeItem(_PEND_KEY);_pendMine=null;}
+      }catch(e){}
+    }
     if(_pendMine)_pendHold=true;
     _rvMigrate(); // #139
     if((await _qtAutoRejectBoot())==='error')return; // presupuestos pendientes con el inicio ya pasado → «Rechazado»
