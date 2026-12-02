@@ -5925,7 +5925,7 @@ async function _saveToCloudBody(opts){
   const wipedM=_cloudCounts.movements>0&&mCount===0;
   if(wipedV||wipedM){
     if(opts.fromHide){console.warn('[save] No se guarda al cerrar: el estado vacía vehículos o movimientos');return;}
-    if(!opts.skipDropCheck&&!(opts.retry&&_dropOk)){
+    if(!opts.skipDropCheck&&!_dropOk){
       const parts=[];
       if(wipedV)parts.push('vehículos (había '+_cloudCounts.vehicles+', ahora 0)');
       if(wipedM)parts.push('movimientos (había '+_cloudCounts.movements+', ahora 0)');
@@ -5935,7 +5935,11 @@ async function _saveToCloudBody(opts){
     }
   }
   const seq0=_dirtySeq; // cambios nuevos mientras se guarda no pueden quitar la marca _dirty
-  const gen=_saveGen;
+  // N1/N2: cada guardado captura al empezar su sesión, su documento (con el uid) y su rev de partida. El callback de la
+  // transacción (que el SDK puede repetir tarde) nunca lee _uid, _docRef() ni _loadedRev «en vivo»: si el intento venció o la sesión cambió, aborta sin escribir.
+  const gen=_saveGen,uid0=_uid,ref=_docRef(),baseRev=Number(_loadedRev)||0,att={dead:false};
+  const stale=function(){return att.dead||gen!==_saveGen||_uid!==uid0;};
+  const staleErr=function(){const er=new Error('stale');er.code='stale';return er;}; // no cuenta como fallo ni como conflicto
   const nextRev=(Number(_loadedRev)||0)+1;
   let payload;
   try{payload=_cloudPayload(nextRev);}
@@ -5956,18 +5960,21 @@ async function _saveToCloudBody(opts){
     const _lim=new Promise(function(_,rej){_to=setTimeout(function(){const er=new Error('timeout');er.code='timeout';rej(er);},15000);}); // F2: con mala cobertura la transacción puede colgarse
     try{
       await Promise.race([db.runTransaction(async function(tx){
-        const snap=await tx.get(_docRef());
+        if(stale())throw staleErr();
+        const snap=await tx.get(ref);
+        if(stale())throw staleErr();
         const cd=snap.exists?(snap.data()||{}):{};
         const cloudRev=Number(cd.rev)||0;
-        if(cloudRev>_loadedRev){
+        if(cloudRev>baseRev){
           // si lo que hay en la nube es un guardado nuestro que venció por tiempo pero llegó, no es otro dispositivo
           if(!_ownLate.some(function(w){return w.rev===cloudRev&&w.at===cd.updatedAt;})){const err=new Error('CONFLICT');err.code='conflict';throw err;}
           usedRev=cloudRev+1;
         }else usedRev=nextRev;
         // merge para no borrar campos del documento que esta versión no conoce
-        tx.set(_docRef(),usedRev===nextRev?payload:Object.assign({},payload,{rev:usedRev}),{merge:true});
+        tx.set(ref,usedRev===nextRev?payload:Object.assign({},payload,{rev:usedRev}),{merge:true});
       }),_lim]);
     }catch(e){
+      if(e&&e.code==='timeout')att.dead=true; // vencido: si el SDK repite el callback, aborta
       if(e&&e.code==='timeout')_ownLate=_ownLate.concat([{rev:nextRev,at:payload.updatedAt}]).slice(-5);
       throw e;
     }finally{clearTimeout(_to);}
@@ -5980,7 +5987,7 @@ async function _saveToCloudBody(opts){
     _setSaveStatus('saved');
     console.log('[save] OK — vehículos:',V.length,'rev:',usedRev);
   }catch(e){
-    if(gen!==_saveGen)return;
+    if(gen!==_saveGen||(e&&e.code==='stale'))return;
     if(e&&(e.code==='conflict'||e.message==='CONFLICT')){ // conflicto de rev: no se reintenta (no se arregla solo)
       if(opts.auto){_setSaveStatus('hide');return 'conflict';} // auto: rechazo automático de presupuestos (lo resuelve _qtAutoRejectBoot)
       _dirty=true;_saveWhy='conflict';_pendWrite();_showCloudConflict();return;
@@ -6016,7 +6023,21 @@ function _pendWrite(){
   }catch(e){_saveToast('No se ha podido guardar una copia local','w');}
 }
 function _pendParse(raw,u){try{const o=JSON.parse(raw||'null');return o&&typeof o==='object'&&o.uid===u&&o.payload&&typeof o.payload==='object'?o:null;}catch(e){return null;}}
-function _pendRead(u){u=u||_uid;if(!u)return null;return _pendParse(localStorage.getItem(_pendKey(u)),u)||_pendParse(localStorage.getItem(_pendAnt(u)),u);}
+function _pendRead(u){u=u||_uid;if(!u)return null;return _pendParse(localStorage.getItem(_pendAnt(u)),u)||_pendParse(localStorage.getItem(_pendKey(u)),u);}
+// Copias locales de esta cuenta que hay que ofrecer: primero la más antigua (_ant) y después la actual. Las que ya están en la nube se borran en silencio.
+function _pendPrepare(){
+  _pendCur=null;
+  if(!_uid)return null;
+  let cl='';
+  const sx=function(o){const c=Object.assign({},o);delete c.rev;delete c.updatedAt;return JSON.stringify(c);};
+  try{cl=sx(_cloudPayload(0));}catch(e){}
+  const rd=function(k){try{const o=_pendParse(localStorage.getItem(k),_uid);if(o&&cl&&sx(o.payload)===cl){localStorage.removeItem(k);return null;}return o;}catch(e){return null;}};
+  const ant=rd(_pendAnt(_uid)),cur=rd(_pendKey(_uid));
+  const p=ant||cur;
+  if(!p)return null;
+  _pendCur=p;
+  return {p:p,ant:!!ant,solo:!(ant&&cur),match:Number(p.baseRev)===(Number(_loadedRev)||0)};
+}
 function _pendMigrate(u){ // clave única antigua → clave de esta cuenta, solo si es de esta cuenta
   try{
     const raw=localStorage.getItem(_PEND_OLD);if(!raw)return;
@@ -6034,9 +6055,12 @@ function _pendClear(){
   }catch(e){}
 }
 // Al reabrir: hoja «Hay cambios sin subir». La copia local no se borra hasta que se elige o el guardado termina bien.
-function _pendSheet(p,match){
+function _pendSheet(o){
+  const p=o.p,match=o.match&&o.solo; // con dos copias, ninguna se recupera sola: se decide una a una y la otra no se pierde
   const at=(function(){try{return new Date(p.at).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});}catch(e){return '';}})();
-  const t=match
+  const t=!o.solo
+    ?'Hay dos copias de cambios sin subir. Esta es la más antigua ('+at+'). No se pueden recuperar las dos a la vez: descárgala (se puede importar con «Importar copia») o descártala, y después te enseño la más reciente.'
+    :match
     ?'Al cerrar la app quedaron cambios sin subir a la nube (copia del '+at+'). Nadie ha guardado desde otro dispositivo, así que puedes recuperarlos y subirlos.'
     :'Al cerrar la app quedaron cambios sin subir a la nube (copia del '+at+'), pero desde otro dispositivo se ha guardado después. No se recuperan solos para no pisar lo del otro dispositivo: descárgalos y revísalos.';
   openSheet('<div class="stitle">Hay cambios sin subir</div>'
@@ -6048,22 +6072,22 @@ function _pendSheet(p,match){
 function _pendDownload(){const p=_pendCur||_pendRead();if(p)_downloadBackup(p.payload,'deiros_cambios_sin_subir_'+String(p.at||'').slice(0,10)+'.json');}
 function _pendDiscard(){
   if(!confirm('¿Descartar los cambios sin subir? No se podrán recuperar.'))return;
-  try{
-    const o=_pendParse(localStorage.getItem(_pendKey(_uid)),_uid);
-    if(!_pendCur||(o&&o.at===_pendCur.at))localStorage.removeItem(_pendKey(_uid)); // si una edición más reciente ya la sustituyó, esa se queda
-    localStorage.removeItem(_pendAnt(_uid));
+  const p=_pendCur;
+  try{ // se borra solo la copia que enseñó la hoja (la otra, si hay, se queda y se ofrece después)
+    [_pendAnt(_uid),_pendKey(_uid)].forEach(function(k){const o=_pendParse(localStorage.getItem(k),_uid);if(!p||(o&&o.at===p.at))localStorage.removeItem(k);});
   }catch(e){}
-  _pendCur=null;
-  closeSheet();
+  const n=_pendPrepare(); // ¿queda otra copia que ofrecer?
+  if(n)_pendSheet(n);else closeSheet();
 }
 function _pendRecover(){
   const p=_pendCur;if(!p||p.uid!==_uid)return;
+  if(_dirty||(_pendParse(localStorage.getItem(_pendAnt(_uid)),_uid)&&_pendParse(localStorage.getItem(_pendKey(_uid)),_uid))){_saveToast('Hay otros cambios sin subir: descarga esta copia o descártala.','w');return;}
   const d=p.payload;
   V=_mergePhotos(d.vehicles||[]);_invalidateRsCache();
   BF=d.bizFinances||[];OW=d.owners||[];CL=d.clients||[];RR=d.recurring||[];QT=d.quotes||[];
   AJ=_ajNorm(d.settings);
   _normalizeState();
-  try{localStorage.removeItem(_pendAnt(_uid));}catch(e){}
+  try{if(_pendParse(localStorage.getItem(_pendAnt(_uid)),_uid))localStorage.removeItem(_pendAnt(_uid));}catch(e){} // era la única copia: ya está en memoria y se vuelve a copiar si falla
   _pendCur=null;
   closeSheet();
   save(); // flujo normal: la copia local se borra solo cuando sube bien (_pendClear)
@@ -15041,15 +15065,7 @@ auth.onAuthStateChanged(async user=>{
     const _loadResult=await _loadFromCloud();
     if(_loadResult==='error')return;
     _pendMigrate(_uid);
-    const _pend=_pendRead();
-    let _pendMine=_pend?{p:_pend,match:Number(_pend.baseRev)===(Number(_loadedRev)||0)}:null; // copia local sin subir de esta cuenta (F1)
-    if(_pendMine){ // si la nube ya tiene este mismo estado (se subió justo al cerrar, o se editó y se deshizo), se borra la copia en silencio
-      try{
-        const _sx=o=>{const c=Object.assign({},o);delete c.rev;delete c.updatedAt;return JSON.stringify(c);};
-        if(_sx(_pend.payload)===_sx(_cloudPayload(0))){localStorage.removeItem(_pendKey(_uid));localStorage.removeItem(_pendAnt(_uid));_pendMine=null;_pendCur=null;}
-      }catch(e){}
-    }
-    _pendCur=_pendMine?_pendMine.p:null;
+    const _pendMine=_pendPrepare(); // copias locales sin subir de esta cuenta (F1)
     _rvMigrate(); // #139
     if((await _qtAutoRejectBoot())==='error')return; // presupuestos pendientes con el inicio ya pasado → «Rechazado»
     V.forEach(v=>{v.color=v.vtype==='managed'?COLOR_MAN:COLOR_OWN;});
@@ -15069,7 +15085,7 @@ auth.onAuthStateChanged(async user=>{
     initNotifications();
     setTimeout(checkBackupReminder,4000);
     setTimeout(_fxBoot,2500);
-    if(_pendMine)_pendSheet(_pendMine.p,_pendMine.match);
+    if(_pendMine)_pendSheet(_pendMine);
   }else{
     if(_dirty)_pendWrite(); // cambios sin subir: copia local antes de vaciar V, BF…
     clearTimeout(_saveTimer);

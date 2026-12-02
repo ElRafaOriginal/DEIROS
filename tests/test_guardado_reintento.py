@@ -9,10 +9,10 @@ chk=H.chk
 KEY='deiros_pend_v1_demo' # una copia local por cuenta
 OLD='deiros_pend_v1' # clave única antigua (31c0991)
 # Esperas: las de 5 s o más se anotan en __DL y se acortan a 400 ms para no esperar de verdad
-PATCH=r"""(()=>{window.__DL=[];const st=window.setTimeout.bind(window);const W=[5000,15000,30000,60000,120000];window.__code=null;window.__hang=0;window.__lateMs=0;
+PATCH=r"""(()=>{window.__DL=[];const st=window.setTimeout.bind(window);const W=[5000,15000,30000,60000,120000];window.__code=null;window.__hang=0;window.__lateMs=0;window.__gate=0;window.__held=[];
 window.setTimeout=function(f,ms,...a){if(ms===15000&&String(f).includes("'timeout'"))ms=1500;else if(W.includes(ms)){__DL.push(ms);ms=400;}return st(f,ms,...a);}; // el límite de 15 s del guardado se acorta sin anotarlo
 window.__fail=0;window.__calls=0;window.__slow=0;const orig=db.runTransaction.bind(db);
-db.runTransaction=async fn=>{__calls++;if(__hang===1)return new Promise(()=>{});if(__lateMs){const d=__lateMs;__lateMs=0;st(()=>orig(fn).catch(()=>{}),d);return new Promise(()=>{});}
+window.__orig=orig;db.runTransaction=async fn=>{__calls++;if(__gate){__held.push(fn);return new Promise(()=>{});}if(__hang===1)return new Promise(()=>{});if(__lateMs){const d=__lateMs;__lateMs=0;st(()=>orig(fn).catch(()=>{}),d);return new Promise(()=>{});}
 if(__slow)await new Promise(r=>st(r,__slow));if(__fail>0){__fail--;const e=new Error('PRUEBA sin red');if(__code)e.code=__code;throw e;}return orig(fn);};
 window.__so=0;auth.signOut=()=>{__so++;};return true;})()"""
 def pend(base,uid='demo',nombre='PRUEBA pendiente'):
@@ -199,6 +199,60 @@ def run():
     n=J("__calls");J("window.dispatchEvent(new Event('online'))");W(1200)
     t=J("document.getElementById('saveStatus').textContent");to=J("[...document.querySelectorAll('.d-toast')].map(e=>e.textContent).join('|')")
     chk(J("_retryTimer")is None and J("__calls")==n and t=='Sin subir · sin permiso' and 'permission' not in to and 'permiso' in to,'O5: permission-denied no se reintenta y el mensaje es legible',[t,to,n,J("__calls")])
+    ctx.close()
+    # ── 10. N1 (QA #186 r2): una transacción vencida que llega tarde no pisa nada ──
+    SOLTAR="(async()=>{const h=__held.splice(0);for(const fn of h){try{await __orig(fn);}catch(e){}}return h.length;})()"
+    ctx,pg=abrir(br);J=pg.evaluate;W=pg.wait_for_timeout
+    J("__gate=1;V[0].name='PRUEBA vieja tx';save()");W(2900)   # tx1 se cuelga y vence
+    J("__gate=0;V[0].name='PRUEBA nueva tx';save()");W(2500)
+    r0=J("__FS['users/demo/data/main'].rev")
+    chk(J("__FS['users/demo/data/main'].vehicles[0].name")=='PRUEBA nueva tx','N1: tx2 sube «nueva»',J("__FS['users/demo/data/main'].vehicles[0].name"))
+    n=J(SOLTAR);n2=J(SOLTAR)   # llega tx1 (y se repite el callback)
+    chk(n>=1 and J("__FS['users/demo/data/main'].vehicles[0].name")=='PRUEBA nueva tx' and J("__FS['users/demo/data/main'].rev")==r0,'N1: la tx vencida que llega después no pisa la nube (ni repetida)',[n,J("__FS['users/demo/data/main'].vehicles[0].name"),r0,J("__FS['users/demo/data/main'].rev")])
+    chk(J("!!document.getElementById('cloudConflict')")==False and J("_dirty")==False,'N1: la tx vencida abortada no cuenta como fallo ni como conflicto')
+    ctx.close()
+    # ── 11. N2: nada de una cuenta se escribe en otra ──
+    ctx,pg=abrir(br);J=pg.evaluate;W=pg.wait_for_timeout
+    J("__gate=1;V[0].name='PRUEBA de demo';save()");W(1200)   # tx en vuelo
+    J("_uid='otro'");J(SOLTAR);W(300)
+    chk(J("__FS['users/otro/data/main']===undefined") and J("__FS['users/demo/data/main'].vehicles[0].name")!='PRUEBA de demo','N2: el callback con otro uid no escribe ni en la cuenta nueva ni en la vieja',J("Object.keys(__FS).filter(k=>k.includes('/data/main'))"))
+    ctx.close()
+    ctx,pg=abrir(br);J=pg.evaluate;W=pg.wait_for_timeout
+    J("__gate=1;V[0].name='PRUEBA de demo 2';save()");W(1200)
+    J("_saveReset();_uid='otro'");J(SOLTAR);W(300)
+    chk(J("__FS['users/otro/data/main']===undefined") and J("__FS['users/demo/data/main'].vehicles[0].name")!='PRUEBA de demo 2','N2: tras el cambio de sesión (generación) la tx vieja aborta')
+    ctx.close()
+    ctx,pg=abrir(br);J=pg.evaluate;W=pg.wait_for_timeout
+    J("__gate=1;V[0].name='PRUEBA 3 demo';save()");W(1200)
+    J("_saveReset()");J(SOLTAR);W(300)   # mismo uid, otra sesión
+    chk(J("__FS['users/demo/data/main'].vehicles[0].name")!='PRUEBA 3 demo','N1: una tx de la sesión anterior (mismo uid) tampoco escribe')
+    ctx.close()
+    # ── 12. N3: dos copias locales: se enseña primero la antigua y no se pierde ninguna ──
+    ant=pend(1,'demo','PRUEBA vieja (coche)');ant['at']='2026-11-19T18:00:00.000Z'
+    cur=pend(1,'demo','PRUEBA R2 nueva (cliente)');cur['at']='2026-11-19T19:00:00.000Z'
+    ctx,pg=abrir(br,cur,extra_ls={KEY+'_ant':ant});J=pg.evaluate;W=pg.wait_for_timeout
+    s_=J("document.getElementById('SC').innerText")
+    chk('más antigua' in s_ and 'Recuperar y subir' not in s_ and 'Descargar' in s_,'N3: con dos copias la hoja enseña la antigua, sin «Recuperar y subir»',s_[:200])
+    with pg.expect_download() as dl:pg.click('#pdDl')
+    chk(J("localStorage.getItem('%s_ant')"%KEY) is not None and J("localStorage.getItem('%s')"%KEY) is not None,'N3: descargar no borra ninguna de las dos')
+    pg.click('#pdDis');W(300)
+    s_=J("document.getElementById('SC').innerText")
+    chk(J("localStorage.getItem('%s_ant')"%KEY) is None and J("localStorage.getItem('%s')"%KEY) is not None and 'Recuperar y subir' in s_,'N3: al descartar la antigua se enseña la actual (con «Recuperar y subir») y no se borra',s_[:200])
+    pg.click('#pdRec');W(1800)
+    chk(J("V[0].name")=='PRUEBA R2 nueva (cliente)' and J("_dirty")==False,'N3: recuperar la actual sube y limpia')
+    ctx.close()
+    ctx,pg=abrir(br,cur,extra_ls={KEY+'_ant':ant});J=pg.evaluate;W=pg.wait_for_timeout
+    J("_pendRecover()");W(300)
+    chk(J("localStorage.getItem('%s_ant')"%KEY) is not None and J("localStorage.getItem('%s')"%KEY) is not None,'N3: «Recuperar» forzado con dos copias no hace nada y no borra')
+    ctx.close()
+    # una sola copia antigua (_ant) y la actual ya subida: se ofrece con «Recuperar y subir»
+    ctx,pg=abrir(br,extra_ls={KEY+'_ant':ant});J=pg.evaluate;W=pg.wait_for_timeout
+    chk('Recuperar y subir' in J("document.getElementById('SC').innerText"),'N3: _ant sola se ofrece con «Recuperar y subir»')
+    ctx.close()
+    # O: el aviso de estado a cero una sola vez aunque haya guardados en cola
+    ctx,pg=abrir(br);J=pg.evaluate;W=pg.wait_for_timeout
+    J("window.__cf=0;window.confirm=()=>{__cf++;return true};V.splice(0);__fail=1;save();setTimeout(()=>save(),100)");W(4500)
+    chk(J("__cf")==1,'Estado a cero: el aviso sale una sola vez',J("__cf"))
     ctx.close()
     H.fin()
 run()
