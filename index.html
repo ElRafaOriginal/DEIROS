@@ -5572,6 +5572,8 @@ async function generateContractPDF(vId,bookingId){
   _savePDF(doc,fname);
 }
 
+function _mgPct(raw){if(raw==null||raw==='')return 30;const n=parseInt(raw,10);return Number.isFinite(n)?Math.min(100,Math.max(0,n)):30;}
+function _mgFillComm(){const el=document.getElementById('mgComision');if(!el)return;const id=document.getElementById('mgVehId')?.value||document.getElementById('mgVehSel')?.value;el.value=_mgPct((V.find(v=>v.id===id)||{}).commission);}
 function openMgmtContractForm(ownerId,vId){
   const owner=OW.find(o=>o.id===ownerId);if(!owner)return;
   const veh=vId?V.find(v=>v.id===vId):null;
@@ -5614,14 +5616,14 @@ function openMgmtContractForm(ownerId,vId){
     ${veh.chassis?`<div class="w2">Bastidor<b>${esc(veh.chassis)}</b></div>`:('<div class="w2 ct-wn">'+ico('alert')+' Sin nº de bastidor</div>')}
   </div><input type="hidden" id="mgVehId" value="${esc(veh.id)}"/>`
   :ownerVehicles.length?`<div class="d-f"><label class="q" for="mgVehSel">Seleccionar vehículo</label>
-    <select id="mgVehSel">
+    <select id="mgVehSel" onchange="_mgFillComm()">
       ${ownerVehicles.map(v=>'<option value="'+esc(v.id)+'">'+(v.make?v.make+' ':'')+esc(v.name)+' · '+esc(v.plate)+'</option>').join('')}
     </select></div>`
   :'<p class="d-hint err">Sin vehículos asignados a este propietario.</p>'}
 
   <div class="al-h"><span class="q ac">04</span><h3>Condiciones</h3></div>
   <div class="d-2">
-    <div class="d-f"><label class="q" for="mgComision">Comisión</label><div class="d-pre ct-pu"><input id="mgComision" class="ct-pc" value="${veh&&veh.commission!=null&&veh.commission!==''?Number(veh.commission):30}" inputmode="numeric"/><span class="ct-u">%</span></div></div>
+    <div class="d-f"><label class="q" for="mgComision">Comisión</label><div class="d-pre ct-pu"><input id="mgComision" class="ct-pc" value="${_mgPct(veh?veh.commission:(ownerVehicles[0]&&ownerVehicles[0].commission))}" inputmode="numeric"/><span class="ct-u">%</span></div></div>
     <div class="d-f"><label class="q" for="mgPreaviso">Preaviso</label><div class="d-pre ct-pu"><input id="mgPreaviso" class="ct-pc" value="30" inputmode="numeric"/><span class="ct-u">días</span></div></div>
   </div>
   <div class="d-f"><label class="q" for="mgPlazo">Plazo de pago al propietario</label><input id="mgPlazo" value="10 primeros días del mes siguiente" autocomplete="off"/></div>
@@ -5648,13 +5650,24 @@ function openMgmtContractForm(ownerId,vId){
 
 async function generateMgmtContractPDF(ownerId,vIdParam){
   const owner=OW.find(o=>o.id===ownerId);if(!owner)return;
-  try{await _libNeed('jspdf');}catch(e){return;}
   const g=id=>document.getElementById(id)?.value||'';
   const resolvedVId=vIdParam||g('mgVehId')||g('mgVehSel');
   const veh=V.find(v=>v.id===resolvedVId);
+  const comision=_mgPct(g('mgComision'));
+  if(veh){
+    const carPct=_mgPct(veh.commission);
+    if(carPct!==comision){
+      if(!confirm('Este coche liquida al '+carPct+' %. ¿Actualizar la comisión del coche a '+comision+' % y generar el contrato?')){
+        const el=document.getElementById('mgComision');if(el)el.value=String(carPct);
+        return;
+      }
+      veh.commission=comision;save();
+      const ci=document.getElementById('commInput');if(ci)ci.value=comision;
+    }
+  }
+  try{await _libNeed('jspdf');}catch(e){return;}
   const gestor={nombre:g('mgGestorNombre'),nif:g('mgGestorNif'),dir:g('mgGestorDir'),tel:g('mgGestorTel'),email:g('mgGestorEmail')};
   const ciudad=g('mgCiudad'),fechaContrato=g('mgFecha');
-  const _cm=parseInt(g('mgComision'),10);const comision=Number.isFinite(_cm)?Math.min(100,Math.max(0,_cm)):30;
   const propComision=100-comision;
   const plazo=g('mgPlazo');
   const inicioDate=g('mgInicioDate');
