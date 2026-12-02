@@ -6444,6 +6444,31 @@ window.addEventListener('popstate',function(){
   history.pushState(null,'');
   history.pushState(null,'');
 });
+function _isDesk(){return typeof window!=='undefined'&&!!(window.matchMedia?window.matchMedia('(min-width:768px)').matches:window.innerWidth>=768);}
+function _syncDeskLayout(opts){
+  const mainPage=document.getElementById('mainPage');
+  const deskMain=document.getElementById('deskMain');
+  const app=document.getElementById('app');
+  if(!mainPage||!deskMain||!app)return;
+  if(_isDesk()){
+    if(mainPage.parentElement!==deskMain)deskMain.appendChild(mainPage);
+    try{if(typeof closeHamburger==='function')closeHamburger();}catch(e){}
+  }else if(mainPage.parentElement===deskMain){
+    const bn=document.getElementById('BN');
+    if(bn)app.insertBefore(mainPage,bn);else app.appendChild(mainPage);
+  }
+  if(opts&&opts.render===false)return;
+  if(_loadedOK&&typeof CV==='string'&&CV&&typeof render==='function'){
+    try{render();}catch(e){}
+  }
+}
+(function(){
+  const mq=window.matchMedia&&window.matchMedia('(min-width:768px)');
+  if(!mq)return;
+  const go=function(){_syncDeskLayout();};
+  if(mq.addEventListener)mq.addEventListener('change',go);
+  else if(mq.addListener)mq.addListener(go);
+})();
 function nav(view){
   CV=view;AV=null;_enterAnim=true;
   if(view==='contracts')_contractsTab='presupuestos';
@@ -6495,7 +6520,7 @@ function render(){
   if(urgents>0&&ni){if(!badge){badge=document.createElement('div');badge.id='alertBadge';badge.className='alert-dot';ni.appendChild(badge);}}
   else if(badge){badge.remove();}
   // Desktop sidebar sync
-  if(window.innerWidth>=768){
+  if(_isDesk()){
     document.querySelectorAll('.desk-ni,.desk-ni-sm').forEach(n=>n.classList.remove('active'));
     const deskNi=document.getElementById('dni-'+CV);
     if(deskNi&&!AV)deskNi.classList.add('active');
@@ -6526,7 +6551,7 @@ function render(){
 function _dashEye(btn){const c=btn&&btn.closest('.dh-res');if(!c)return;const hid=!c.classList.contains('hid');c.classList.toggle('hid',hid);try{localStorage.setItem('deiros_dashHide',hid?'1':'0');}catch(e){}btn.setAttribute('aria-pressed',String(hid));btn.setAttribute('aria-label',hid?'Mostrar cifras':'Ocultar cifras');btn.innerHTML=ico(hid?'eye-off':'eye');}
 function renderDash(el){
   const activeV=V.filter(v=>!v.archived);
-  const isDesk=window.innerWidth>=768;
+  const isDesk=_isDesk();
   const now=new Date();
   const curM=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
 
@@ -7040,7 +7065,7 @@ function renderList(el){
       ${VTYPES.map(t=>`<div class="pill" id="vtp-${t.id}" onclick="setFlotaVtype('${escJs(t.id)}')" aria-pressed="${_filterVtype===t.id}">${ico(t.icon)} ${t.label}</div>`).join('')}
     </div>
   </div>
-  <div id="flota-results"></div></div>${window.innerWidth>=768?'</div><div id="flota-right-panel">'+buildFlotaRightPanel()+'</div></div>':''}`;
+  <div id="flota-results"></div></div>${_isDesk()?'</div><div id="flota-right-panel">'+buildFlotaRightPanel()+'</div></div>':''}`;
   }
   renderListBody();
 }
@@ -7071,7 +7096,7 @@ function renderCal(v){
   const firstDay=new Date(calY,calM,1).getDay();
   const dim=new Date(calY,calM+1,0).getDate();
   const offset=(firstDay+6)%7;
-  const isD=window.innerWidth>=768;
+  const isD=_isDesk();
   const monthKey=calY+'-'+String(calM+1).padStart(2,'0');
 
   let rC=0;
@@ -8393,7 +8418,7 @@ function renderFin(v){
   const occ=Math.round(mDays/dimM*100);
   const avgDur=allBk.length?Math.round(allBk.reduce((s,b)=>s+Math.max(1,Math.ceil((new Date(b.endDate)-new Date(b.startDate))/864e5)+1),0)/allBk.length*10)/10:0;
   const rpd=Math.round(tInc(v)/(tDays(v)||1));
-  const isD=window.innerWidth>=768;
+  const isD=_isDesk();
   // Cifra Doto de la pantalla: el beneficio de los movimientos filtrados (mismo tP de siempre)
   const _pS=fmtF(tP).split(','),_pE=_pS[0].replace(/\./g,''),_pD=_pS.length>1?','+_pS.slice(1).join(','):'';
   let h=`<div class="fl-fin">${isD?'<div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start;height:calc(100vh - 140px)"><div style="overflow-y:auto;height:100%">':''}
@@ -8532,7 +8557,7 @@ function renderInfo(v){
   let h=`<div class="fl-inf">
   ${_gxSecH(v)}
   <div class="al-h fl-ih"><h3>Ficha del vehículo</h3><button class="btn-sec fl-ed" onclick="openEditV('${escJs(v.id)}')">${ico('edit')} Editar</button></div>
-  ${(()=>{const isD=window.innerWidth>=768;
+  ${(()=>{const isD=_isDesk();
   const curKm=Number(v.km)||0;const maintKm=Number(v.maint_km)||0;
   const kmDiff=curKm&&maintKm?curKm-maintKm:null;
   const kmExpired=kmDiff!==null&&kmDiff>=10000;const kmUrgent=kmDiff!==null&&kmDiff>=9000&&!kmExpired;
@@ -9520,7 +9545,7 @@ function renderOwnersBody(){
 }
 function renderOwners(el){
   if(!document.getElementById('owners-results')){
-    const isD=window.innerWidth>=768;
+    const isD=_isDesk();
     const owStats=isD?buildOwnersStats():'';
     const mode=_vOwnersMode;
     el.innerHTML=`<div class="anim">${isD?'<div style="display:grid;grid-template-columns:1fr 320px;gap:24px;align-items:start"><div>':''}
@@ -9635,7 +9660,7 @@ function renderOwnerProfile(el){
   const toOwner=vehicles.reduce((s,v)=>s+_settleTotals(v,_getVehicleAllFinances(v)).toOwner,0); // mismo cálculo que la lista de propietarios (cláusula Quinta)
   const totalBk=vehicles.reduce((s,v)=>s+(v.bookings||[]).filter(b=>!b.cancelled&&!b.cancellation).length,0);
   const now=todayStr().slice(0,7);
-  const isD=window.innerWidth>=768;
+  const isD=_isDesk();
 
   // Build per-vehicle data
   const vData=vehicles.map(v=>{
@@ -9956,7 +9981,7 @@ function buildDashRightPanel(activeV){
   const in30=addDays(today,30);
   const upcoming=allBk.filter(b=>b.startDate>=today&&b.startDate<=in30).sort((a,b)=>a.startDate.localeCompare(b.startDate));
   const recent=allBk;
-  const isD=window.innerWidth>=768;
+  const isD=_isDesk();
   const PANEL_H=isD?'calc((100vh - 320px) / 2)':'auto';
   const bkRow=(b)=>{const p=PLATS[b.platform];return `<div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border)">
     <div style="width:4px;height:38px;border-radius:2px;background:${safeColor(b.vcolor)};flex-shrink:0"></div>
@@ -10297,7 +10322,7 @@ function renderRentals(el){
 
 // ═══════════════════════════════════════════════════════════ CONTRATOS (nueva sección)
 function renderContracts(el){
-  const isD=window.innerWidth>=768;
+  const isD=_isDesk();
   // Rafael (25/11/2026): sin barra de pestañas (Negocio y Clientes ya están en el menú); solo presupuestos
   _contractsTab='presupuestos';
   const tabBar='';
@@ -10464,7 +10489,7 @@ function _getManagedCommissions(){
 }
 
 function renderBiz(el){
-  const isD=window.innerWidth>=768;
+  const isD=_isDesk();
   const allEntries=_getBizEntries();
   const filtered=allEntries.filter(e=>{if(bizFilter!=='all'&&e.type!==bizFilter)return false;if(bizMonth&&!e.date.startsWith(bizMonth))return false;return true;}).sort((a,b)=>b.date.localeCompare(a.date));
   // Totals exclude b.finance entries (_bfEntry) to avoid double counting with proRata
@@ -11043,7 +11068,7 @@ function buildChart(fins,year,selKey,onSelFn,prevFn,nextFn,title,hero){
     return{...m,inc,exp,profit:inc-exp};
   });
   const maxVal=Math.max(1,...data.map(d=>Math.max(d.inc,d.exp)));
-  const isD=typeof window!=='undefined'&&window.innerWidth>=768;
+  const isD=_isDesk();
   const BW=isD?20:14,BG=isD?7:5,GG=isD?10:6,PL=8,PR=8,CH=isD?240:140,LH=isD?28:20;
   const gW=BW*2+BG;
   const TW=PL+12*(gW+GG)-GG+PR;
@@ -14871,12 +14896,8 @@ auth.onAuthStateChanged(async user=>{
     if((await _qtAutoRejectBoot())==='error')return; // presupuestos pendientes con el inicio ya pasado → «Rechazado»
     V.forEach(v=>{v.color=v.vtype==='managed'?COLOR_MAN:COLOR_OWN;});
     showLoading(false);
-    // Desktop: wire up layout
-    if(window.innerWidth>=768){
-      const mainPage=document.getElementById('mainPage');
-      const deskMain=document.getElementById('deskMain');
-      if(mainPage&&deskMain)deskMain.appendChild(mainPage);
-    }
+    // Escritorio/móvil: monta #mainPage según el ancho actual y lo rehace al cruzar 768 px
+    _syncDeskLayout({render:false});
     // Seed two history entries: bottom safety net + current
     history.replaceState(null,'');
     history.pushState(null,'');
