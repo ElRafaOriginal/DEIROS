@@ -3629,7 +3629,7 @@ function openReturnModal(bookingId){
     +'</select></div>'
     +'<div id="retSummary" class="al-rs" style="display:none"></div>'
     +'<div class="al-h"><span class="q ac">04</span><h3>Cargos</h3></div>'
-    +'<div class="d-2"><div class="d-f"><label class="q" for="retKmExtra">Km extra</label><input id="retKmExtra" type="number" min="0" inputmode="numeric" value="0" oninput="_retKmAmtSync()"/></div>'
+    +'<div class="d-2"><div class="d-f"><label class="q" for="retKmExtra">Km extra</label><input id="retKmExtra" type="text" inputmode="numeric" value="0" oninput="_retKmAmtSync()"/></div>'
     +'<div class="d-f"><label class="q" for="retKmAmt">Importe km</label><div class="d-pre"><span>€</span><input id="retKmAmt" type="number" min="0" step="0.01" inputmode="decimal" value="0" oninput="_retTotUpd()"/></div></div></div>'
     +(fuelProd==='elec'
       ?('<p class="d-hint al-mb">'+ico('bolt')+' Vehículo eléctrico: sin cargo de combustible.</p>')
@@ -3653,7 +3653,7 @@ function openReturnModal(bookingId){
 // Fracción del depósito por nivel. Reserva = 10 %.
 function _fuelFrac(s){if(!s)return 1;s=s.toLowerCase();if(s.includes('100')||s.includes('lleno'))return 1;if(s.includes('3/4'))return 0.75;if(s.includes('1/2'))return 0.5;if(s.includes('1/4'))return 0.25;return 0.1;}
 function _retKmAmtSync(){
-  const ex=parseInt(document.getElementById('retKmExtra')?.value)||0;
+  const ex=_parseKm(document.getElementById('retKmExtra')?.value)||0;
   const i=document.getElementById('retKmAmt');if(i)i.value=Math.round(Math.max(0,ex)*(window._retKmRate||0.19)*100)/100;
   if(typeof _retTotUpd==='function')_retTotUpd(); // solo pinta «A cobrar»
 }
@@ -3727,7 +3727,7 @@ function _confirmReturn(){
     if(!Array.isArray(b.finance))b.finance=[];
     b.finance=b.finance.filter(f=>!f._returnCharge);
     const kmAmt=Math.max(0,parseFloat(document.getElementById('retKmAmt')?.value)||0);
-    const kmEx=Math.max(0,parseInt(document.getElementById('retKmExtra')?.value)||0);
+    const kmEx=Math.max(0,_parseKm(document.getElementById('retKmExtra')?.value)||0);
     const fuAmt=Math.max(0,parseFloat(document.getElementById('retFuelAmt')?.value)||0);
     const fuL=Math.max(0,parseFloat(document.getElementById('retFuelL')?.value)||0);
     const fuP=Math.max(0,parseFloat(document.getElementById('retFuelPrice')?.value)||0);
@@ -4382,7 +4382,7 @@ function _calcExtrasTotal(dur,isFurg){
   else if(chk('exBolsa1000')){e.exBolsa1000={label:'Bolsa +1.000 km',amt:59.99};total+=59.99;}
   else if(chk('exBolsa500')){e.exBolsa500={label:'Bolsa +500 km',amt:39.99};total+=39.99;}
   else if(chk('exBolsa200')){e.exBolsa200={label:'Bolsa +200 km',amt:24.99};total+=24.99;}
-  const nkm=parseInt(document.getElementById('exKmPrepagoN')?.value)||0;
+  const nkm=_parseKm(document.getElementById('exKmPrepagoN')?.value)||0;
   if(chk('exKmPrepago')&&nkm>0){const a=Math.round(nkm*0.15*100)/100;e.exKmPrepago={label:'Km sueltos ('+nkm+' km × 0,15€)',amt:a};total+=a;}
   if(isFurg){
     [['exSeparadorCarga','Separador carga',14.99],['exRevestimientoSuelo','Revestimiento suelo',9.99],['exCorreasCinchas','Correas y cinchas',4.99],['exRampaCarga','Rampa de carga',9.99],['exFajaGuantes','Faja+guantes',4.99],['exCajaHerramientas','Caja herramientas',4.99],['exCarretillaPlegable','Carretilla plegable',4.99],['exEstantesInteriores','Estantes modulares',14.99],['exSeguroMercancias','Seguro mercancías',9.99],['exRotulacionFurg','Rotulación empresa',49],['exFacturacionMensual','Facturación mensual',9.99]].forEach(([id,label,rate])=>{if(chk(id)){const fixed=(id==='exRotulacionFurg'||id==='exFacturacionMensual');const a=fixed?rate:Math.round(rate*dur*100)/100;e[id]={label:label+(fixed?'':' ×'+dur+'d'),amt:a};total+=a;}});
@@ -4577,7 +4577,7 @@ function openContractForm(vId,bookingId){
     <div class="_exrow al-ex" data-exid="exKmPrepago" data-dur="${dur}" id="row_ex_exKmPrepago">
       <span class="i">${ico('odometer')}</span>
       <span class="t">Km sueltos<small>0,15 €/km</small></span>
-      <input id="exKmPrepagoN" class="al-kmn" type="number" min="0" step="50" placeholder="km" inputmode="numeric" onclick="event.stopPropagation()" oninput="_calcExtrasTotal(${dur},${isFurgoneta});_ctKmUpdate()"/>
+      <input id="exKmPrepagoN" class="al-kmn" type="text" inputmode="numeric" onclick="event.stopPropagation()" oninput="_calcExtrasTotal(${dur},${isFurgoneta});_ctKmUpdate()"/>
       <div id="chk_ex_exKmPrepago" class="al-ck">&nbsp;</div>
       <input type="checkbox" id="ex_exKmPrepago" style="display:none"/>
     </div>
@@ -5234,7 +5234,7 @@ async function generateContractPDF(vId,bookingId){
   if(_faltan.length&&!confirm('Faltan datos del cliente: '+_faltan.join(', ')+'.\n\nSi continúas, el contrato indicará «[dato no informado]». ¿Generarlo igualmente?')){if(typeof _ctGo==='function')_ctGo(2);return;}
   const dur=daysBetween(b.startDate,b.endDate);
   const _isFurgPDF=(v.vehicle_type||'turismo').startsWith('l');
-  const _kmCalc=parseInt(g('ctKmInc'))||calcKmIncExacto(b.startDate,b.startTime||'',b.endDate,b.endTime||'',_isFurgPDF);
+  const _kmCalc=_parseKm(g('ctKmInc'))||calcKmIncExacto(b.startDate,b.startTime||'',b.endDate,b.endTime||'',_isFurgPDF);
   const _extrasItems=b.extras||{};
   const _kmBonus=(function(){
     const chk=id=>document.getElementById('ex_'+id)?.checked;
@@ -5243,11 +5243,11 @@ async function generateContractPDF(vId,bookingId){
     if(chk('exBolsa1000'))bonus+=1000;
     if(chk('exBolsa500'))bonus+=500;
     if(chk('exBolsa200'))bonus+=200;
-    if(chk('exKmPrepago'))bonus+=parseInt(document.getElementById('exKmPrepagoN')?.value)||0;
+    if(chk('exKmPrepago'))bonus+=_parseKm(document.getElementById('exKmPrepagoN')?.value)||0;
     return bonus;
   })();
   const _kmFinal=_kmBonus===Infinity?'Ilimitados':(_kmCalc+_kmBonus)+' km';
-  const co={nombre:g('ctArNombre'),nif:g('ctArNif'),direccion:g('ctArDir'),telefono:g('ctArTel'),email:g('ctArEmail'),ciudad:g('ctCiudad'),ciudadEntrega:g('ctEntLugar'),zonaAut:g('ctZona'),edadMin:'25',kmInc:g('ctKmInc'),kmExtra:g('ctKmExtra'),fianza:g('ctFianza'),recargoCombL:g('ctRecargoL'),penalLimp:g('ctPenalLimp'),uso:g('ctUso'),formaPago:g('ctPago'),fuelLevel:g('ctFuelLevel')};
+  const co={nombre:g('ctArNombre'),nif:g('ctArNif'),direccion:g('ctArDir'),telefono:g('ctArTel'),email:g('ctArEmail'),ciudad:g('ctCiudad'),ciudadEntrega:g('ctEntLugar'),zonaAut:g('ctZona'),edadMin:'25',kmInc:String(_parseKm(g('ctKmInc'))??g('ctKmInc')),kmExtra:g('ctKmExtra'),fianza:g('ctFianza'),recargoCombL:g('ctRecargoL'),penalLimp:g('ctPenalLimp'),uso:g('ctUso'),formaPago:g('ctPago'),fuelLevel:g('ctFuelLevel')};
   // La fianza se guarda como valor por defecto solo si no viene de la propia reserva
   // El lugar de entrega tampoco, si viene del propio alquiler (#96)
   if(document.getElementById('ctSaveDefaults')?.checked)saveCompanyData(Object.assign({},co,b.fianza!=null&&b.fianza!==''?{fianza:getCompanyData().fianza}:{},String(b.deliveryPlace||'').trim()?{ciudadEntrega:getCompanyData().ciudadEntrega}:{}));
@@ -7639,7 +7639,7 @@ function editBooking(id){
       <div class="_exrow al-ex" data-exid="exKmPrepago" data-dur="${dur}" id="row_ex_exKmPrepago">
         <span class="i">${ico('odometer')}</span>
         <span class="t">Km sueltos<small>0,15 €/km</small></span>
-        <input id="exKmPrepagoN" class="al-kmn" type="number" min="0" step="50" placeholder="km" inputmode="numeric" onclick="event.stopPropagation()" oninput="_calcExtrasTotal(${dur},${isFurgEdit})"/>
+        <input id="exKmPrepagoN" class="al-kmn" type="text" inputmode="numeric" onclick="event.stopPropagation()" oninput="_calcExtrasTotal(${dur},${isFurgEdit})"/>
         <div id="chk_ex_exKmPrepago" class="al-ck">&nbsp;</div>
         <input type="checkbox" id="ex_exKmPrepago" style="display:none"/>
       </div>
@@ -8018,7 +8018,7 @@ function openNewRental(){
       <div class="_exrow al-ex" data-exid="exKmPrepago" data-dur="${durNR}" id="row_ex_exKmPrepago">
         <span class="i">${ico('odometer')}</span>
         <span class="t">Km sueltos<small>0,15 €/km</small></span>
-        <input id="exKmPrepagoN" class="al-kmn" type="number" min="0" step="50" placeholder="km" inputmode="numeric" onclick="event.stopPropagation()" oninput="_calcExtrasTotal(${durNR},${isFurgNR})"/>
+        <input id="exKmPrepagoN" class="al-kmn" type="text" inputmode="numeric" onclick="event.stopPropagation()" oninput="_calcExtrasTotal(${durNR},${isFurgNR})"/>
         <div id="chk_ex_exKmPrepago" class="al-ck">&nbsp;</div>
         <input type="checkbox" id="ex_exKmPrepago" style="display:none"/>
       </div>
@@ -8463,8 +8463,8 @@ function openAddEntry(){
       <div class="al-h"><h3>Mantenimiento</h3>${ico('wrench')}</div>
       <div class="d-f"><label class="q" for="eMaintWork">Trabajo</label><input id="eMaintWork" placeholder="Ej: Cambio de aceite, filtros, pastillas..." autocomplete="off"/></div>
       <div class="d-2">
-        <div class="d-f"><label class="q" for="eMaintKm">Km ahora</label><input id="eMaintKm" type="number" inputmode="numeric" placeholder="Km actuales"/></div>
-        <div class="d-f"><label class="q" for="eMaintNextKm">Próximo (km)</label><input id="eMaintNextKm" type="number" inputmode="numeric" placeholder="Ej: 55000"/></div>
+        <div class="d-f"><label class="q" for="eMaintKm">Km ahora</label><input id="eMaintKm" type="text" inputmode="numeric" placeholder="Km actuales"/></div>
+        <div class="d-f"><label class="q" for="eMaintNextKm">Próximo (km)</label><input id="eMaintNextKm" type="text" inputmode="numeric" placeholder="Ej: 55000"/></div>
       </div>
       <div class="d-f"><label class="q" for="eMaintNextDate">Próxima fecha</label><input id="eMaintNextDate" type="date"/><div class="d-hint">Opcional</div></div>
       <div class="d-f"><label class="q" for="eMaintShop">Taller</label><input id="eMaintShop" placeholder="Nombre del taller o proveedor..." autocomplete="off"/></div>
@@ -8510,8 +8510,8 @@ function submitEntry(){
     const maintNextKmVal=document.getElementById('eMaintNextKm')?.value;
     entry.maint={
       work:document.getElementById('eMaintWork')?.value.trim()||'',
-      km:maintKmVal?parseInt(maintKmVal):null,
-      nextKm:maintNextKmVal?parseInt(maintNextKmVal):null,
+      km:_parseKm(maintKmVal),
+      nextKm:_parseKm(maintNextKmVal),
       nextDate:document.getElementById('eMaintNextDate')?.value||'',
       shop:document.getElementById('eMaintShop')?.value.trim()||''
     };
@@ -8552,7 +8552,7 @@ function renderInfo(v){
     +'<div class="d-2 fl-m2">'
     // --- KM column ---
     +'<div class="d-f"><span class="q">Km último mant.</span>'
-    +'<div class="al-suf"><input type="number" value="'+esc(v.maint_km||'')+'" inputmode="numeric" placeholder="Ej: 45000" aria-label="Km del último mantenimiento" onchange="saveMaintKm(\''+escJs(v.id)+'\',this.value)"/><span>km</span></div>'
+    +'<div class="al-suf"><input type="text" value="'+esc(v.maint_km||'')+'" inputmode="numeric" placeholder="Ej: 45000" aria-label="Km del último mantenimiento" onchange="saveMaintKm(\''+escJs(v.id)+'\',this.value)"/><span>km</span></div>'
     +(kmDiff!==null?'<div class="d-hint'+kmCls+'">'+(kmExpired?(ico('alert')+' Vencido (+')+kmDiff.toLocaleString('es-ES')+'km)':kmUrgent?'Faltan '+(10000-kmDiff).toLocaleString('es-ES')+'km':kmDiff.toLocaleString('es-ES')+'km recorridos')+'</div>':'<div class="d-hint">Alerta a 10.000km</div>')
     +'</div>'
     // --- Date column ---
@@ -9419,7 +9419,7 @@ function runComparison(){
   // keep values
 }
 
-function saveMaintKm(id,val){const v=V.find(v=>v.id===id);if(!v)return;v.maint_km=val?String(parseInt(val)):'';save();renderDetail(document.getElementById('PC'));}
+function saveMaintKm(id,val){const v=V.find(v=>v.id===id);if(!v)return;const k=_parseKm(val);v.maint_km=k!=null?String(k):'';save();renderDetail(document.getElementById('PC'));}
 function assignOwner(vId,ownerId){
   const v=V.find(v=>v.id===vId);if(!v)return;
   if(v.vtype==='managed'&&!OW.some(o=>o.id===ownerId)){alert('Un coche en gestión siempre tiene propietario: elígelo en «Propietario» antes de guardar (si aún no existe, créalo en Propietarios).');renderDetail(document.getElementById('PC'));return;}
@@ -13815,13 +13815,13 @@ function _toggleExtra(id,dur,isFurg){
 }
 
 function _ctKmUpdate(){
-  var base=parseInt(document.getElementById('ctKmInc')?.value)||0;
+  var base=_parseKm(document.getElementById('ctKmInc')?.value)||0;
   var isIlim=document.getElementById('ex_exKmIlimitados')?.checked;
   var bonus=0;
   if(document.getElementById('ex_exBolsa1000')?.checked)bonus+=1000;
   if(document.getElementById('ex_exBolsa500')?.checked)bonus+=500;
   if(document.getElementById('ex_exBolsa200')?.checked)bonus+=200;
-  if(document.getElementById('ex_exKmPrepago')?.checked)bonus+=parseInt(document.getElementById('exKmPrepagoN')?.value)||0;
+  if(document.getElementById('ex_exKmPrepago')?.checked)bonus+=_parseKm(document.getElementById('exKmPrepagoN')?.value)||0;
   var total=isIlim?'Ilimitados':(base+bonus)+' km';
   var badge=document.getElementById('ctKmTotalBadge');
   if(badge)badge.textContent=total;
@@ -14080,7 +14080,7 @@ function _openQuoteForm(q){
     const _pdisp={'day':price+'€/día','km':price+'€/km','scale_dur':'desde '+price+'€/día','scale_fixed':'desde '+price+'€','fixedPlus':price+'€','fixed':price+'€','fixed_cond':price+'€','free':'Gratis'};
     let priceDisp=_pdisp[type]||price+'€';
     if(id==='exEntregaDomicilio'){const _se=savedExtras.find(e=>e&&e.id===id);return _qR(id,icon,esc((_se&&_se.label)||label),price,type,chk,note,'<input id="qamt_'+id+'" class="al-kmn" type="text" inputmode="decimal" autocomplete="off" placeholder="50 €" aria-label="Importe de la entrega en euros" value="'+(_se?_entregaVal(_se.amount):'')+'" onclick="event.stopPropagation()" oninput="_qEntregaInp(this)"/>');}
-    return _qR(id,icon,label,price,type,chk,priceDisp+' · '+note,type==='km'?`<input id="qkm_${id}" class="al-kmn" type="number" min="0" step="50" placeholder="km" inputmode="numeric" onclick="event.stopPropagation()" oninput="_calcQuoteTotal()"/>`:'');
+    return _qR(id,icon,label,price,type,chk,priceDisp+' · '+note,type==='km'?`<input id="qkm_${id}" class="al-kmn" type="text" inputmode="numeric" onclick="event.stopPropagation()" oninput="_calcQuoteTotal()"/>`:'');
   }).join('');
   const _ph=(()=>{const _vq=V.find(v=>v.id===(q&&q.vehicleId));return (_vq?.vehicle_type||'turismo').startsWith('l')?45:30;})();
 
@@ -14119,7 +14119,7 @@ function _openQuoteForm(q){
         const chk=savedExtras.some(e=>e.id===id);
         return _qR(id,icon,label,price,type,chk,price.replace('.',',')+' € · '+note);
       }).join('');
-      const sueltoHtml=_qR('exKmPrepago','odometer','Km sueltos','0.15','km',kmSueltoChk,'0,15 €/km',`<input id="qkm_exKmPrepago" class="al-kmn" type="number" min="0" step="50" placeholder="km" inputmode="numeric" value="${esc(kmSueltoKm)}" onclick="event.stopPropagation()" oninput="_calcQuoteTotal()"/>`);
+      const sueltoHtml=_qR('exKmPrepago','odometer','Km sueltos','0.15','km',kmSueltoChk,'0,15 €/km',`<input id="qkm_exKmPrepago" class="al-kmn" type="text" inputmode="numeric" value="${esc(kmSueltoKm)}" onclick="event.stopPropagation()" oninput="_calcQuoteTotal()"/>`);
       return bolsaHtml+sueltoHtml;
     })()}</div>
     <div class="al-h"><h3>Packs temáticos</h3></div>
@@ -14332,10 +14332,10 @@ function _calcQuoteTotal(){
     else if(type==='scale_dur')amt=Math.round(_qscale(price,dur)*dur*100)/100;
     else if(type==='scale_fixed')amt=Math.round(_qscale(price,dur)*100)/100;
     else if(type==='fixedPlus')amt=_qfixedPlus(price,dur);
-    else if(type==='km'){km=parseInt(document.getElementById('qkm_'+id)?.value)||0;amt=Math.round(km*price*100)/100;}
+    else if(type==='km'){km=_parseKm(document.getElementById('qkm_'+id)?.value)||0;amt=Math.round(km*price*100)/100;}
     else if(type==='fixed'||type==='fixed_cond'){const _ai=document.getElementById('qamt_'+id);amt=_ai?_entregaAmt(_ai.value):price;}
     else if(type==='fixed_km'){const parts=row.dataset.price.split('|');const tp=parts[0],fp=parts[1];amt=isFurg?parseFloat(fp||tp)||0:parseFloat(tp)||0;}
-    else if(type==='km_cond'){const parts=row.dataset.price.split('|');const rate=isFurg?parseFloat(parts[1]||parts[0])||0:parseFloat(parts[0])||0;km=parseInt(document.getElementById('qkm_'+id)?.value)||0;amt=Math.round(km*rate*100)/100;}
+    else if(type==='km_cond'){const parts=row.dataset.price.split('|');const rate=isFurg?parseFloat(parts[1]||parts[0])||0:parseFloat(parts[0])||0;km=_parseKm(document.getElementById('qkm_'+id)?.value)||0;amt=Math.round(km*rate*100)/100;}
     else if(type==='free')return;
     else amt=price;
     if(isNaN(amt))amt=0;

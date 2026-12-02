@@ -259,6 +259,37 @@ def run():
     J("openV('v1');openReturnModal('kmR')");W(500)
     J("(()=>{const g=id=>document.getElementById(id);g('retKm').value='12.000';g('retKm').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.al-fu[data-for=\"retFuel\"] button[data-v=\"Lleno (100%)\"]').click();})()");W(300)
     chk('Km recorridos1000 km' in N(J("(document.getElementById('retSummary')||{}).textContent||''")),'Resumen de devolución: «12.000» − 11000 = 1000 km recorridos (no un negativo)',N(J("(document.getElementById('retSummary')||{}).textContent||''"))[:120])
+    # Km extra de la devolución: «12.000» → 12000 × 0,19 €
+    J("(()=>{const g=id=>document.getElementById(id),ev=e=>e.dispatchEvent(new Event('input',{bubbles:true}));g('retKmExtra').value='12.000';ev(g('retKmExtra'));})()");W(200)
+    chk(abs(float(J("document.getElementById('retKmAmt').value"))-2280)<0.001,'retKmExtra «12.000» → importe 12000 × 0,19 = 2280 €',J("document.getElementById('retKmAmt').value"))
+    J("closeSheet()")
+    # Km sueltos / prepago en el alquiler: «12.000» × 0,15 €
+    J("openV('v1');openNewRental()");W(500)
+    r=J("""(()=>{const n=document.getElementById('exKmPrepagoN'),c=document.getElementById('ex_exKmPrepago');
+      if(!n||!c)return [false,null,null];
+      n.value='12.000';c.checked=true;
+      const t=_calcExtrasTotal(1,false),it=t.items.exKmPrepago||{};
+      return [true,it.amt,it.label||''];})()""")
+    chk(r[0] and r[1]==1800 and '12000' in (r[2] or ''),'exKmPrepagoN «12.000» → 1800 € (12000 × 0,15) y la etiqueta lleva 12000, no 12',r)
+    J("closeSheet()")
+    # Contrato: Km base y km sueltos
+    J("openV('v1');openContractForm('v1','kmB')");W(500)
+    ct=J("""(()=>{const b=document.getElementById('ctKmInc'),n=document.getElementById('exKmPrepagoN'),c=document.getElementById('ex_exKmPrepago');
+      if(!b)return [false,null,null];
+      b.value='12.000';if(n){n.value='1.000';}if(c)c.checked=true;_ctKmUpdate();
+      return [true,(document.getElementById('ctKmTotalBadge')||{}).textContent||'',(document.getElementById('ctKmBaseRef')||{}).textContent||''];})()""")
+    chk(ct[0] and ct[1].replace(' ',' ').replace(' ','') in ('13000km','13.000km') and str(ct[2]).replace('.','')=='12000','Contrato: «12.000» de base + «1.000» sueltos = 13000 km en el total',ct)
+    J("closeSheet()")
+    # Mantenimiento: saveMaintKm y el alta de un gasto (dato de prueba)
+    chk(J("(()=>{saveMaintKm('v1','12.000');return V.find(v=>v.id==='v1').maint_km})()")=='12000','saveMaintKm(«12.000») guarda la cadena "12000"',J("V.find(v=>v.id==='v1').maint_km"))
+    J("openV('v1');openAddEntry()");W(400)
+    J("""(()=>{document.getElementById('eAmt').value='50';document.getElementById('eCat').value='Mantenimiento';toggleMaintFields();
+      document.getElementById('eMaintKm').value='12.000';document.getElementById('eMaintNextKm').value='15.000';
+      document.getElementById('eMaintWork').value='Prueba km (dato de prueba)';document.getElementById('eDesc').value='dato de prueba';
+      window.__AL=[];submitEntry();})()""");W(400)
+    m=J("""(()=>{const v=V.find(x=>x.id==='v1');const e=(v.finances||[]).filter(x=>x.description==='dato de prueba').pop();
+      return [e&&e.maint&&e.maint.km,e&&e.maint&&e.maint.nextKm,v.maint_km];})()""")
+    chk(m[0]==12000 and m[1]==15000 and m[2]=='12000','eMaintKm/eMaintNextKm «12.000»/«15.000» guardan 12000 y 15000 (maint_km string "12000")',m)
     J("closeSheet()")
     br.close()
 run()
