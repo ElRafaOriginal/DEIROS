@@ -1143,7 +1143,7 @@ input.ex-calc{border-style:dashed;color:var(--text2);}
 .al-ex:not(:has(input[type=checkbox]:checked)) .al-ck{background:transparent!important;}
 .al-ex:has(input[type=checkbox]:checked) .p{color:var(--text);}
 .al-ex:has(input[type=checkbox]:checked) .i{color:var(--amber);}
-.al-kmn{width:84px!important;min-height:44px;padding:8px 10px!important;text-align:right;}
+.al-kmn{width:132px!important;min-height:44px;padding:8px 10px!important;text-align:right;}
 .al-ext{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 0 4px;}
 .al-ext span{font-size:15px;font-weight:600;color:var(--text);}
 .al-ext b{font-family:var(--mono);font-size:20px;font-weight:500;color:var(--text);}
@@ -2076,6 +2076,21 @@ let _saveQueued=null;
 let _saveBlocked=false;
 let _sizeWarned=false;
 let _saveStatusTimer=null;
+// Guardados fallidos (F1): marca de «cambios sin subir», contador de cambios y reintento con espera creciente.
+let _dirty=false;
+let _dirtySeq=0;
+let _saveFailed=false;
+let _retryN=0;
+let _retryTimer=null;
+let _unsToast=false;
+let _pendCur=null; // copia local que enseña la hoja «Hay cambios sin subir» y que aún no se ha elegido qué hacer con ella
+let _saveGen=0; // generación de sesión: un guardado de una sesión anterior que acaba tarde no toca el estado de la nueva
+let _ownLate=[]; // guardados que vencieron por tiempo y pueden haber llegado a la nube: {rev,at}. No son un conflicto con otro dispositivo
+let _saveWhy=''; // motivo del último fallo: red, timeout, perm, size, conflict
+let _dropOk=false; // el aviso de «estado a cero» ya se aceptó: no se repite en cada reintento
+const _PEND_OLD='deiros_pend_v1'; // clave única antigua (31c0991)
+function _pendKey(u){return 'deiros_pend_v1_'+u;} // una copia local por cuenta (no es un dato de Firestore ni de la copia v4)
+function _pendAnt(u){return _pendKey(u)+'_ant';} // copia anterior sin decidir, apartada cuando una edición más reciente va encima
 
 // Caché offline (enablePersistence) NO activada: en este SDK la caché del
 // navegador no queda aislada por usuario, así que una lectura vieja podría
@@ -3617,7 +3632,7 @@ function openReturnModal(bookingId){
     +'<div id="fxGrid" data-bid="'+esc(bookingId)+'"><p class="d-hint">Cargando fotos…</p></div>'
     +'<div class="al-h"><span class="q ac">02</span><h3>Kilómetros</h3></div>'
     +'<div class="d-f"><label class="q" for="retKm">Km actuales *</label>'
-    +'<input id="retKm" type="number" inputmode="numeric" placeholder="Ej: 141200" oninput="_calcReturnSummary()"/></div>'
+    +'<input id="retKm" type="text" inputmode="numeric" placeholder="Ej: 141200" oninput="_calcReturnSummary()"/></div>'
     +'<div class="al-h"><span class="q ac">03</span><h3>Combustible</h3></div>'
     +(delivFuel?'':'<div class="d-f"><span class="q">Nivel en entrega</span>'+_fuSeg('retDeliv','Lleno (100%)')
     +'<select id="retDeliv" class="al-hid" onchange="_calcReturnSummary()">'
@@ -3630,7 +3645,7 @@ function openReturnModal(bookingId){
     +'</select></div>'
     +'<div id="retSummary" class="al-rs" style="display:none"></div>'
     +'<div class="al-h"><span class="q ac">04</span><h3>Cargos</h3></div>'
-    +'<div class="d-2"><div class="d-f"><label class="q" for="retKmExtra">Km extra</label><input id="retKmExtra" type="number" min="0" inputmode="numeric" value="0" oninput="_retKmAmtSync()"/></div>'
+    +'<div class="d-2"><div class="d-f"><label class="q" for="retKmExtra">Km extra</label><input id="retKmExtra" type="text" inputmode="numeric" value="0" oninput="_retKmAmtSync()"/></div>'
     +'<div class="d-f"><label class="q" for="retKmAmt">Importe km</label><div class="d-pre"><span>€</span><input id="retKmAmt" type="number" min="0" step="0.01" inputmode="decimal" value="0" oninput="_retTotUpd()"/></div></div></div>'
     +(fuelProd==='elec'
       ?('<p class="d-hint al-mb">'+ico('bolt')+' Vehículo eléctrico: sin cargo de combustible.</p>')
@@ -3654,7 +3669,7 @@ function openReturnModal(bookingId){
 // Fracción del depósito por nivel. Reserva = 10 %.
 function _fuelFrac(s){if(!s)return 1;s=s.toLowerCase();if(s.includes('100')||s.includes('lleno'))return 1;if(s.includes('3/4'))return 0.75;if(s.includes('1/2'))return 0.5;if(s.includes('1/4'))return 0.25;return 0.1;}
 function _retKmAmtSync(){
-  const ex=parseInt(document.getElementById('retKmExtra')?.value)||0;
+  const ex=_parseKm(document.getElementById('retKmExtra')?.value)||0;
   const i=document.getElementById('retKmAmt');if(i)i.value=Math.round(Math.max(0,ex)*(window._retKmRate||0.19)*100)/100;
   if(typeof _retTotUpd==='function')_retTotUpd(); // solo pinta «A cobrar»
 }
@@ -3687,7 +3702,7 @@ function _calcReturnSummary(){
   const delivFuel=window._retDelivFuel||document.getElementById('retDeliv')?.value||'';
   const setV=(id,v)=>{const i=document.getElementById(id);if(i)i.value=v;};
   const el=document.getElementById('retSummary');if(!el)return;
-  const kmEnd=parseInt(document.getElementById('retKm')?.value)||0;
+  const kmEnd=_parseKm(document.getElementById('retKm')?.value)||0;
   const retFuel=document.getElementById('retFuel')?.value||'';
   if(!kmEnd||!retFuel){el.style.display='none';return;}
   const fmtE=n=>new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(n);
@@ -3709,12 +3724,38 @@ function _calcReturnSummary(){
   el.innerHTML=html;el.style.display='block';
 }
 // Km de fin menores que los de inicio (solo si ambos están rellenos). Solo se usa al guardar; abrir/ver nunca bloquea.
-function _kmEndBelowStart(s,e){const a=parseInt(s),z=parseInt(e);return Number.isFinite(a)&&Number.isFinite(z)&&z<a;}
+function _parseKm(x){
+  if(typeof x==='number')return Number.isFinite(x)?x:NaN; // dato ya guardado: no redondear (decimales antiguos se leen igual)
+  let t=String(x==null?'':x).replace(/\s+/g,'');
+  if(!t)return null;
+  t=t.replace(/km$/i,'');
+  if(!t)return NaN;
+  if(t.indexOf(',')>=0)t=t.replace(/\./g,'').replace(',','.');
+  else if(/^\d{1,3}(\.\d{3})+$/.test(t))t=t.replace(/\./g,'');
+  if(!/^\d+(\.\d+)?$/.test(t))return NaN;
+  return Math.round(Number(t)); // km enteros: «12.000,5»→12001
+}
+function _kmBad(v){return typeof v==='number'&&Number.isNaN(v);}
+function _kmOrAlert(v){if(_kmBad(v)){alert('Km no válidos');return false;}return true;}
+function _kmFromInput(raw,stored){
+  const s=String(raw==null?'':raw).trim();
+  if(!s)return null;
+  if(stored!=null&&stored!==''&&s===String(stored)){
+    if(typeof stored==='number'&&Number.isFinite(stored))return stored;
+    const n=Number(stored);
+    if(Number.isFinite(n)&&String(n)===String(stored))return n;
+    return stored;
+  }
+  return _parseKm(s);
+}
+function _kmEndBelowStart(s,e){const a=_parseKm(s),z=_parseKm(e);return a!=null&&z!=null&&z<a;}
 function _confirmReturn(){
   const bookingId=window._retBookingId;
-  const kmEnd=parseInt(document.getElementById('retKm')?.value)||0;
+  const kmEnd=_parseKm(document.getElementById('retKm')?.value);
   const retFuel=document.getElementById('retFuel')?.value||'';
+  if(!_kmOrAlert(kmEnd))return;
   if(!kmEnd){alert('Introduce los km actuales del vehículo.');return;}
+  if(!_kmOrAlert(_parseKm(document.getElementById('retKmExtra')?.value)))return;
   if(_kmEndBelowStart(window._retKmStart||'',kmEnd)){alert('Los km de fin no pueden ser menores que los de inicio');return;}
   if(!retFuel){alert('Selecciona el nivel de combustible.');return;}
   const _fzR=_retFzCalc(); // #138 fianza: mismas comprobaciones que setBookingFianzaStatus, antes de guardar nada
@@ -3727,7 +3768,7 @@ function _confirmReturn(){
     if(!Array.isArray(b.finance))b.finance=[];
     b.finance=b.finance.filter(f=>!f._returnCharge);
     const kmAmt=Math.max(0,parseFloat(document.getElementById('retKmAmt')?.value)||0);
-    const kmEx=Math.max(0,parseInt(document.getElementById('retKmExtra')?.value)||0);
+    const kmEx=Math.max(0,_parseKm(document.getElementById('retKmExtra')?.value)||0);
     const fuAmt=Math.max(0,parseFloat(document.getElementById('retFuelAmt')?.value)||0);
     const fuL=Math.max(0,parseFloat(document.getElementById('retFuelL')?.value)||0);
     const fuP=Math.max(0,parseFloat(document.getElementById('retFuelPrice')?.value)||0);
@@ -4382,7 +4423,7 @@ function _calcExtrasTotal(dur,isFurg){
   else if(chk('exBolsa1000')){e.exBolsa1000={label:'Bolsa +1.000 km',amt:59.99};total+=59.99;}
   else if(chk('exBolsa500')){e.exBolsa500={label:'Bolsa +500 km',amt:39.99};total+=39.99;}
   else if(chk('exBolsa200')){e.exBolsa200={label:'Bolsa +200 km',amt:24.99};total+=24.99;}
-  const nkm=parseInt(document.getElementById('exKmPrepagoN')?.value)||0;
+  const nkm=_parseKm(document.getElementById('exKmPrepagoN')?.value)||0;
   if(chk('exKmPrepago')&&nkm>0){const a=Math.round(nkm*0.15*100)/100;e.exKmPrepago={label:'Km sueltos ('+nkm+' km × 0,15€)',amt:a};total+=a;}
   if(isFurg){
     [['exSeparadorCarga','Separador carga',14.99],['exRevestimientoSuelo','Revestimiento suelo',9.99],['exCorreasCinchas','Correas y cinchas',4.99],['exRampaCarga','Rampa de carga',9.99],['exFajaGuantes','Faja+guantes',4.99],['exCajaHerramientas','Caja herramientas',4.99],['exCarretillaPlegable','Carretilla plegable',4.99],['exEstantesInteriores','Estantes modulares',14.99],['exSeguroMercancias','Seguro mercancías',9.99],['exRotulacionFurg','Rotulación empresa',49],['exFacturacionMensual','Facturación mensual',9.99]].forEach(([id,label,rate])=>{if(chk(id)){const fixed=(id==='exRotulacionFurg'||id==='exFacturacionMensual');const a=fixed?rate:Math.round(rate*dur*100)/100;e[id]={label:label+(fixed?'':' ×'+dur+'d'),amt:a};total+=a;}});
@@ -4577,7 +4618,7 @@ function openContractForm(vId,bookingId){
     <div class="_exrow al-ex" data-exid="exKmPrepago" data-dur="${dur}" id="row_ex_exKmPrepago">
       <span class="i">${ico('odometer')}</span>
       <span class="t">Km sueltos<small>0,15 €/km</small></span>
-      <input id="exKmPrepagoN" class="al-kmn" type="number" min="0" step="50" placeholder="km" inputmode="numeric" onclick="event.stopPropagation()" oninput="_calcExtrasTotal(${dur},${isFurgoneta});_ctKmUpdate()"/>
+      <input id="exKmPrepagoN" class="al-kmn" type="text" inputmode="numeric" onclick="event.stopPropagation()" oninput="_calcExtrasTotal(${dur},${isFurgoneta});_ctKmUpdate()"/>
       <div id="chk_ex_exKmPrepago" class="al-ck">&nbsp;</div>
       <input type="checkbox" id="ex_exKmPrepago" style="display:none"/>
     </div>
@@ -5234,7 +5275,8 @@ async function generateContractPDF(vId,bookingId){
   if(_faltan.length&&!confirm('Faltan datos del cliente: '+_faltan.join(', ')+'.\n\nSi continúas, el contrato indicará «[dato no informado]». ¿Generarlo igualmente?')){if(typeof _ctGo==='function')_ctGo(2);return;}
   const dur=daysBetween(b.startDate,b.endDate);
   const _isFurgPDF=(v.vehicle_type||'turismo').startsWith('l');
-  const _kmCalc=parseInt(g('ctKmInc'))||calcKmIncExacto(b.startDate,b.startTime||'',b.endDate,b.endTime||'',_isFurgPDF);
+  if((g('ctKmInc').trim()&&!_kmOrAlert(_parseKm(g('ctKmInc'))))||(g('ctVKm').trim()&&!_kmOrAlert(_parseKm(g('ctVKm'))))||(document.getElementById('ex_exKmPrepago')?.checked&&String(document.getElementById('exKmPrepagoN')?.value||'').trim()&&!_kmOrAlert(_parseKm(document.getElementById('exKmPrepagoN')?.value))))return;
+  const _kmCalc=_parseKm(g('ctKmInc'))||calcKmIncExacto(b.startDate,b.startTime||'',b.endDate,b.endTime||'',_isFurgPDF);
   const _extrasItems=b.extras||{};
   const _kmBonus=(function(){
     const chk=id=>document.getElementById('ex_'+id)?.checked;
@@ -5243,11 +5285,11 @@ async function generateContractPDF(vId,bookingId){
     if(chk('exBolsa1000'))bonus+=1000;
     if(chk('exBolsa500'))bonus+=500;
     if(chk('exBolsa200'))bonus+=200;
-    if(chk('exKmPrepago'))bonus+=parseInt(document.getElementById('exKmPrepagoN')?.value)||0;
+    if(chk('exKmPrepago'))bonus+=_parseKm(document.getElementById('exKmPrepagoN')?.value)||0;
     return bonus;
   })();
   const _kmFinal=_kmBonus===Infinity?'Ilimitados':(_kmCalc+_kmBonus)+' km';
-  const co={nombre:g('ctArNombre'),nif:g('ctArNif'),direccion:g('ctArDir'),telefono:g('ctArTel'),email:g('ctArEmail'),ciudad:g('ctCiudad'),ciudadEntrega:g('ctEntLugar'),zonaAut:g('ctZona'),edadMin:'25',kmInc:g('ctKmInc'),kmExtra:g('ctKmExtra'),fianza:g('ctFianza'),recargoCombL:g('ctRecargoL'),penalLimp:g('ctPenalLimp'),uso:g('ctUso'),formaPago:g('ctPago'),fuelLevel:g('ctFuelLevel')};
+  const co={nombre:g('ctArNombre'),nif:g('ctArNif'),direccion:g('ctArDir'),telefono:g('ctArTel'),email:g('ctArEmail'),ciudad:g('ctCiudad'),ciudadEntrega:g('ctEntLugar'),zonaAut:g('ctZona'),edadMin:'25',kmInc:String(_parseKm(g('ctKmInc'))??g('ctKmInc')),kmExtra:g('ctKmExtra'),fianza:g('ctFianza'),recargoCombL:g('ctRecargoL'),penalLimp:g('ctPenalLimp'),uso:g('ctUso'),formaPago:g('ctPago'),fuelLevel:g('ctFuelLevel')};
   // La fianza se guarda como valor por defecto solo si no viene de la propia reserva
   // El lugar de entrega tampoco, si viene del propio alquiler (#96)
   if(document.getElementById('ctSaveDefaults')?.checked)saveCompanyData(Object.assign({},co,b.fianza!=null&&b.fianza!==''?{fianza:getCompanyData().fianza}:{},String(b.deliveryPlace||'').trim()?{ciudadEntrega:getCompanyData().ciudadEntrega}:{}));
@@ -5258,7 +5300,7 @@ async function generateContractPDF(vId,bookingId){
   const _kmXR=(String(co.kmExtra||'').trim()||'0.19').replace('.',',');
   const _recN=parseFloat(String(co.recargoCombL||'').replace(',','.'));
   const _recXR=(Number.isFinite(_recN)&&_recN>=0?_recN:2).toFixed(2).replace('.',',');
-  const veh={make:g('ctVMake'),model:g('ctVModel'),plate:g('ctVPlate'),fuel:g('ctVFuel'),km:g('ctVKm')};
+  const veh={make:g('ctVMake'),model:g('ctVModel'),plate:g('ctVPlate'),fuel:g('ctVFuel'),km:String(_parseKm(g('ctVKm'))??g('ctVKm'))};
   const vehDesc=(veh.make&&veh.model?veh.make+' '+veh.model:veh.model||v.name);
   const cl={nombre:g('ctClNombre'),nif:g('ctClNif'),dir:g('ctClDir'),tel:g('ctClTel'),nac:g('ctClNac'),lic:g('ctClLic'),licExp:g('ctClLicExp'),nacionalidad:g('ctClNacionalidad')};
   const hasExtra=document.getElementById('ctHasExtra')?.checked;
@@ -5865,6 +5907,7 @@ function _setSaveStatus(state,msg){
   if(state==='saving'){el.className='d-stat';el.style.display='flex';el.textContent='Guardando…';}
   else if(state==='saved'){el.className='d-stat ok';el.style.display='flex';el.textContent='Guardado';_saveStatusTimer=setTimeout(function(){el.style.display='none';},1800);}
   else if(state==='error'){el.className='d-stat err';el.style.display='flex';el.textContent=msg||'Error al guardar';}
+  else if(state==='unsaved'){el.className='d-stat err';el.style.display='flex';el.textContent=msg||'Sin subir · reintentando';} // no se oculta solo
   else el.style.display='none';
 }
 function _showCloudConflict(){
@@ -5888,9 +5931,11 @@ async function _saveToCloud(opts){
   opts=opts||{};
   if(_saveBlocked)return;
   if(_saveInFlight){_saveQueued=opts;return;}
+  const g=_saveGen;
   _saveInFlight=true;
   try{return await _saveToCloudBody(opts);}
   finally{
+    if(g!==_saveGen)return; // la sesión cambió mientras tanto: _saveReset ya dejó todo a cero
     _saveInFlight=false;
     if(_saveQueued&&!_saveBlocked){const q=_saveQueued;_saveQueued=null;_saveToCloud(q);}
     else _saveQueued=null;
@@ -5908,14 +5953,21 @@ async function _saveToCloudBody(opts){
   const wipedM=_cloudCounts.movements>0&&mCount===0;
   if(wipedV||wipedM){
     if(opts.fromHide){console.warn('[save] No se guarda al cerrar: el estado vacía vehículos o movimientos');return;}
-    if(!opts.skipDropCheck){
+    if(!opts.skipDropCheck&&!_dropOk){
       const parts=[];
       if(wipedV)parts.push('vehículos (había '+_cloudCounts.vehicles+', ahora 0)');
       if(wipedM)parts.push('movimientos (había '+_cloudCounts.movements+', ahora 0)');
       const ok=confirm('El estado a guardar deja a cero: '+parts.join(' y ')+'. Eso puede borrar datos en la nube. ¿Guardar de todos modos?');
-      if(!ok)return;
+      if(!ok){if(_saveFailed){_saveFailed=false;_setSaveStatus('hide');}return;}
+      _dropOk=true; // los reintentos automáticos no lo vuelven a preguntar
     }
   }
+  const seq0=_dirtySeq; // cambios nuevos mientras se guarda no pueden quitar la marca _dirty
+  // N1/N2: cada guardado captura al empezar su sesión, su documento (con el uid) y su rev de partida. El callback de la
+  // transacción (que el SDK puede repetir tarde) nunca lee _uid, _docRef() ni _loadedRev «en vivo»: si el intento venció o la sesión cambió, aborta sin escribir.
+  const gen=_saveGen,uid0=_uid,ref=_docRef(),baseRev=Number(_loadedRev)||0,att={dead:false};
+  const stale=function(){return att.dead||gen!==_saveGen||_uid!==uid0;};
+  const staleErr=function(){const er=new Error('stale');er.code='stale';return er;}; // no cuenta como fallo ni como conflicto
   const nextRev=(Number(_loadedRev)||0)+1;
   let payload;
   try{payload=_cloudPayload(nextRev);}
@@ -5923,7 +5975,7 @@ async function _saveToCloudBody(opts){
   const bytes=_jsonBytes(payload);
   const WARN=800*1024, BLOCK=1000*1024;
   if(bytes>=BLOCK){
-    _setSaveStatus('error','Demasiado grande');
+    _setSaveStatus('error','Demasiado grande');_saveWhy='size';
     _saveToast('No se ha guardado: los datos ocupan '+Math.round(bytes/1024)+' KB y el límite del documento es 1 MB. Exporta una copia y reduce el historial antes de seguir.');
     return;
   }
@@ -5932,25 +5984,163 @@ async function _saveToCloudBody(opts){
   }else _sizeWarned=false;
   try{
     _setSaveStatus('saving');
-    await db.runTransaction(async function(tx){
-      const snap=await tx.get(_docRef());
-      const cloudRev=snap.exists?(Number((snap.data()||{}).rev)||0):0;
-      if(cloudRev>_loadedRev){const err=new Error('CONFLICT');err.code='conflict';throw err;}
-      // merge para no borrar campos del documento que esta versión no conoce
-      tx.set(_docRef(),payload,{merge:true});
-    });
-    _loadedRev=nextRev;
+    let usedRev=nextRev,_to;
+    const _lim=new Promise(function(_,rej){_to=setTimeout(function(){const er=new Error('timeout');er.code='timeout';rej(er);},15000);}); // F2: con mala cobertura la transacción puede colgarse
+    try{
+      await Promise.race([db.runTransaction(async function(tx){
+        if(stale())throw staleErr();
+        const snap=await tx.get(ref);
+        if(stale())throw staleErr();
+        const cd=snap.exists?(snap.data()||{}):{};
+        const cloudRev=Number(cd.rev)||0;
+        if(cloudRev>baseRev){
+          // si lo que hay en la nube es un guardado nuestro que venció por tiempo pero llegó, no es otro dispositivo
+          if(!_ownLate.some(function(w){return w.rev===cloudRev&&w.at===cd.updatedAt;})){const err=new Error('CONFLICT');err.code='conflict';throw err;}
+          usedRev=cloudRev+1;
+        }else usedRev=nextRev;
+        // merge para no borrar campos del documento que esta versión no conoce
+        tx.set(ref,usedRev===nextRev?payload:Object.assign({},payload,{rev:usedRev}),{merge:true});
+      }),_lim]);
+    }catch(e){
+      if(e&&e.code==='timeout')att.dead=true; // vencido: si el SDK repite el callback, aborta
+      if(e&&e.code==='timeout')_ownLate=_ownLate.concat([{rev:nextRev,at:payload.updatedAt}]).slice(-5);
+      throw e;
+    }finally{clearTimeout(_to);}
+    if(gen!==_saveGen)return; // sesión distinta: no se toca el estado de la nueva
+    _loadedRev=usedRev;_ownLate=[];_saveWhy='';_dropOk=false;
     _rvDropLocal(); // #139 la nube ya tiene el enlace de reseñas: fuera la copia local antigua (migración)
     _snapshotCounts();
+    _saveFailed=false;_unsToast=false;_retryN=0;clearTimeout(_retryTimer);_retryTimer=null;
+    if(_dirtySeq===seq0){_dirty=false;_pendClear();}
     _setSaveStatus('saved');
-    console.log('[save] OK — vehículos:',V.length,'rev:',nextRev);
+    console.log('[save] OK — vehículos:',V.length,'rev:',usedRev);
   }catch(e){
-    if(e&&(e.code==='conflict'||e.message==='CONFLICT')){if(opts.auto){_setSaveStatus('hide');return 'conflict';}_showCloudConflict();return;} // auto: rechazo automático de presupuestos (lo resuelve _qtAutoRejectBoot)
+    if(gen!==_saveGen||(e&&e.code==='stale'))return;
+    if(e&&(e.code==='conflict'||e.message==='CONFLICT')){ // conflicto de rev: no se reintenta (no se arregla solo)
+      if(opts.auto){_setSaveStatus('hide');return 'conflict';} // auto: rechazo automático de presupuestos (lo resuelve _qtAutoRejectBoot)
+      _dirty=true;_saveWhy='conflict';_pendWrite();_showCloudConflict();return;
+    }
     console.error('[save] ERROR:',e);
-    _setSaveStatus('error','Error al guardar');
-    _saveToast('Error al guardar: '+(e&&e.message?e.message:e));
+    _dirty=true;_saveFailed=true;
+    const why=_saveErrWhy(e);_saveWhy=why;
+    _pendWrite();
+    _setSaveStatus('unsaved',why==='perm'?'Sin subir · sin permiso':'');
+    if(!_unsToast){_unsToast=true;_saveToast(why==='perm'?'No tienes permiso para guardar en la nube. Los cambios quedan en este móvil: cierra sesión y vuelve a entrar.':'No se ha podido guardar ('+(why==='timeout'?'la nube no responde':why==='red'?'sin conexión o conexión inestable':(e&&e.message?e.message:e))+'). Los cambios quedan sin subir y se reintentará solo.');}
+    if(why!=='perm')_scheduleRetry(); // permission-denied / unauthenticated no se arreglan solos: sin reintento
   }
 }
+function _saveErrWhy(e){
+  const c=String((e&&e.code)||'').replace('firestore/','');
+  if(c==='timeout')return 'timeout';
+  if(c==='permission-denied'||c==='unauthenticated')return 'perm';
+  return 'red';
+}
+// Sesión nueva o cerrada: se olvida todo lo de guardados de la anterior (un guardado colgado ya no bloquea ni escribe)
+function _saveReset(){
+  _saveGen++;_saveInFlight=false;_saveQueued=null;_ownLate=[];_saveWhy='';_dropOk=false;_pendCur=null;
+  clearTimeout(_retryTimer);_retryTimer=null;
+}
+// Copia local del último estado no subido (se recupera al volver a abrir la app con la misma cuenta). Una clave por cuenta.
+function _pendWrite(){
+  if(!_uid||!_loadedOK)return;
+  try{
+    const k=_pendKey(_uid);
+    // F1: si hay una copia anterior sin decidir (hoja cerrada sin elegir), se aparta y la edición nueva, más reciente, va encima
+    if(_pendCur&&_pendCur.uid===_uid){const raw=localStorage.getItem(k);if(raw&&!localStorage.getItem(_pendAnt(_uid))){let o=null;try{o=JSON.parse(raw);}catch(e){}if(o&&o.at===_pendCur.at)localStorage.setItem(_pendAnt(_uid),raw);}}
+    localStorage.setItem(k,JSON.stringify({uid:_uid,baseRev:_loadedRev,at:new Date().toISOString(),payload:_cloudPayload((Number(_loadedRev)||0)+1)}));
+  }catch(e){_saveToast('No se ha podido guardar una copia local','w');}
+}
+function _pendParse(raw,u){try{const o=JSON.parse(raw||'null');return o&&typeof o==='object'&&o.uid===u&&o.payload&&typeof o.payload==='object'?o:null;}catch(e){return null;}}
+function _pendRead(u){u=u||_uid;if(!u)return null;return _pendParse(localStorage.getItem(_pendAnt(u)),u)||_pendParse(localStorage.getItem(_pendKey(u)),u);}
+// Copias locales de esta cuenta que hay que ofrecer: primero la más antigua (_ant) y después la actual. Las que ya están en la nube se borran en silencio.
+function _pendPrepare(){
+  _pendCur=null;
+  if(!_uid)return null;
+  let cl='';
+  const sx=function(o){const c=Object.assign({},o);delete c.rev;delete c.updatedAt;return JSON.stringify(c);};
+  try{cl=sx(_cloudPayload(0));}catch(e){}
+  const rd=function(k){try{const o=_pendParse(localStorage.getItem(k),_uid);if(o&&cl&&sx(o.payload)===cl){localStorage.removeItem(k);return null;}return o;}catch(e){return null;}};
+  const ant=rd(_pendAnt(_uid)),cur=rd(_pendKey(_uid));
+  const p=ant||cur;
+  if(!p)return null;
+  _pendCur=p;
+  return {p:p,ant:!!ant,solo:!(ant&&cur),match:Number(p.baseRev)===(Number(_loadedRev)||0)};
+}
+function _pendMigrate(u){ // clave única antigua → clave de esta cuenta, solo si es de esta cuenta
+  try{
+    const raw=localStorage.getItem(_PEND_OLD);if(!raw)return;
+    const o=_pendParse(raw,u);
+    if(o){if(!localStorage.getItem(_pendKey(u)))localStorage.setItem(_pendKey(u),raw);localStorage.removeItem(_PEND_OLD);}
+  }catch(e){}
+}
+function _pendClear(){
+  if(_dirty||!_uid)return;
+  try{
+    const k=_pendKey(_uid);
+    const o=_pendParse(localStorage.getItem(k),_uid);
+    if(_pendCur&&o&&o.at===_pendCur.at)return; // es la copia que aún no se ha decidido: no se borra al subir otra cosa
+    localStorage.removeItem(k);
+  }catch(e){}
+}
+// Al reabrir: hoja «Hay cambios sin subir». La copia local no se borra hasta que se elige o el guardado termina bien.
+function _pendSheet(o){
+  const p=o.p,match=o.match&&o.solo; // con dos copias, ninguna se recupera sola: se decide una a una y la otra no se pierde
+  const at=(function(){try{return new Date(p.at).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});}catch(e){return '';}})();
+  const t=!o.solo
+    ?'Hay dos copias de cambios sin subir. Esta es la más antigua ('+at+'). No se pueden recuperar las dos a la vez: descárgala (se puede importar con «Importar copia») o descártala, y después te enseño la más reciente.'
+    :match
+    ?'Al cerrar la app quedaron cambios sin subir a la nube (copia del '+at+'). Nadie ha guardado desde otro dispositivo, así que puedes recuperarlos y subirlos.'
+    :'Al cerrar la app quedaron cambios sin subir a la nube (copia del '+at+'), pero desde otro dispositivo se ha guardado después. No se recuperan solos para no pisar lo del otro dispositivo: descárgalos y revísalos.';
+  openSheet('<div class="stitle">Hay cambios sin subir</div>'
+    +'<div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:20px">'+t+'</div>'
+    +(match?'<button id="pdRec" class="btn-pri" onclick="_pendRecover()" style="margin-bottom:10px">Recuperar y subir</button>':'')
+    +'<button id="pdDl" class="btn-sec" onclick="_pendDownload()" style="margin-bottom:10px;width:100%">'+(match?'Descargar copia':'Descargar cambios sin subir')+'</button>'
+    +'<button id="pdDis" class="btn-dang" onclick="_pendDiscard()">Descartar</button>');
+}
+function _pendDownload(){const p=_pendCur||_pendRead();if(p)_downloadBackup(p.payload,'deiros_cambios_sin_subir_'+String(p.at||'').slice(0,10)+'.json');}
+function _pendDiscard(){
+  if(!confirm('¿Descartar los cambios sin subir? No se podrán recuperar.'))return;
+  const p=_pendCur;
+  try{ // se borra solo la copia que enseñó la hoja (la otra, si hay, se queda y se ofrece después)
+    [_pendAnt(_uid),_pendKey(_uid)].forEach(function(k){const o=_pendParse(localStorage.getItem(k),_uid);if(!p||(o&&o.at===p.at))localStorage.removeItem(k);});
+  }catch(e){}
+  const n=_pendPrepare(); // ¿queda otra copia que ofrecer?
+  if(n)_pendSheet(n);else closeSheet();
+}
+function _pendRecover(){
+  const p=_pendCur;if(!p||p.uid!==_uid)return;
+  if(_dirty||(_pendParse(localStorage.getItem(_pendAnt(_uid)),_uid)&&_pendParse(localStorage.getItem(_pendKey(_uid)),_uid))){_saveToast('Hay otros cambios sin subir: descarga esta copia o descártala.','w');return;}
+  const d=p.payload;
+  V=_mergePhotos(d.vehicles||[]);_invalidateRsCache();
+  BF=d.bizFinances||[];OW=d.owners||[];CL=d.clients||[];RR=d.recurring||[];QT=d.quotes||[];
+  AJ=_ajNorm(d.settings);
+  _normalizeState();
+  try{if(_pendParse(localStorage.getItem(_pendAnt(_uid)),_uid))localStorage.removeItem(_pendAnt(_uid));}catch(e){} // era la única copia: ya está en memoria y se vuelve a copiar si falla
+  _pendCur=null;
+  closeSheet();
+  save(); // flujo normal: la copia local se borra solo cuando sube bien (_pendClear)
+  nav('dashboard');
+}
+// Reintento: 5 s, 15 s, 30 s, 60 s y después cada 2 min. Un solo temporizador a la vez; usa _saveInFlight vía _saveToCloud.
+function _scheduleRetry(){
+  if(_retryTimer||_saveBlocked)return;
+  const W=[5,15,30,60,120],s=W[Math.min(_retryN,W.length-1)]*1000;
+  _retryN++;
+  _retryTimer=setTimeout(function(){_retryTimer=null;_retryNow();},s);
+}
+function _retryNow(){
+  if(!_saveFailed||!_dirty||_saveBlocked||!_uid||_saveWhy==='perm')return;
+  if(_saveInFlight||_saveTimer)return; // ya hay un guardado en curso o a punto de salir: si falla, él mismo programa el reintento (una sola escritura)
+  _saveToCloud({retry:true});
+}
+function _retryKick(){
+  if(!_saveFailed||_saveWhy==='perm')return;
+  clearTimeout(_retryTimer);_retryTimer=null;
+  _retryNow();
+}
+window.addEventListener('online',_retryKick);
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')_retryKick();else if(_dirty)_pendWrite();});
+window.addEventListener('pagehide',function(){if(_dirty)_pendWrite();});
 function _flushPendingSave(){
   if(!_saveTimer)return;
   clearTimeout(_saveTimer);
@@ -5962,10 +6152,12 @@ window.addEventListener('pagehide',_flushPendingSave);
 
 function save(){
   _invalidateRsCache();
+  _dirty=true;_dirtySeq++;
   clearTimeout(_saveTimer);
   _saveTimer=setTimeout(()=>{_saveTimer=null;_saveToCloud();},800);
 }
 function saveBiz(){
+  _dirty=true;_dirtySeq++;
   clearTimeout(_saveTimer);
   _saveTimer=setTimeout(()=>{_saveTimer=null;_saveToCloud();},800);
 }
@@ -7531,6 +7723,7 @@ function submitCancelBooking(bookingId){
 
   // Guardar inmediatamente sin debounce para garantizar persistencia
   _invalidateRsCache();
+  _dirty=true;_dirtySeq++;
   clearTimeout(_saveTimer);
   _saveToCloud();   // llamada directa, no debounced
   closeSheet();
@@ -7549,6 +7742,7 @@ function restoreBooking(bookingId){
   delete _cb.cancellation;
 
   _invalidateRsCache();
+  _dirty=true;_dirtySeq++;
   clearTimeout(_saveTimer);
   _saveToCloud();
   closeSheet();
@@ -7599,8 +7793,8 @@ function editBooking(id){
       <span class="d-hint">Reembolsable</span></div>
     <div class="al-h"><h3>Kilómetros</h3></div>
     <div class="d-2">
-      <div class="al-suf"><input type="number" id="rKmStart" placeholder="Km inicio" inputmode="numeric" value="${esc(b.kmStart||'')}"/><span>km</span></div>
-      <div class="al-suf"><input type="number" id="rKmEnd" placeholder="Km fin" inputmode="numeric" value="${esc(b.kmEnd||'')}"/><span>km</span></div>
+      <div class="al-suf"><input type="text" id="rKmStart" placeholder="Km inicio" inputmode="numeric" value="${esc(b.kmStart||'')}"/><span>km</span></div>
+      <div class="al-suf"><input type="text" id="rKmEnd" placeholder="Km fin" inputmode="numeric" value="${esc(b.kmEnd||'')}"/><span>km</span></div>
     </div>
     <div class="al-h"><h3>Cliente</h3></div>
     <input id="rCN" type="hidden" value="${esc(b.clientName||'')}"/>
@@ -7639,7 +7833,7 @@ function editBooking(id){
       <div class="_exrow al-ex" data-exid="exKmPrepago" data-dur="${dur}" id="row_ex_exKmPrepago">
         <span class="i">${ico('odometer')}</span>
         <span class="t">Km sueltos<small>0,15 €/km</small></span>
-        <input id="exKmPrepagoN" class="al-kmn" type="number" min="0" step="50" placeholder="km" inputmode="numeric" onclick="event.stopPropagation()" oninput="_calcExtrasTotal(${dur},${isFurgEdit})"/>
+        <input id="exKmPrepagoN" class="al-kmn" type="text" inputmode="numeric" onclick="event.stopPropagation()" oninput="_calcExtrasTotal(${dur},${isFurgEdit})"/>
         <div id="chk_ex_exKmPrepago" class="al-ck">&nbsp;</div>
         <input type="checkbox" id="ex_exKmPrepago" style="display:none"/>
       </div>
@@ -7780,10 +7974,13 @@ function submitEditBooking(id){
   const conflict=_findBookingConflict(targetV,sd,st,ed,et,id);
   if(conflict){alert('Conflicto en '+targetV.name+':\n'+_conflictText(conflict));return;}
 
-  const kmStart=document.getElementById('rKmStart')?.value?parseInt(document.getElementById('rKmStart').value):null;
-  const kmEnd=document.getElementById('rKmEnd')?.value?parseInt(document.getElementById('rKmEnd').value):null;
+  const kmStart=_kmFromInput(document.getElementById('rKmStart')?.value,b.kmStart);
+  const kmEnd=_kmFromInput(document.getElementById('rKmEnd')?.value,b.kmEnd);
+  if(!_kmOrAlert(kmStart)||!_kmOrAlert(kmEnd))return;
+  {const _n=document.getElementById('exKmPrepagoN'),_c=document.getElementById('ex_exKmPrepago');
+    if(_c&&_c.checked&&_n&&String(_n.value||'').trim()&&!_kmOrAlert(_parseKm(_n.value)))return;}
   // Km de fin < inicio: se bloquea solo si el par ha cambiado (un alquiler antiguo con el par ya guardado puede seguir editándose)
-  if(_kmEndBelowStart(kmStart,kmEnd)&&!(kmStart===(b.kmStart==null?null:parseInt(b.kmStart))&&kmEnd===(b.kmEnd==null?null:parseInt(b.kmEnd)))){alert('Los km de fin no pueden ser menores que los de inicio');return;}
+  if(_kmEndBelowStart(kmStart,kmEnd)&&!(kmStart===(b.kmStart==null?null:_parseKm(b.kmStart))&&kmEnd===(b.kmEnd==null?null:_parseKm(b.kmEnd)))){alert('Los km de fin no pueden ser menores que los de inicio');return;}
 
   // DNI escrito: si es de otra ficha, se decide ANTES de tocar el alquiler (cancelar = no cambia nada)
   const _chgE=_clDniChange(_curE?_curE.id:_pkE,_clD.dni,{bId:id,startDate:sd,requireBirth:false});
@@ -7995,8 +8192,8 @@ function openNewRental(){
     <div data-rw="2" style="display:none">
     <div class="al-h al-h0"><h3>Kilómetros</h3><span class="mono2">Opcional</span></div>
     <div class="d-2">
-      <div class="al-suf"><input type="number" id="rKmStart" placeholder="Km inicio" inputmode="numeric"/><span>km</span></div>
-      <div class="al-suf"><input type="number" id="rKmEnd" placeholder="Km fin" inputmode="numeric"/><span>km</span></div>
+      <div class="al-suf"><input type="text" id="rKmStart" placeholder="Km inicio" inputmode="numeric"/><span>km</span></div>
+      <div class="al-suf"><input type="text" id="rKmEnd" placeholder="Km fin" inputmode="numeric"/><span>km</span></div>
     </div>
     <div class="d-f al-mt"><label class="q" for="rNotes">Notas</label><input id="rNotes" placeholder="Notas..." type="text" autocomplete="off"/></div>
     <div class="al-h"><h3>Extras</h3><span class="mono2" id="rExDurLabel">(${durNR} día)</span></div>
@@ -8018,7 +8215,7 @@ function openNewRental(){
       <div class="_exrow al-ex" data-exid="exKmPrepago" data-dur="${durNR}" id="row_ex_exKmPrepago">
         <span class="i">${ico('odometer')}</span>
         <span class="t">Km sueltos<small>0,15 €/km</small></span>
-        <input id="exKmPrepagoN" class="al-kmn" type="number" min="0" step="50" placeholder="km" inputmode="numeric" onclick="event.stopPropagation()" oninput="_calcExtrasTotal(${durNR},${isFurgNR})"/>
+        <input id="exKmPrepagoN" class="al-kmn" type="text" inputmode="numeric" onclick="event.stopPropagation()" oninput="_calcExtrasTotal(${durNR},${isFurgNR})"/>
         <div id="chk_ex_exKmPrepago" class="al-ck">&nbsp;</div>
         <input type="checkbox" id="ex_exKmPrepago" style="display:none"/>
       </div>
@@ -8144,9 +8341,12 @@ function submitRental(){
   let clientName=_clD.name||'',clientPhone=_clD.phone||'',clientDni=(_clD.dni||'').toUpperCase();
   const notes=(document.getElementById('rNotes')?.value||'').trim();
   const deliveryPlace=(document.getElementById('rDelP')?.value||'').trim(),returnPlace=(document.getElementById('rRetP')?.value||'').trim()||deliveryPlace;
-  const kmStart=document.getElementById('rKmStart')?.value?parseInt(document.getElementById('rKmStart').value):null;
-  const kmEnd=document.getElementById('rKmEnd')?.value?parseInt(document.getElementById('rKmEnd').value):null;
+  const kmStart=_parseKm(document.getElementById('rKmStart')?.value);
+  const kmEnd=_parseKm(document.getElementById('rKmEnd')?.value);
   if(!sd||!ed||!st||!et){alert('Completa las fechas y horas');return;}
+  if(!_kmOrAlert(kmStart)||!_kmOrAlert(kmEnd))return;
+  {const _n=document.getElementById('exKmPrepagoN'),_c=document.getElementById('ex_exKmPrepago');
+    if(_c&&_c.checked&&_n&&String(_n.value||'').trim()&&!_kmOrAlert(_parseKm(_n.value)))return;}
   if(_kmEndBelowStart(kmStart,kmEnd)){alert('Los km de fin no pueden ser menores que los de inicio');return;}
   const ns=new Date(sd+'T'+st),ne=new Date(ed+'T'+et);
   if(ne<=ns){alert('La fecha/hora de fin debe ser posterior al inicio');return;}
@@ -8463,8 +8663,8 @@ function openAddEntry(){
       <div class="al-h"><h3>Mantenimiento</h3>${ico('wrench')}</div>
       <div class="d-f"><label class="q" for="eMaintWork">Trabajo</label><input id="eMaintWork" placeholder="Ej: Cambio de aceite, filtros, pastillas..." autocomplete="off"/></div>
       <div class="d-2">
-        <div class="d-f"><label class="q" for="eMaintKm">Km ahora</label><input id="eMaintKm" type="number" inputmode="numeric" placeholder="Km actuales"/></div>
-        <div class="d-f"><label class="q" for="eMaintNextKm">Próximo (km)</label><input id="eMaintNextKm" type="number" inputmode="numeric" placeholder="Ej: 55000"/></div>
+        <div class="d-f"><label class="q" for="eMaintKm">Km ahora</label><input id="eMaintKm" type="text" inputmode="numeric" placeholder="Km actuales"/></div>
+        <div class="d-f"><label class="q" for="eMaintNextKm">Próximo (km)</label><input id="eMaintNextKm" type="text" inputmode="numeric" placeholder="Ej: 55000"/></div>
       </div>
       <div class="d-f"><label class="q" for="eMaintNextDate">Próxima fecha</label><input id="eMaintNextDate" type="date"/><div class="d-hint">Opcional</div></div>
       <div class="d-f"><label class="q" for="eMaintShop">Taller</label><input id="eMaintShop" placeholder="Nombre del taller o proveedor..." autocomplete="off"/></div>
@@ -8508,10 +8708,12 @@ function submitEntry(){
   if(cat==='Mantenimiento periódico'||cat==='Mantenimiento'){
     const maintKmVal=document.getElementById('eMaintKm')?.value;
     const maintNextKmVal=document.getElementById('eMaintNextKm')?.value;
+    const _mKm=_parseKm(maintKmVal),_mNext=_parseKm(maintNextKmVal);
+    if(!_kmOrAlert(_mKm)||!_kmOrAlert(_mNext))return;
     entry.maint={
       work:document.getElementById('eMaintWork')?.value.trim()||'',
-      km:maintKmVal?parseInt(maintKmVal):null,
-      nextKm:maintNextKmVal?parseInt(maintNextKmVal):null,
+      km:_mKm,
+      nextKm:_mNext,
       nextDate:document.getElementById('eMaintNextDate')?.value||'',
       shop:document.getElementById('eMaintShop')?.value.trim()||''
     };
@@ -8552,7 +8754,7 @@ function renderInfo(v){
     +'<div class="d-2 fl-m2">'
     // --- KM column ---
     +'<div class="d-f"><span class="q">Km último mant.</span>'
-    +'<div class="al-suf"><input type="number" value="'+esc(v.maint_km||'')+'" inputmode="numeric" placeholder="Ej: 45000" aria-label="Km del último mantenimiento" onchange="saveMaintKm(\''+escJs(v.id)+'\',this.value)"/><span>km</span></div>'
+    +'<div class="al-suf"><input type="text" value="'+esc(v.maint_km||'')+'" inputmode="numeric" placeholder="Ej: 45000" aria-label="Km del último mantenimiento" onchange="saveMaintKm(\''+escJs(v.id)+'\',this.value)"/><span>km</span></div>'
     +(kmDiff!==null?'<div class="d-hint'+kmCls+'">'+(kmExpired?(ico('alert')+' Vencido (+')+kmDiff.toLocaleString('es-ES')+'km)':kmUrgent?'Faltan '+(10000-kmDiff).toLocaleString('es-ES')+'km':kmDiff.toLocaleString('es-ES')+'km recorridos')+'</div>':'<div class="d-hint">Alerta a 10.000km</div>')
     +'</div>'
     // --- Date column ---
@@ -8708,7 +8910,7 @@ function openEditV(id){
           ${['Gasolina','Diésel','Híbrido','Eléctrico','GLP'].map(f=>`<option${f===(v.fuel||'')?'  selected':''}>${f}</option>`).join('')}
         </select>
       </div>
-      <div class="d-f"><label class="q" for="evKm">Km actuales</label><input id="evKm" type="number" value="${esc(v.km||'')}" inputmode="numeric"/></div>
+      <div class="d-f"><label class="q" for="evKm">Km actuales</label><input id="evKm" type="text" value="${esc(v.km||'')}" inputmode="numeric"/></div>
     </div>
     <div class="d-f"><label class="q" for="evTank">Depósito</label><div class="al-suf"><input id="evTank" type="number" min="0" step="0.1" inputmode="decimal" placeholder="Ej: 50" value="${esc(Number(v.tankL)>0?v.tankL:'')}"/><span>litros</span></div><div class="d-hint">Para calcular el combustible que falta</div></div>
     <div class="d-2">
@@ -8760,13 +8962,15 @@ function submitEditV(){
   if(!name||!plate){alert('Nombre y matrícula son obligatorios');return;}
   const newVtype=window._editVtype||v.vtype;
   if(newVtype==='managed'&&!OW.some(o=>o.id===(document.getElementById('evOwner')?.value||v.ownerId))){alert('Un coche en gestión siempre tiene propietario: elígelo en «Propietario» antes de guardar (si aún no existe, créalo en Propietarios).');return;}
+  const _evKm=_kmFromInput(document.getElementById('evKm')?.value,v.km);
+  if(!_kmOrAlert(_evKm))return;
   v.name=name;
   v.plate=plate;
   v.make=(document.getElementById('evMake')?.value||'').trim();
   v.model=(document.getElementById('evM')?.value||'').trim();
   v.year=(document.getElementById('evY')?.value||'').trim();
   v.fuel=(document.getElementById('evFuel')?.value||'').trim();
-  v.km=(document.getElementById('evKm')?.value||'').trim();
+  v.km=String(_evKm??'');
   {const _tk=parseFloat(document.getElementById('evTank')?.value);v.tankL=_tk>0?_tk:null;}
   v.purchase_price=(document.getElementById('evPrice')?.value||'').trim();
   v.purchase_year=(document.getElementById('evBuyYear')?.value||'').trim();
@@ -9419,7 +9623,7 @@ function runComparison(){
   // keep values
 }
 
-function saveMaintKm(id,val){const v=V.find(v=>v.id===id);if(!v)return;v.maint_km=val?String(parseInt(val)):'';save();renderDetail(document.getElementById('PC'));}
+function saveMaintKm(id,val){const v=V.find(v=>v.id===id);if(!v)return;const k=_kmFromInput(val,v.maint_km);if(!_kmOrAlert(k)){renderDetail(document.getElementById('PC'));return;}v.maint_km=k!=null&&k!==''?String(k):'';save();renderDetail(document.getElementById('PC'));}
 function assignOwner(vId,ownerId){
   const v=V.find(v=>v.id===vId);if(!v)return;
   if(v.vtype==='managed'&&!OW.some(o=>o.id===ownerId)){alert('Un coche en gestión siempre tiene propietario: elígelo en «Propietario» antes de guardar (si aún no existe, créalo en Propietarios).');renderDetail(document.getElementById('PC'));return;}
@@ -10924,7 +11128,7 @@ function openAddV(){
     </div>
     <div class="d-2">
       <div class="d-f"><label class="q" for="vFuel">Combustible</label><select id="vFuel"><option value="">—</option><option>Gasolina</option><option>Diésel</option><option>Híbrido</option><option>Eléctrico</option><option>GLP</option></select></div>
-      <div class="d-f"><label class="q" for="vKm">Km actuales</label><input id="vKm" type="number" placeholder="45000" inputmode="numeric"/></div>
+      <div class="d-f"><label class="q" for="vKm">Km actuales</label><input id="vKm" type="text" placeholder="45000" inputmode="numeric"/></div>
     </div>
     <div class="d-f"><label class="q" for="vTank">Depósito</label><div class="al-suf"><input id="vTank" type="number" min="0" step="0.1" inputmode="decimal" placeholder="Ej: 50"/><span>litros</span></div><div class="d-hint">Para calcular el combustible que falta</div></div>
     <div class="d-2">
@@ -11006,6 +11210,8 @@ function submitV(){
   const plate=(document.getElementById('vP')?.value||'').trim();
   if(!name||!plate){alert('Nombre y matrícula son obligatorios');return;}
   if(_vtype==='managed'&&!OW.some(o=>o.id===document.getElementById('vOwner')?.value)){alert('Un coche en gestión siempre tiene propietario: elígelo en «Propietario» antes de guardar (si aún no existe, créalo en Propietarios).');return;}
+  const _vKm=_parseKm(document.getElementById('vKm')?.value);
+  if(!_kmOrAlert(_vKm))return;
   // Use photo captured via pickNewVPhoto()
   const _photoData=window._newVPhoto||null;
   window._newVPhoto=null;
@@ -11016,7 +11222,7 @@ function submitV(){
     model:(document.getElementById('vM')?.value||'').trim(),
     year:(document.getElementById('vY')?.value||'').trim(),
     fuel:(document.getElementById('vFuel')?.value||'').trim(),
-    km:(document.getElementById('vKm')?.value||'').trim(),
+    km:String(_vKm??''),
     tankL:(parseFloat(document.getElementById('vTank')?.value)>0?parseFloat(document.getElementById('vTank').value):null),
     maint_km:'',// set after first maintenance
     purchase_price:(document.getElementById('vPrice')?.value||'').trim(),
@@ -11924,7 +12130,7 @@ function _fxDeliver(bid){
     +'<div class="d-meta">'+esc(v.name)+' · '+esc(v.plate)+(b.clientName?' · '+esc(b.clientName):'')+'</div>'
     +_fxPreHtml(bid) // #138 «Antes de entregar»
     +'<div class="al-h"><span class="q ac">01</span><h3>Km y combustible</h3></div>'
-    +'<div class="d-2"><div class="d-f"><label class="q" for="fxKm">Km actuales</label><input id="fxKm" type="number" min="0" inputmode="numeric" value="'+esc(km)+'" placeholder="Ej: 140100"/></div>'
+    +'<div class="d-2"><div class="d-f"><label class="q" for="fxKm">Km actuales</label><input id="fxKm" type="text" inputmode="numeric" value="'+esc(km)+'" placeholder="Ej: 140100"/></div>'
     +'<div class="d-f"><label class="q" for="fxPlace">Lugar</label><input id="fxPlace" type="text" maxlength="200" autocomplete="off" value="'+esc(b.deliveryPlace||'')+'" placeholder="Dirección o punto"/></div></div>'
     +'<div class="d-f"><span class="q">Combustible</span><div class="d-seg al-fu" role="group" aria-label="Combustible">'
     +FX_FUEL.map(f=>'<button type="button" aria-pressed="'+(f===fu)+'" data-v="'+esc(f)+'" onclick="_fxSeg(this)">'+esc(_fxFu(f))+'</button>').join('')+'</div>'
@@ -11975,14 +12181,18 @@ function _fxPreCob(bid,mode){
 function _fxSeg(btn){const g=btn.parentNode;g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===btn)));const i=document.getElementById('fxFuel');if(i)i.value=btn.getAttribute('data-v');}
 function _fxConfirmDelivery(){
   const bid=_fx.bid,vb=_fxVB(bid);if(!vb)return;const b=vb.b;
-  const km=parseInt(document.getElementById('fxKm')?.value)||0,fu=document.getElementById('fxFuel')?.value||'';
+  const km=_kmFromInput(document.getElementById('fxKm')?.value,b.kmStart),fu=document.getElementById('fxFuel')?.value||'';
+  if(!_kmOrAlert(km))return;
+  const kmN=km||0;
+  // Misma regla B5 que el alquiler (antes de tocar nada): solo bloquea si ambos están rellenos y el inicio ha cambiado; un par antiguo sin tocar se puede confirmar
+  if(kmN>0&&_kmEndBelowStart(kmN,b.kmEnd)&&kmN!==_parseKm(b.kmStart)){alert('Los km de fin no pueden ser menores que los de inicio');return;}
   const pl=(document.getElementById('fxPlace')?.value||'').trim(),nota=(document.getElementById('fxNota')?.value||'').trim().slice(0,300);
   b.delivered=true;if(!b.deliveredAt)b.deliveredAt=new Date().toISOString();
-  if(km>0)b.kmStart=km;
+  if(kmN>0)b.kmStart=kmN;
   if(fu)b.deliveredFuelLevel=fu;
   const _oldPl=b.deliveryPlace||'';if(pl||b.deliveryPlace!=null)b.deliveryPlace=pl;if(pl&&(b.returnPlace||'')===_oldPl)b.returnPlace=pl;
   save();
-  _fxActa(bid,'entrega').then(a=>{a.at=new Date().toISOString();a.km=km||null;a.combustible=fu;a.lugar=pl;a.nota=nota;return _fxSaveActa(a);}).then(()=>_fxKick(true)).catch(e=>console.warn('[fotos]',e));
+  _fxActa(bid,'entrega').then(a=>{a.at=new Date().toISOString();a.km=kmN||null;a.combustible=fu;a.lugar=pl;a.nota=nota;return _fxSaveActa(a);}).then(()=>_fxKick(true)).catch(e=>console.warn('[fotos]',e));
   closeSheet();renderDetail(document.getElementById('PC'));
   _actaOffer(bid,'entrega');
 }
@@ -13136,6 +13346,15 @@ async function _fxDelVNote(vid){
 }
 
 // ═══════════════════════════════════════════════════════════ BACKUP
+// A5a: uso del documento data/main frente al límite de 1 MB (misma medida que el aviso/bloqueo al guardar; solo se muestra)
+function _mainSizeNote(bytes){
+  const kb=Math.round(bytes/1024),pct=Math.round(bytes/(1000*1024)*100);
+  let h=`<p class="d-hint aj-h aj-ms">Datos del negocio en la nube: ${kb} KB de 1.000 KB (${pct} %). El límite del documento es 1 MB.</p>`;
+  if(bytes>=1000*1024)h+=`<p class="d-hint err aj-h aj-ms">No se puede seguir guardando: los datos ocupan ${kb} KB y el límite del documento es 1 MB. Exporta una copia y reduce el historial antes de seguir.</p>`;
+  else if(bytes>=800*1024)h+=`<p class="d-hint fl-wa aj-h aj-ms">Aviso: los datos ocupan ${kb} KB. El límite es 1 MB; conviene exportar una copia y revisar el historial.</p>`;
+  else if(bytes>=600*1024)h+=`<p class="d-hint aj-h aj-ms">El documento se va llenando. Cuando se acerque a 800 KB convendrá revisar el historial. El límite es 1 MB.</p>`;
+  return h;
+}
 function openBackup(){
   // Copia de seguridad: qué hay (ficha técnica) · exportar (principal) · importar · mantenimiento de datos; textos y onclick de siempre
   openSheet(`<div class="stitle">${ico('save')} Copia de seguridad</div>
@@ -13151,6 +13370,7 @@ function openBackup(){
         <div>Presupuestos<b>${QT.length}</b></div>
       </div>
     </div>
+    ${_mainSizeNote(_jsonBytes(_cloudPayload((_loadedRev||0)+1)))}
     <button class="btn-pri" onclick="exportData()">${ico('download')} Exportar copia completa (JSON)</button>
     <button class="btn-sec" onclick="exportDataConFotos(this)">${ico('download')} Exportar copia con fotos de actas y galería</button>
     <p class="d-hint aj-h">Además del JSON normal incluye las fotos de entrega y devolución y la galería de cada coche (unos 2,5 MB por coche con sus 8 fotos${_gxSizeTxt()}). Se descargan de la nube y el fichero puede pesar decenas de MB.</p>
@@ -13801,10 +14021,39 @@ document.addEventListener('DOMContentLoaded',()=>{
   });
 });
 
+function _doSignOut(){closeSheet();auth.signOut();} // ÚNICA salida de «Cerrar sesión»: al fusionar con #187 basta con que llame a _coThenSignOut
+function _logoutPending(){return _dirty||_saveInFlight||!!_pendRead();}
+async function _logoutUpload(){
+  const b=document.getElementById('loUp'),m=document.getElementById('loMsg');
+  if(!b||b.disabled)return;
+  b.disabled=true;b.textContent='Subiendo…';if(m)m.textContent='';
+  const idle=async()=>{for(let i=0;i<150&&_saveInFlight;i++)await new Promise(r=>setTimeout(r,100));};
+  clearTimeout(_saveTimer);_saveTimer=null;
+  await idle();
+  if(_dirty&&!_saveBlocked)await _saveToCloud({retry:true});
+  await idle();
+  if(!_dirty&&!_saveBlocked&&!_saveFailed){_doSignOut();return;}
+  b.disabled=false;b.textContent='Subir y cerrar sesión';
+  const why=_saveBlocked||_saveWhy==='conflict'?'Hay cambios hechos desde otro dispositivo: recarga la app o descarga una copia antes de cerrar sesión.'
+    :_saveWhy==='size'?'Los datos superan el límite de 1 MB: exporta una copia antes de cerrar sesión.'
+    :_saveWhy==='perm'?'Tu sesión no tiene permiso para guardar. Cierra sin subir y vuelve a entrar.'
+    :_saveWhy==='timeout'?'La nube no responde. Vuelve a intentarlo cuando haya mejor conexión.'
+    :'No se ha podido subir. Comprueba la conexión y vuelve a intentarlo.';
+  if(m)m.textContent=why;
+}
 function doLogout(){
+  if(_logoutPending()){
+    openSheet(`<div class="stitle">Cerrar sesión</div>
+    <div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:20px">Hay cambios que todavía no se han subido a la nube. Si cierras sesión ahora, no se subirán.</div>
+    <div id="loMsg" role="alert" style="font-size:13px;color:var(--danger-text);line-height:1.5;margin-bottom:10px"></div>
+    <button id="loUp" class="btn-pri" onclick="_logoutUpload()" style="margin-bottom:10px">Subir y cerrar sesión</button>
+    <button class="btn-dang" onclick="_doSignOut()" style="margin-bottom:10px">Cerrar sin subir</button>
+    <button class="btn-sec" onclick="closeSheet()" style="width:100%">Cancelar</button>`);
+    return;
+  }
   openSheet(`<div class="stitle">Cerrar sesión</div>
     <div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:20px">¿Seguro que quieres cerrar sesión? Tus datos están guardados en la nube.</div>
-    <button class="btn-dang" onclick="auth.signOut();closeSheet();" style="margin-bottom:10px">Cerrar sesión</button>
+    <button class="btn-dang" onclick="_doSignOut()" style="margin-bottom:10px">Cerrar sesión</button>
     <button class="btn-sec" onclick="closeSheet()" style="width:100%">Cancelar</button>`);
 }
 
@@ -13835,13 +14084,13 @@ function _toggleExtra(id,dur,isFurg){
 }
 
 function _ctKmUpdate(){
-  var base=parseInt(document.getElementById('ctKmInc')?.value)||0;
+  var base=_parseKm(document.getElementById('ctKmInc')?.value)||0;
   var isIlim=document.getElementById('ex_exKmIlimitados')?.checked;
   var bonus=0;
   if(document.getElementById('ex_exBolsa1000')?.checked)bonus+=1000;
   if(document.getElementById('ex_exBolsa500')?.checked)bonus+=500;
   if(document.getElementById('ex_exBolsa200')?.checked)bonus+=200;
-  if(document.getElementById('ex_exKmPrepago')?.checked)bonus+=parseInt(document.getElementById('exKmPrepagoN')?.value)||0;
+  if(document.getElementById('ex_exKmPrepago')?.checked)bonus+=_parseKm(document.getElementById('exKmPrepagoN')?.value)||0;
   var total=isIlim?'Ilimitados':(base+bonus)+' km';
   var badge=document.getElementById('ctKmTotalBadge');
   if(badge)badge.textContent=total;
@@ -14100,7 +14349,7 @@ function _openQuoteForm(q){
     const _pdisp={'day':price+'€/día','km':price+'€/km','scale_dur':'desde '+price+'€/día','scale_fixed':'desde '+price+'€','fixedPlus':price+'€','fixed':price+'€','fixed_cond':price+'€','free':'Gratis'};
     let priceDisp=_pdisp[type]||price+'€';
     if(id==='exEntregaDomicilio'){const _se=savedExtras.find(e=>e&&e.id===id);return _qR(id,icon,esc((_se&&_se.label)||label),price,type,chk,note,'<input id="qamt_'+id+'" class="al-kmn" type="text" inputmode="decimal" autocomplete="off" placeholder="50 €" aria-label="Importe de la entrega en euros" value="'+(_se?_entregaVal(_se.amount):'')+'" onclick="event.stopPropagation()" oninput="_qEntregaInp(this)"/>');}
-    return _qR(id,icon,label,price,type,chk,priceDisp+' · '+note,type==='km'?`<input id="qkm_${id}" class="al-kmn" type="number" min="0" step="50" placeholder="km" inputmode="numeric" onclick="event.stopPropagation()" oninput="_calcQuoteTotal()"/>`:'');
+    return _qR(id,icon,label,price,type,chk,priceDisp+' · '+note,type==='km'?`<input id="qkm_${id}" class="al-kmn" type="text" inputmode="numeric" onclick="event.stopPropagation()" oninput="_calcQuoteTotal()"/>`:'');
   }).join('');
   const _ph=(()=>{const _vq=V.find(v=>v.id===(q&&q.vehicleId));return (_vq?.vehicle_type||'turismo').startsWith('l')?45:30;})();
 
@@ -14139,7 +14388,7 @@ function _openQuoteForm(q){
         const chk=savedExtras.some(e=>e.id===id);
         return _qR(id,icon,label,price,type,chk,price.replace('.',',')+' € · '+note);
       }).join('');
-      const sueltoHtml=_qR('exKmPrepago','odometer','Km sueltos','0.15','km',kmSueltoChk,'0,15 €/km',`<input id="qkm_exKmPrepago" class="al-kmn" type="number" min="0" step="50" placeholder="km" inputmode="numeric" value="${esc(kmSueltoKm)}" onclick="event.stopPropagation()" oninput="_calcQuoteTotal()"/>`);
+      const sueltoHtml=_qR('exKmPrepago','odometer','Km sueltos','0.15','km',kmSueltoChk,'0,15 €/km',`<input id="qkm_exKmPrepago" class="al-kmn" type="text" inputmode="numeric" value="${esc(kmSueltoKm)}" onclick="event.stopPropagation()" oninput="_calcQuoteTotal()"/>`);
       return bolsaHtml+sueltoHtml;
     })()}</div>
     <div class="al-h"><h3>Packs temáticos</h3></div>
@@ -14352,10 +14601,10 @@ function _calcQuoteTotal(){
     else if(type==='scale_dur')amt=Math.round(_qscale(price,dur)*dur*100)/100;
     else if(type==='scale_fixed')amt=Math.round(_qscale(price,dur)*100)/100;
     else if(type==='fixedPlus')amt=_qfixedPlus(price,dur);
-    else if(type==='km'){km=parseInt(document.getElementById('qkm_'+id)?.value)||0;amt=Math.round(km*price*100)/100;}
+    else if(type==='km'){km=_parseKm(document.getElementById('qkm_'+id)?.value)||0;amt=Math.round(km*price*100)/100;}
     else if(type==='fixed'||type==='fixed_cond'){const _ai=document.getElementById('qamt_'+id);amt=_ai?_entregaAmt(_ai.value):price;}
     else if(type==='fixed_km'){const parts=row.dataset.price.split('|');const tp=parts[0],fp=parts[1];amt=isFurg?parseFloat(fp||tp)||0:parseFloat(tp)||0;}
-    else if(type==='km_cond'){const parts=row.dataset.price.split('|');const rate=isFurg?parseFloat(parts[1]||parts[0])||0:parseFloat(parts[0])||0;km=parseInt(document.getElementById('qkm_'+id)?.value)||0;amt=Math.round(km*rate*100)/100;}
+    else if(type==='km_cond'){const parts=row.dataset.price.split('|');const rate=isFurg?parseFloat(parts[1]||parts[0])||0:parseFloat(parts[0])||0;km=_parseKm(document.getElementById('qkm_'+id)?.value)||0;amt=Math.round(km*rate*100)/100;}
     else if(type==='free')return;
     else amt=price;
     if(isNaN(amt))amt=0;
@@ -14397,6 +14646,7 @@ function _saveQuote(){
   const start=document.getElementById('qStart')?.value;
   const end=document.getElementById('qEnd')?.value;
   if(!vId||!start||!end){alert('Selecciona vehículo y fechas.');return;}
+  if([...document.querySelectorAll('[id^="qkm_"]')].some(el=>String(el.value||'').trim()&&_kmBad(_parseKm(el.value)))){alert('Km no válidos');return;}
   const existing=_quoteEditId?QT.find(q=>q.id===_quoteEditId):null;
   {
     const _qv=V.find(x=>x.id===vId);
@@ -14885,11 +15135,14 @@ async function generateQuotePDF(id){
 // ═══════════════════════════════════════════════════════════ BOOT
 auth.onAuthStateChanged(async user=>{
   if(user){
+    if(_uid&&_uid!==user.uid)_saveReset(); // cambio directo de cuenta: nada de la sesión anterior sigue en marcha
     _uid=user.uid;
     showLogin(false);
     showLoading(true);
     const _loadResult=await _loadFromCloud();
     if(_loadResult==='error')return;
+    _pendMigrate(_uid);
+    const _pendMine=_pendPrepare(); // copias locales sin subir de esta cuenta (F1)
     _rvMigrate(); // #139
     if((await _qtAutoRejectBoot())==='error')return; // presupuestos pendientes con el inicio ya pasado → «Rechazado»
     V.forEach(v=>{v.color=v.vtype==='managed'?COLOR_MAN:COLOR_OWN;});
@@ -14909,9 +15162,13 @@ auth.onAuthStateChanged(async user=>{
     initNotifications();
     setTimeout(checkBackupReminder,4000);
     setTimeout(_fxBoot,2500);
+    if(_pendMine)_pendSheet(_pendMine);
   }else{
+    if(_dirty)_pendWrite(); // cambios sin subir: copia local antes de vaciar V, BF…
     clearTimeout(_saveTimer);
     _saveTimer=null;
+    _saveReset();
+    _dirty=false;_dirtySeq=0;_saveFailed=false;_unsToast=false;_retryN=0;
     _loadedOK=false;
     _loadedRev=0;
     _holdCloudWrite=false;
