@@ -267,45 +267,47 @@ with H.playwright() as p:
     c=cloud(pg)
     chk(c.get('telefono')=='600 888 888' and c.get('email')=='despues@example.com','N5: la transacción relee la nube al descolgarse y no pisa el email de B',c)
     ctx.close()
-    # ── N6 / R3-2. Datos heredados en deiros_company_legacy ──
+    # ── N6 / R3-2. Datos heredados de main: se adoptan sin preguntar si la cuenta no tiene empresa en la nube (opción B) ──
     L={'nombre':'DEIROS AJENA (prueba)','nif':'B00000000','telefono':'600 333 333'}
-    ctx,pg=app(br,L,confirm=False)
+    ctx,pg=app(br,L)
     cf=pg.evaluate("window.__CF||[]")
-    chk(any('¿Quieres usarlos en esta cuenta' in (m or '') for m in cf),'N6: se pregunta con confirm() antes de adoptar',cf)
-    chk(cloud(pg) is None,'N6: si se rechaza, no se sube nada',cloud(pg))
-    chk((legacy(pg) or {}).get('nombre')=='DEIROS AJENA (prueba)','N6: con «no» se conservan en deiros_company_legacy',legacy(pg))
-    chk(pg.evaluate("JSON.stringify(getCompanyData())")=='{}','N6: esta cuenta no los muestra')
-    # R3-2c: guardar un campo no toca lo heredado
-    pg.evaluate("saveCompanyData({telefono:'600 444 444'})");pg.wait_for_timeout(600)
-    chk((legacy(pg) or {}).get('nombre')=='DEIROS AJENA (prueba)' and (legacy(pg) or {}).get('telefono')=='600 333 333','R3-2c: guardar un campo no borra ni altera lo heredado',legacy(pg))
-    chk(local(pg) and local(pg).get('telefono')=='600 444 444' and local(pg).get('nombre') in (None,''),'R3-2c: en la cuenta solo queda lo guardado',local(pg))
+    chk(not any('¿Quieres usarlos en esta cuenta' in (m or '') for m in cf),'N6: no se pregunta al adoptar lo heredado de main',cf)
+    chk(cloud(pg) and cloud(pg).get('nombre')=='DEIROS AJENA (prueba)' and cloud(pg).get('telefono')=='600 333 333','N6: se adoptan y se suben sin preguntar',cloud(pg))
+    chk(cloud(pg).get('fieldsAt') and cloud(pg)['fieldsAt'].get('telefono'),'N6: la adopción sella fieldsAt con la fecha de adopción',cloud(pg).get('fieldsAt'))
+    chk(pg.evaluate("getCompanyData().nombre")=='DEIROS AJENA (prueba)','N6: esta cuenta los muestra')
+    chk(not legacy(pg),'N6: la clave legacy se borra solo cuando la subida se confirma',legacy(pg))
+    # R3-2c: tras adoptar, un campo nuevo no borra el resto de lo heredado
+    pg.evaluate("saveCompanyData(Object.assign(getCompanyData(),{email:'libre@example.test'}))");pg.wait_for_timeout(600)
+    chk(local(pg).get('nombre')=='DEIROS AJENA (prueba)' and local(pg).get('telefono')=='600 333 333' and local(pg).get('email')=='libre@example.test','R3-2c: guardar un campo no borra el resto de lo heredado',local(pg))
+    chk(cloud(pg).get('nombre')=='DEIROS AJENA (prueba)' and cloud(pg).get('email')=='libre@example.test','R3-2c: en la nube queda lo heredado y el campo nuevo',cloud(pg))
     ctx.close()
-    # R3-2a: «no» y cerrar sesión: al volver y decir «sí» sigue habiendo algo que adoptar
-    ctx,pg=app(br,L,confirm=False)
+    # R3-2a: si la subida no se confirma, lo heredado sobrevive al cierre de sesión y se adopta al volver
+    ctx,pg=app(br,L,extra="window.__COSETDENY=true;")
     pg.evaluate("()=>_coThenSignOut()");pg.wait_for_timeout(400)
     pg.evaluate("__AUTHCB(null)");pg.wait_for_timeout(300)
     chk((legacy(pg) or {}).get('nombre')=='DEIROS AJENA (prueba)','R3-2a: al cerrar sesión no se borra deiros_company_legacy',legacy(pg))
-    pg.evaluate("window.confirm=()=>true;window.__CF=[]");
+    pg.evaluate("window.__COSETDENY=false");
     pg.evaluate("__AUTHCB({uid:'demo'})");pg.wait_for_timeout(2800)
-    chk(cloud(pg) and cloud(pg).get('telefono')=='600 333 333' and pg.evaluate("getCompanyData().nombre")=='DEIROS AJENA (prueba)','R3-2a: al volver y decir «sí» se adoptan y se suben',[local(pg),cloud(pg)])
+    chk(cloud(pg) and cloud(pg).get('telefono')=='600 333 333' and pg.evaluate("getCompanyData().nombre")=='DEIROS AJENA (prueba)','R3-2a: al volver se adoptan y se suben',[local(pg),cloud(pg)])
     chk(cloud(pg).get('fieldsAt') and cloud(pg)['fieldsAt'].get('telefono'),'R3-2a: la adopción sella fieldsAt con la fecha de adopción',cloud(pg).get('fieldsAt'))
     chk(not legacy(pg),'R3-2a: la clave legacy se borra solo cuando la subida se confirma',legacy(pg))
     ctx.close()
-    # R3-2b: otra cuenta dice «no» y sale; el dueño entra, dice «sí» y recibe los datos
-    ctx,pg=app(br,L,confirm=False)
-    pg.evaluate("()=>_coThenSignOut()");pg.wait_for_timeout(300)
+    # R3-2b: otra cuenta que ya tiene empresa en la nube no se los queda; el dueño los adopta al entrar
+    ctx,pg=app(br,None,None)
     pg.evaluate("__AUTHCB(null)");pg.wait_for_timeout(300)
-    pg.evaluate("window.confirm=()=>false;window.__CF=[]");
+    pg.evaluate("localStorage.setItem('deiros_company',JSON.stringify({nombre:'DEIROS AJENA (prueba)',nif:'B00000000',telefono:'600 333 333'}))")
+    pg.evaluate("window.__FS['users/otro/data/company']={nombre:'OTRO SL (prueba)',nif:'B11111111'}")
     pg.evaluate("__AUTHCB({uid:'otro'})");pg.wait_for_timeout(2500)
     chk((legacy(pg) or {}).get('nombre')=='DEIROS AJENA (prueba)','R3-2b: la otra cuenta no borra lo heredado',legacy(pg))
-    chk(pg.evaluate("window.__FS['users/otro/data/company']")==None,'R3-2b: la otra cuenta no se los sube')
+    o=pg.evaluate("(()=>{const x=window.__FS['users/otro/data/company'];return x?JSON.parse(JSON.stringify(x)):null})()")
+    chk(o and o.get('nombre')=='OTRO SL (prueba)' and o.get('telefono') in (None,''),'R3-2b: la otra cuenta no se los sube ni los mezcla',o)
     pg.evaluate("()=>_coThenSignOut()");pg.wait_for_timeout(300)
     pg.evaluate("__AUTHCB(null)");pg.wait_for_timeout(300)
-    pg.evaluate("window.confirm=()=>true;window.__CF=[]");
     pg.evaluate("__AUTHCB({uid:'demo'})");pg.wait_for_timeout(2800)
-    chk(cloud(pg) and cloud(pg).get('nombre')=='DEIROS AJENA (prueba)','R3-2b: el dueño los adopta al decir «sí»',cloud(pg))
+    chk(cloud(pg) and cloud(pg).get('nombre')=='DEIROS AJENA (prueba)','R3-2b: el dueño los adopta al entrar',cloud(pg))
+    chk(not legacy(pg),'R3-2b: la clave legacy se borra al confirmarse la subida del dueño',legacy(pg))
     ctx.close()
-    # ── R3-3. Si la cuenta ya tiene empresa en la nube, no se pregunta ni se mezcla lo heredado ──
+    # ── R3-3. Si la cuenta ya tiene empresa en la nube, no se mezcla lo heredado ──
     C={'nombre':'OTRO SL (prueba)','nif':'B11111111'}
     L={'nombre':'DEIROS AJENA (prueba)','nif':'B00000000','telefono':'600000999','direccion':'Calle X','email':'a@b.c','ciudad':'Pinto','fianza':'200'}
     ctx,pg=app(br,L,C,confirm=True)
@@ -341,5 +343,21 @@ with H.playwright() as p:
     pg.evaluate("saveCompanyData(Object.assign(getCompanyData(),{email:'libre@example.test'}))");
     pg.wait_for_timeout(800)
     chk(cloud(pg).get('email')=='libre@example.test' and local(pg).get('telefono')=='600000001','R3-4: el guardado siguiente se sube y no se pierde el cambio local',[local(pg),cloud(pg)])
+    ctx.close()
+    # ── R4-1. Si el SDK repite el callback tras cambiar de cuenta, no se mezclan datos de «otro» en demo ──
+    L={'nombre':'PRUEBA Alquileres (prueba)','nif':'B00000000','telefono':'600000000'}
+    C_otro={'nombre':'PRUEBA Otra SL','nif':'B00000099','telefono':'600000099'}
+    ctx,pg=app(br,mine(L),L)
+    pg.evaluate("o=>{window.__FS['users/otro/data/company']=o;}",C_otro)
+    pg.evaluate("window.__COTXREPLAY=14000");
+    pg.evaluate("saveCompanyData(Object.assign(getCompanyData(),{telefono:'600000095'}))");
+    pg.wait_for_timeout(400)
+    pg.evaluate("()=>_coThenSignOut()");pg.wait_for_timeout(400)
+    pg.evaluate("__AUTHCB(null)");pg.wait_for_timeout(300)
+    pg.evaluate("__AUTHCB({uid:'otro'})");pg.wait_for_timeout(14500)
+    d=pg.evaluate("(()=>{const x=window.__FS['users/demo/data/company'];return x?JSON.parse(JSON.stringify(x)):null})()")
+    o=pg.evaluate("(()=>{const x=window.__FS['users/otro/data/company'];return x?JSON.parse(JSON.stringify(x)):null})()")
+    chk(d and d.get('nombre')=='PRUEBA Alquileres (prueba)' and d.get('nif')=='B00000000','R4-1: la empresa de demo no queda con el nombre o el NIF de «otro»',d)
+    chk(o and o.get('nombre')=='PRUEBA Otra SL' and o.get('nif')=='B00000099','R4-1: en la empresa de «otro» no se escribe nada de demo',o)
     ctx.close()
 H.fin()

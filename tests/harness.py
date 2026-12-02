@@ -114,6 +114,7 @@ const dbo={collection:n=>new Col(n),enablePersistence:async()=>{},runTransaction
       update:(r,d)=>{writes.push({p:r.path,d,k:'u'});return tx;}
     };
     const out=await fn(tx);
+    if(window.__COTXREPLAY){const ms=+window.__COTXREPLAY||0;window.__COTXREPLAY=0;if(ms){await new Promise(r=>setTimeout(r,ms));continue;}}
     try{
       await online();
       while(window.__COSETHANG)await new Promise(r=>{window.__TXHANGRES=r;});
