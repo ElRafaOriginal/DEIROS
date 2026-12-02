@@ -11,22 +11,43 @@ chk(meta and 'user-scalable=no' not in meta.group(1) and 'maximum-scale' not in 
     'El viewport ya no bloquea el zoom',meta.group(1) if meta else 'sin meta')
 chk(re.search(r'--fs-min:\s*12px',html) and not re.search(r'--fs-min:\s*11px',html),
     'La escala tipográfica mínima es 12 px')
-
-# En origen, los font-size de la hoja y de las plantillas que queden por debajo de 12 px
-# tienen que estar cubiertos por la regla :is(...) o por var(--fs-min). No cuenta jsPDF (pt).
-src_hits=[]
-for i,l in enumerate(html.splitlines(),1):
-    if 'setFontSize' in l or 'style*="font-size:' in l:  # selector que lista tamaños antiguos
-        continue
-    for m in re.finditer(r'font-size\s*:\s*([0-9.]+)\s*px',l):
-        if float(m.group(1))<12:
-            src_hits.append((i,float(m.group(1)),l.strip()[:120]))
-# Las declaraciones originales de 8–11 px pueden seguir en el CSS (las pisa --fs-min / :is).
-# Aquí solo exigimos que existan las reglas de mínimo 12 px.
 chk('[style*="font-size:11px"]' in html and '[style*="font-size:11.5px"]' in html,
     'La regla :is cubre también 11 px y 11,5 px en línea')
 chk('agenda-table *' not in html or ':not(.agenda-table *)' not in html,
     'La agenda ya no queda fuera del mínimo de 12 px')
+
+# Recorre el DOM visible y devuelve textos propios por debajo de 12 px (no cuenta ejes SVG).
+SCAN=r"""()=>{
+  const bad=[];
+  for(const el of document.querySelectorAll('body *')){
+    if(!el||el.closest('svg,script,style,noscript'))continue;
+    const st=getComputedStyle(el);
+    if(st.display==='none'||st.visibility==='hidden'||parseFloat(st.opacity)===0)continue;
+    const r=el.getBoundingClientRect();
+    if(r.width<0.5||r.height<0.5)continue;
+    let own='';
+    for(const n of el.childNodes){if(n.nodeType===3)own+=n.textContent;}
+    if(el.placeholder)own+=' '+el.placeholder;
+    if(/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)&&el.value)own+=' '+el.value;
+    if(!own.replace(/\s+/g,''))continue;
+    const fs=parseFloat(st.fontSize);
+    if(fs>0&&fs<11.5){
+      const cls=(typeof el.className==='string'?el.className:'').trim().slice(0,48);
+      bad.push({tag:el.tagName,id:el.id||'',cls,fs:Math.round(fs*10)/10,t:own.trim().slice(0,48)});
+    }
+  }
+  return bad;
+}"""
+
+# Vistas donde aparece texto que antes se quedaba a 11 px (píldoras del calendario, comisión en tarjeta extendida)
+# más las pantallas habituales, para no limitarnos a una lista de selectores del Resumen.
+VIEWS=[
+    ('Resumen','typeof nav==="function"&&nav("dashboard")'),
+    ('Flota extendida','_vListMode="extended";nav("vehicles")'),
+    ('Calendario de la ficha','openV("v2")'),
+    ('Alquileres','nav("rentals")'),
+    ('Agenda','nav("agenda")'),
+]
 
 with H.playwright() as p:
     br=H.launch(p)
@@ -36,21 +57,17 @@ with H.playwright() as p:
         meta_c=pg.evaluate("()=>document.querySelector('meta[name=viewport]').content")
         chk('user-scalable=no' not in meta_c and 'maximum-scale' not in meta_c,
             f'{tag}: el meta viewport permite zoom',meta_c)
-        # etiquetas que antes medían 9–11 px
-        sizes=pg.evaluate("""()=>{
-          const pick=sel=>{const e=document.querySelector(sel);if(!e)return null;return parseFloat(getComputedStyle(e).fontSize);};
-          const r={ni:pick('.ni-lbl'),ts:pick('#TS,.ts'),sub:pick('.desk-logo-sub'),lbl:pick('.lbl')};
-          // una muestra de estilo en línea histórico (si la hay en el DOM actual)
-          const inline=[...document.querySelectorAll('[style*="font-size:"]')].slice(0,40).map(e=>parseFloat(getComputedStyle(e).fontSize));
-          r.inlineMin=inline.length?Math.min(...inline.filter(n=>n>0)):null;
-          r.minFs=getComputedStyle(document.documentElement).getPropertyValue('--fs-min').trim();
-          return r;}""")
-        chk(sizes.get('minFs')=='12px',f'{tag}: --fs-min computado es 12px',sizes)
-        for k in ('ni','ts','sub','lbl'):
-            v=sizes.get(k)
-            if v is None:continue
-            chk(v>=11.5,f'{tag}: {k} mide al menos 12 px (tiene {v})',sizes)
-        if sizes.get('inlineMin') is not None:
-            chk(sizes['inlineMin']>=11.5,f'{tag}: estilos en línea visibles miden al menos 12 px',sizes)
+        minfs=pg.evaluate("()=>getComputedStyle(document.documentElement).getPropertyValue('--fs-min').trim()")
+        chk(minfs=='12px',f'{tag}: --fs-min computado es 12px',minfs)
+        for name,js in VIEWS:
+            pg.evaluate(js);pg.wait_for_timeout(400)
+            if name=='Flota extendida':
+                fs=pg.evaluate("()=>{const e=document.querySelector('.vk-ln .q');return e?parseFloat(getComputedStyle(e).fontSize):null}")
+                chk(fs is not None and fs>=11.5,f'{tag}: «Comisión Deiros» (.vk-ln .q) mide al menos 12 px',fs)
+            if name=='Calendario de la ficha':
+                fs=pg.evaluate("()=>{const e=document.querySelector('.manpill');return e?parseFloat(getComputedStyle(e).fontSize):null}")
+                chk(fs is not None and fs>=11.5,f'{tag}: «Mantenimiento»/«Bloqueado» (.manpill) mide al menos 12 px',fs)
+            bad=pg.evaluate(SCAN)
+            chk(not bad,f'{tag}: ningún texto visible por debajo de 12 px en {name}',bad[:8])
         ctx.close()
 H.fin()
