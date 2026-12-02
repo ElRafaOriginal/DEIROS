@@ -18,6 +18,9 @@ def app(br,local=None,cloud=None,extra='',confirm=True,**kw):
 def cloud(pg):return pg.evaluate("(()=>{const d=window.__FS['%s'];return d?JSON.parse(JSON.stringify(d)):null})()"%CO)
 def local(pg):return pg.evaluate("JSON.parse(localStorage.getItem('deiros_company')||'null')")
 def pend(pg):return pg.evaluate("JSON.parse(localStorage.getItem('deiros_company_pend')||'null')")
+def legacy(pg):return pg.evaluate("JSON.parse(localStorage.getItem('deiros_company_legacy')||'null')")
+def mine(d):
+    o=dict(d);o['_coUid']='demo';return o
 def deny_set(pg):
     pg.evaluate("()=>{window.__COSETDENY=true;}")
 def hang_set(pg):
@@ -49,7 +52,7 @@ with H.playwright() as p:
     # ── 3. Fusión campo a campo con fechas ──
     L={'nombre':'DEIROS','nif':'B00000000','telefono':'600 111 111','ciudad':'Pinto','updatedAt':'2026-10-01T10:00:00.000Z','fieldsAt':{'nombre':'2026-10-01T10:00:00.000Z','nif':'2026-10-01T10:00:00.000Z','telefono':'2026-10-01T10:00:00.000Z','ciudad':'2026-10-01T10:00:00.000Z'}}
     C={'nombre':'DEIROS','nif':'B00000000','email':'prueba@example.com','ciudad':'Madrid','updatedAt':'2026-11-01T10:00:00.000Z','fieldsAt':{'nombre':'2026-10-01T10:00:00.000Z','nif':'2026-10-01T10:00:00.000Z','email':'2026-11-01T10:00:00.000Z','ciudad':'2026-11-01T10:00:00.000Z'}}
-    ctx,pg=app(br,L,C)
+    ctx,pg=app(br,mine(L),C)
     M={'nombre':'DEIROS','nif':'B00000000','telefono':'600 111 111','email':'prueba@example.com','ciudad':'Madrid'}
     chk(biz(local(pg))==M,'Fusión: teléfono local, email de la nube y ciudad de la nube (más reciente) en la caché',local(pg))
     c=cloud(pg)
@@ -58,16 +61,16 @@ with H.playwright() as p:
     # ── 4. Fusión sin fechas: gana lo local ──
     L={'nombre':'DEIROS LOCAL','nif':'B00000000','telefono':'600 111 111'}
     C={'nombre':'DEIROS OTRO','nif':'B00000000','email':'prueba@example.com'}
-    ctx,pg=app(br,L,C)
+    ctx,pg=app(br,mine(L),C)
     M={'nombre':'DEIROS LOCAL','nif':'B00000000','telefono':'600 111 111','email':'prueba@example.com'}
     chk(biz(local(pg))==M and biz(cloud(pg))==M and cloud(pg).get('updatedAt'),'Sin updatedAt en ningún lado: en el conflicto gana el valor local y se sube lo fusionado',[local(pg),cloud(pg)])
     ctx.close()
     # ── 5. Iguales: no se sube nada; sin updatedAt en la nube se rellena ──
     S={'nombre':'DEIROS','nif':'B00000000','ciudad':'Pinto'}
-    ctx,pg=app(br,dict(S,updatedAt='2026-11-01T10:00:00.000Z'),dict(S,updatedAt='2026-11-01T10:00:00.000Z'))
+    ctx,pg=app(br,mine(dict(S,updatedAt='2026-11-01T10:00:00.000Z')),dict(S,updatedAt='2026-11-01T10:00:00.000Z'))
     chk(pg.evaluate("window.__FSOPS.filter(p=>/data\\/company$/.test(p)).length")==0,'Ya migrado e igual: no hay escrituras de más')
     ctx.close()
-    ctx,pg=app(br,S,S)
+    ctx,pg=app(br,mine(S),S)
     chk(cloud(pg).get('updatedAt') and biz(cloud(pg))==S,'Iguales pero la nube sin updatedAt: se rellena',cloud(pg))
     ctx.close()
     # ── 6. Ambos vacíos ──
@@ -155,10 +158,11 @@ with H.playwright() as p:
     pg.evaluate("__AUTHCB(null)");pg.wait_for_timeout(300)
     pg.evaluate("localStorage.setItem('deiros_company',JSON.stringify({nombre:'DEIROS MAIN (prueba)',nif:'B00000000',telefono:'600 333 333'}))")
     pg.evaluate("__AUTHCB(null)");pg.wait_for_timeout(300)
-    chk(local(pg) and local(pg).get('nombre')=='DEIROS MAIN (prueba)','F2: al arrancar sin sesión no se borra deiros_company',local(pg))
+    chk((legacy(pg) or local(pg) or {}).get('nombre')=='DEIROS MAIN (prueba)','F2: al arrancar sin sesión no se borra lo heredado',[local(pg),legacy(pg)])
     chk(pg.evaluate("JSON.stringify(getCompanyData())")=='{}','F2: sin sesión no se muestran en getCompanyData()')
     pg.evaluate("__AUTHCB({uid:'demo'})");pg.wait_for_timeout(2800)
     chk(pg.evaluate("getCompanyData().nombre")=='DEIROS MAIN (prueba)' and cloud(pg).get('telefono')=='600 333 333','F2: al entrar se adoptan y se suben a la nube',[local(pg),cloud(pg)])
+    chk(not legacy(pg),'F2: tras subirlos se borra la clave legacy',legacy(pg))
     ctx.close()
     # ── F3. set() que nunca resuelve: aviso a los ~8 s y el cierre de sesión termina ──
     ctx,pg=app(br,{'nombre':'DEIROS','nif':'B00000000'})
@@ -188,13 +192,13 @@ with H.playwright() as p:
     # variante a: la nube tiene email '' más reciente; la caché vieja no lo pisa
     C={'nombre':'DEIROS','nif':'B00000000','email':'','telefono':'600 000 000','updatedAt':'2026-11-20T12:00:00.000Z','fieldsAt':{'email':'2026-11-20T12:00:00.000Z','telefono':'2026-10-01T10:00:00.000Z'}}
     L={'nombre':'DEIROS','nif':'B00000000','email':'viejo@example.com','telefono':'600 000 000','updatedAt':'2026-10-01T10:00:00.000Z'}
-    ctx,pg=app(br,L,C)
+    ctx,pg=app(br,mine(L),C)
     chk(local(pg).get('email')=='' and cloud(pg).get('email')=='','F5a: el email vaciado en la nube no resucita al recargar con caché vieja',[local(pg),cloud(pg)])
     ctx.close()
     # variante b: se vacía en local (sin red) y al sincronizar se sube el vacío
     C={'nombre':'DEIROS','nif':'B00000000','email':'viejo@example.com','updatedAt':'2026-10-01T10:00:00.000Z'}
     L={'nombre':'DEIROS','nif':'B00000000','email':'','updatedAt':'2026-11-20T12:00:00.000Z','fieldsAt':{'email':'2026-11-20T12:00:00.000Z'}}
-    ctx,pg=app(br,L,C)
+    ctx,pg=app(br,mine(L),C)
     chk(local(pg).get('email')=='' and cloud(pg).get('email')=='','F5b: vaciar el email en local (con fecha) lo deja vacío en la nube',[local(pg),cloud(pg)])
     ctx.close()
     # ── O4. Al volver la red se reintenta la subida pendiente ──
@@ -216,7 +220,7 @@ with H.playwright() as p:
     L={'nombre':'DEIROS','nif':'B00000000','telefono':'600 000 000','email':'viejo@example.com',
        'updatedAt':'2026-10-01T10:00:00.000Z',
        'fieldsAt':{'nombre':'2026-10-01T10:00:00.000Z','nif':'2026-10-01T10:00:00.000Z','telefono':'2026-10-01T10:00:00.000Z','email':'2026-10-01T10:00:00.000Z'}}
-    ctx,pg=app(br,L,L)
+    ctx,pg=app(br,mine(L),L)
     deny_set(pg)
     pg.evaluate("saveCompanyData(Object.assign(getCompanyData(),{telefono:'600 999 999'}))");pg.wait_for_timeout(400)
     # Dispositivo B escribe el email nuevo directamente en la nube (y su fieldsAt)
@@ -232,7 +236,7 @@ with H.playwright() as p:
        'fieldsAt':{'nombre':'2026-10-01T10:00:00.000Z','nif':'2026-10-01T10:00:00.000Z','ciudad':'2026-11-01T09:03:00.000Z','telefono':'2026-10-01T10:00:00.000Z'}}
     L={'nombre':'DEIROS','nif':'B00000000','ciudad':'Pinto','telefono':'600 000 000',
        'updatedAt':'2026-11-01T09:05:00.000Z'}  # sin fieldsAt: fecha 0 en todos los campos
-    ctx,pg=app(br,L,C)
+    ctx,pg=app(br,mine(L),C)
     chk(local(pg).get('ciudad')=='Madrid' and cloud(pg).get('ciudad')=='Madrid','N3: la ciudad de B (con fieldsAt) gana a la de A aunque el documento de A sea más reciente',[local(pg),cloud(pg)])
     # A, ya sincronizado, no recarga; B cambia la ciudad otra vez en la nube; A solo toca el teléfono
     pg.evaluate("""()=>{const p='users/demo/data/company';const c=Object.assign({},window.__FS[p]);c.ciudad='Coslada';c.updatedAt='2026-11-01T09:06:00.000Z';c.fieldsAt=Object.assign({},c.fieldsAt||{},{ciudad:'2026-11-01T09:06:00.000Z'});window.__FS[p]=c;}""")
@@ -247,14 +251,14 @@ with H.playwright() as p:
     L={'nombre':'DEIROS','nif':'B00000000','email':'viejo@example.com','telefono':'600 000 000',
        'updatedAt':'2026-10-01T10:00:00.000Z',
        'fieldsAt':{'nombre':'2026-10-01T10:00:00.000Z','nif':'2026-10-01T10:00:00.000Z','email':'2026-10-01T10:00:00.000Z','telefono':'2026-10-01T10:00:00.000Z'}}
-    ctx,pg=app(br,L,C)
+    ctx,pg=app(br,mine(L),C)
     chk(local(pg).get('email')=='' and local(pg).get('telefono')=='' and cloud(pg).get('email')=='','N4: al recargar, las lápidas de la nube ganan a la caché vieja de B',[local(pg),cloud(pg)])
     ctx.close()
     # ── N5. Un set() viejo en cola no pisa un cambio posterior de otro dispositivo ──
     L={'nombre':'DEIROS','nif':'B00000000','telefono':'600 000 000','email':'viejo@example.com',
        'updatedAt':'2026-10-01T10:00:00.000Z',
        'fieldsAt':{'nombre':'2026-10-01T10:00:00.000Z','nif':'2026-10-01T10:00:00.000Z','telefono':'2026-10-01T10:00:00.000Z','email':'2026-10-01T10:00:00.000Z'}}
-    ctx,pg=app(br,L,L)
+    ctx,pg=app(br,mine(L),L)
     hang_set(pg)
     pg.evaluate("saveCompanyData(Object.assign(getCompanyData(),{telefono:'600 888 888'}))");pg.wait_for_timeout(500)
     # B escribe el email (cambia el documento: la transacción colgada debe reintentar)
@@ -263,13 +267,79 @@ with H.playwright() as p:
     c=cloud(pg)
     chk(c.get('telefono')=='600 888 888' and c.get('email')=='despues@example.com','N5: la transacción relee la nube al descolgarse y no pisa el email de B',c)
     ctx.close()
-    # ── N6. Datos heredados de main: se pregunta antes de adoptarlos; si no, se conservan en local y no se suben ──
+    # ── N6 / R3-2. Datos heredados en deiros_company_legacy ──
     L={'nombre':'DEIROS AJENA (prueba)','nif':'B00000000','telefono':'600 333 333'}
     ctx,pg=app(br,L,confirm=False)
     cf=pg.evaluate("window.__CF||[]")
     chk(any('¿Quieres usarlos en esta cuenta' in (m or '') for m in cf),'N6: se pregunta con confirm() antes de adoptar',cf)
     chk(cloud(pg) is None,'N6: si se rechaza, no se sube nada',cloud(pg))
-    chk(local(pg) and local(pg).get('nombre')=='DEIROS AJENA (prueba)' and not local(pg).get('_coUid'),'N6: los datos se conservan en local sin adoptar',local(pg))
+    chk((legacy(pg) or {}).get('nombre')=='DEIROS AJENA (prueba)','N6: con «no» se conservan en deiros_company_legacy',legacy(pg))
     chk(pg.evaluate("JSON.stringify(getCompanyData())")=='{}','N6: esta cuenta no los muestra')
+    # R3-2c: guardar un campo no toca lo heredado
+    pg.evaluate("saveCompanyData({telefono:'600 444 444'})");pg.wait_for_timeout(600)
+    chk((legacy(pg) or {}).get('nombre')=='DEIROS AJENA (prueba)' and (legacy(pg) or {}).get('telefono')=='600 333 333','R3-2c: guardar un campo no borra ni altera lo heredado',legacy(pg))
+    chk(local(pg) and local(pg).get('telefono')=='600 444 444' and local(pg).get('nombre') in (None,''),'R3-2c: en la cuenta solo queda lo guardado',local(pg))
+    ctx.close()
+    # R3-2a: «no» y cerrar sesión: al volver y decir «sí» sigue habiendo algo que adoptar
+    ctx,pg=app(br,L,confirm=False)
+    pg.evaluate("()=>_coThenSignOut()");pg.wait_for_timeout(400)
+    pg.evaluate("__AUTHCB(null)");pg.wait_for_timeout(300)
+    chk((legacy(pg) or {}).get('nombre')=='DEIROS AJENA (prueba)','R3-2a: al cerrar sesión no se borra deiros_company_legacy',legacy(pg))
+    pg.evaluate("window.confirm=()=>true;window.__CF=[]");
+    pg.evaluate("__AUTHCB({uid:'demo'})");pg.wait_for_timeout(2800)
+    chk(cloud(pg) and cloud(pg).get('telefono')=='600 333 333' and pg.evaluate("getCompanyData().nombre")=='DEIROS AJENA (prueba)','R3-2a: al volver y decir «sí» se adoptan y se suben',[local(pg),cloud(pg)])
+    chk(cloud(pg).get('fieldsAt') and cloud(pg)['fieldsAt'].get('telefono'),'R3-2a: la adopción sella fieldsAt con la fecha de adopción',cloud(pg).get('fieldsAt'))
+    chk(not legacy(pg),'R3-2a: la clave legacy se borra solo cuando la subida se confirma',legacy(pg))
+    ctx.close()
+    # R3-2b: otra cuenta dice «no» y sale; el dueño entra, dice «sí» y recibe los datos
+    ctx,pg=app(br,L,confirm=False)
+    pg.evaluate("()=>_coThenSignOut()");pg.wait_for_timeout(300)
+    pg.evaluate("__AUTHCB(null)");pg.wait_for_timeout(300)
+    pg.evaluate("window.confirm=()=>false;window.__CF=[]");
+    pg.evaluate("__AUTHCB({uid:'otro'})");pg.wait_for_timeout(2500)
+    chk((legacy(pg) or {}).get('nombre')=='DEIROS AJENA (prueba)','R3-2b: la otra cuenta no borra lo heredado',legacy(pg))
+    chk(pg.evaluate("window.__FS['users/otro/data/company']")==None,'R3-2b: la otra cuenta no se los sube')
+    pg.evaluate("()=>_coThenSignOut()");pg.wait_for_timeout(300)
+    pg.evaluate("__AUTHCB(null)");pg.wait_for_timeout(300)
+    pg.evaluate("window.confirm=()=>true;window.__CF=[]");
+    pg.evaluate("__AUTHCB({uid:'demo'})");pg.wait_for_timeout(2800)
+    chk(cloud(pg) and cloud(pg).get('nombre')=='DEIROS AJENA (prueba)','R3-2b: el dueño los adopta al decir «sí»',cloud(pg))
+    ctx.close()
+    # ── R3-3. Si la cuenta ya tiene empresa en la nube, no se pregunta ni se mezcla lo heredado ──
+    C={'nombre':'OTRO SL (prueba)','nif':'B11111111'}
+    L={'nombre':'DEIROS AJENA (prueba)','nif':'B00000000','telefono':'600000999','direccion':'Calle X','email':'a@b.c','ciudad':'Pinto','fianza':'200'}
+    ctx,pg=app(br,L,C,confirm=True)
+    cf=pg.evaluate("window.__CF||[]")
+    chk(not any('¿Quieres usarlos en esta cuenta' in (m or '') for m in cf),'R3-3: no se pregunta si la cuenta ya tiene empresa en la nube',cf)
+    chk(biz(cloud(pg))==C and cloud(pg).get('telefono') in (None,''),'R3-3: lo heredado no se mezcla en la nube',cloud(pg))
+    chk((legacy(pg) or {}).get('telefono')=='600000999','R3-3: lo heredado se queda en la clave legacy',legacy(pg))
+    chk(pg.evaluate("getCompanyData().nombre")=='OTRO SL (prueba)','R3-3: getCompanyData() muestra lo de la nube')
+    ctx.close()
+    # Variante de actualización: A adoptó (nube con fieldsAt); B tiene un dato heredado más antiguo y no lo pisa
+    CA={'nombre':'DEIROS','nif':'B00000000','telefono':'600000111','updatedAt':'2026-11-15T10:00:00.000Z','fieldsAt':{'nombre':'2026-11-15T10:00:00.000Z','nif':'2026-11-15T10:00:00.000Z','telefono':'2026-11-15T10:00:00.000Z'}}
+    LB={'nombre':'DEIROS','nif':'B00000000','telefono':'600000999'}
+    ctx,pg=app(br,LB,CA,confirm=True)
+    chk(cloud(pg).get('telefono')=='600000111' and (legacy(pg) or {}).get('telefono')=='600000999','R3-3: el dato heredado más antiguo de B no pisa la nube de A',[cloud(pg),legacy(pg)])
+    ctx.close()
+    # ── R3-1. Dos cambios seguidos con latencia no pierden el segundo ──
+    L={'nombre':'DEIROS','nif':'B00000000','telefono':'600 000 000','email':'prueba@example.test'}
+    ctx,pg=app(br,mine(L),L)
+    pg.evaluate("window.__COSETDELAY=500");
+    pg.evaluate("saveCompanyData(Object.assign(getCompanyData(),{telefono:'600000092'}))");
+    pg.evaluate("saveCompanyData(Object.assign(getCompanyData(),{email:'carrera2@example.test'}))");
+    pg.wait_for_timeout(2000)
+    chk(local(pg).get('telefono')=='600000092' and local(pg).get('email')=='carrera2@example.test','R3-1: los dos cambios siguen en el navegador',local(pg))
+    chk(cloud(pg).get('telefono')=='600000092' and cloud(pg).get('email')=='carrera2@example.test','R3-1: los dos cambios quedan en la nube',cloud(pg))
+    chk(not pg.evaluate("_coDirty"),'R3-1: al terminar no queda sucio')
+    ctx.close()
+    # ── R3-4. Una transacción que no termina no bloquea los guardados siguientes ──
+    ctx,pg=app(br,mine(L),L)
+    pg.evaluate("window.__COTXNEVER=true");
+    pg.evaluate("saveCompanyData(Object.assign(getCompanyData(),{telefono:'600000001'}))");
+    pg.wait_for_timeout(8500)
+    chk(pg.evaluate("_coWriting") in (0,None,False),'R3-4: a los 8 s se libera _coWriting',pg.evaluate("_coWriting"))
+    pg.evaluate("saveCompanyData(Object.assign(getCompanyData(),{email:'libre@example.test'}))");
+    pg.wait_for_timeout(800)
+    chk(cloud(pg).get('email')=='libre@example.test' and local(pg).get('telefono')=='600000001','R3-4: el guardado siguiente se sube y no se pierde el cambio local',[local(pg),cloud(pg)])
     ctx.close()
 H.fin()

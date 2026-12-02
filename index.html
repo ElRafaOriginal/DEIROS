@@ -4328,6 +4328,17 @@ function deleteRecurring(id){if(!confirm('¿Eliminar este gasto recurrente?'))re
 
 function _coRaw(){try{const o=JSON.parse(localStorage.getItem('deiros_company')||'{}');return (o&&typeof o==='object'&&!Array.isArray(o))?o:{};}catch(e){return{};}}
 function _coRawIfMine(){const o=_coRaw();if(!o||(o._coUid&&o._coUid!==_uid))return{};return o;}
+function _coLegacyRaw(){try{const o=JSON.parse(localStorage.getItem('deiros_company_legacy')||'{}');return (o&&typeof o==='object'&&!Array.isArray(o))?o:{};}catch(e){return{};}}
+function _coLegacyWrite(o){try{localStorage.setItem('deiros_company_legacy',JSON.stringify(o&&typeof o==='object'?o:{}));}catch(e){}}
+function _coLegacyClear(){try{localStorage.removeItem('deiros_company_legacy');localStorage.removeItem('deiros_company_legacy_pending');}catch(e){}_coLegacyPending=false;}
+function _coSetLegacyPending(v){_coLegacyPending=!!v;try{if(v)localStorage.setItem('deiros_company_legacy_pending','1');else localStorage.removeItem('deiros_company_legacy_pending');}catch(e){}}
+function _coParkLegacy(){
+  // Datos heredados de main: se guardan en una clave propia, independiente de la cuenta.
+  const L=_coRaw();
+  if(!_coHas(L)||L._coUid)return;
+  if(!_coHas(_coLegacyRaw()))_coLegacyWrite(L);
+  try{localStorage.removeItem('deiros_company');}catch(e){}
+}
 function getCompanyData(){
   // Sin sesión o si los datos son de otra cuenta, no se muestran; no se borran (F1, F2).
   if(!_uid)return{};
@@ -4339,7 +4350,7 @@ function getCompanyData(){
 }
 // Datos de empresa en la nube (#177/#187): documento users/{uid}/data/company, aparte de data/main. localStorage es la caché.
 const _CO_PUT_MS=8000;
-let _coWarned=false,_coDirty=false,_coRetry=0,_coInFlight=null,_coSyncP=null,_coUnread=false,_coAdopted=false,_coWriting=null,_coSigningOut=false,_coDeclined=false;
+let _coWarned=false,_coDirty=false,_coRetry=0,_coInFlight=null,_coSyncP=null,_coUnread=false,_coAdopted=false,_coWriting=0,_coWriteTok=0,_coSigningOut=false,_coDeclined=false,_coGen=0,_coLegacyPending=false;
 function _coRef(uid){return db.collection('users').doc(uid||_uid).collection('data').doc('company');}
 function _coMeta(k){return k==='resenasUrl'||k==='updatedAt'||k==='fieldsAt'||k==='_coUid';}
 function _coBiz(o){const r={};if(o&&typeof o==='object')Object.keys(o).forEach(k=>{if(!_coMeta(k)&&typeof o[k]==='string')r[k]=o[k];});return r;}
@@ -4418,18 +4429,12 @@ function _coAdoptPend(){
     if(!_coHas(cur)||cur._coUid!==_uid)_coWriteLocal(p.company);
     _coDirty=true;_coAdopted=true;return;
   }
-  // N6: los datos de main sin uid no se adoptan solos; _coSync pregunta si la nube está vacía.
   const R=_coRaw();
   if(R._coUid===_uid)_coAdopted=true;
+  try{_coLegacyPending=localStorage.getItem('deiros_company_legacy_pending')==='1';}catch(e){}
 }
 function _coMetaOf(o){return {updatedAt:(o&&o.updatedAt)||new Date().toISOString(),fieldsAt:(o&&o.fieldsAt)||{}};}
-function _coDelta(prev,next){
-  const pb=_coBiz(prev),nb=_coBiz(next),d={},fa={};
-  Object.keys(nb).forEach(k=>{
-    if(!Object.prototype.hasOwnProperty.call(pb,k)||pb[k]!==nb[k]){d[k]=nb[k];if(next.fieldsAt&&next.fieldsAt[k])fa[k]=next.fieldsAt[k];}
-  });
-  return {d,fa};
-}
+function _coStampAll(biz,now){const fa={};Object.keys(_coBiz(biz)).forEach(k=>fa[k]=now);return {updatedAt:now,fieldsAt:fa};}
 function _coTombstones(biz,from,now,fa){
   const b=Object.assign({},biz),f=Object.assign({},fa||{});
   Object.keys(_coBiz(from)).forEach(k=>{
@@ -4437,10 +4442,29 @@ function _coTombstones(biz,from,now,fa){
   });
   return {biz:b,fieldsAt:f};
 }
+function _coApplyResult(payload,uid,startedGen,late){
+  if(_uid!==uid)return;
+  if(payload){
+    const m=_coMerge(_coRaw(),payload);
+    const out=Object.assign({},m.biz,{fieldsAt:m.fieldsAt,updatedAt:(startedGen!==_coGen||late)?new Date().toISOString():(payload.updatedAt||new Date().toISOString())});
+    _coWriteLocal(out);
+  }
+  const newer=startedGen!==_coGen||(payload&&!_coSame(_coRaw(),payload));
+  if(newer){
+    _coDirty=true;
+    if(!late&&!_coSigningOut&&_uid===uid&&!_coWriting)_coPut(_coBiz(_coRaw()),_coMetaOf(_coRaw()),uid);
+  }else{
+    _coDirty=false;_coUnread=false;_coPendClearIf(uid);
+    if(_coLegacyPending){_coLegacyClear();_coSetLegacyPending(false);}
+  }
+  if(late&&newer&&!_coSigningOut&&_uid===uid&&!_coWriting)_coPut(_coBiz(_coRaw()),_coMetaOf(_coRaw()),uid);
+}
 async function _coPut(biz,meta,uid,opts){
   opts=opts||{};meta=meta||{};uid=uid||_uid;if(!uid)return false;
-  // Una sola escritura en vuelo: el tope de 8 s no cancela la transacción; al volver la red no se lanza otra.
-  if(_coWriting){_coDirty=true;return _coWriting.then(()=>!_coDirty).catch(()=>false);}
+  // Si hay una escritura en curso, no se pisa el payload: se marca sucio y, al terminar, se relanza.
+  if(_coWriting){_coDirty=true;return _coInFlight||Promise.resolve(false);}
+  const startedGen=_coGen,tok=++_coWriteTok;
+  _coWriting=tok;
   const txp=db.runTransaction(async tx=>{
     const snap=await tx.get(_coRef(uid));
     const C=snap.exists?(snap.data()||{}):{};
@@ -4457,20 +4481,20 @@ async function _coPut(biz,meta,uid,opts){
     tx.set(_coRef(uid),payload);
     return payload;
   });
-  _coWriting=txp;
+  let settled=false;
+  const take=()=>{if(settled)return false;settled=true;if(_coWriting===tok)_coWriting=0;return true;};
+  const fail=()=>{if(_uid===uid){_coDirty=true;if(!_coWarned){_coWarned=true;_saveToast('No se han podido subir los datos de empresa');}}};
   txp.then(payload=>{
-    if(_uid===uid){_coDirty=false;_coUnread=false;if(payload)_coWriteLocal(payload);}
-    _coPendClearIf(uid);
-  }).catch(()=>{}).finally(()=>{if(_coWriting===txp)_coWriting=null;});
+    if(take())_coApplyResult(payload,uid,startedGen,false);
+    else _coApplyResult(payload,uid,startedGen,true);
+  }).catch(()=>{if(take())fail();});
   const run=(async()=>{
     try{
       const payload=await Promise.race([txp,new Promise((_,rj)=>setTimeout(()=>rj(new Error('timeout')),_CO_PUT_MS))]);
-      if(_uid===uid){_coDirty=false;_coUnread=false;}
-      _coPendClearIf(uid);
-      if(payload&&_uid===uid)_coWriteLocal(payload);
-      return true;
+      if(take())_coApplyResult(payload,uid,startedGen,false);
+      return !_coDirty;
     }catch(e){
-      if(_uid===uid){_coDirty=true;if(!_coWarned){_coWarned=true;_saveToast('No se han podido subir los datos de empresa');}}
+      if(take())fail();
       return false;
     }
   })();
@@ -4483,17 +4507,17 @@ async function _coAwaitCap(pr,ms){
 }
 async function _coFlushOnLogout(){
   const t0=Date.now(),left=()=>Math.max(0,_CO_PUT_MS-(Date.now()-t0));
-  _saveToast('Subiendo datos de empresa…','w');
+  const uid=_uid;
+  const pending=!!(_coDirty||_coUnread||_coPendGet(uid)||_coWriting);
+  if(pending)_saveToast('Subiendo datos de empresa…','w');
   await _coAwaitCap(_coSyncP,left());
-  await _coAwaitCap(_coWriting||_coInFlight,left());
-  const uid=_uid,L=_coRaw();
+  await _coAwaitCap(_coInFlight,left());
+  if(_coWriting)_coWriting=0; // R3-4: el tope libera el bloqueo aunque la transacción no termine
+  const L=_coRaw();
   const need=uid&&(_coDirty||_coUnread||_coPendGet(uid))&&(_coHas(L)||_coPendGet(uid));
   if(!need)return !_coDirty&&!_coUnread;
-  // Sin segundo intento si la escritura sigue en curso o no queda margen: tope 8 s en total.
-  if(_coWriting||left()<100)return false;
-  const src=_coHas(L)?L:(_coPendGet(uid)||{}).company;
-  if(!src)return false;
-  return await Promise.race([_coPut(_coBiz(src),_coMetaOf(src),uid),new Promise(r=>setTimeout(()=>r(false),left()))]);
+  if(left()<100)return false;
+  return await Promise.race([_coPut(_coBiz(L),_coMetaOf(L),uid),new Promise(r=>setTimeout(()=>r(false),left()))]);
 }
 async function _coThenSignOut(){
   if(_coSigningOut)return;_coSigningOut=true;
@@ -4504,7 +4528,7 @@ function _coOnOnline(){
   if(!_uid||!_loadedOK)return;
   if(_coWriting)return;
   const p=_coPendGet(_uid),L=_coRaw();
-  const src=(p&&p.company)||((L._coUid===_uid||!L._coUid)?L:null);
+  const src=(p&&p.company)||(L._coUid===_uid?L:null);
   if(!src||!(_coDirty||p||_coUnread))return;
   _coPut(_coBiz(src),_coMetaOf(src),_uid);
 }
@@ -4523,7 +4547,7 @@ function saveCompanyData(d,opts){
       else if(opts.replace){o[k]='';fa[k]=now;}
     }
   });
-  if(changed){o.updatedAt=now;o.fieldsAt=fa;}
+  if(changed){_coGen++;o.updatedAt=now;o.fieldsAt=fa;}
   else{if(!o.updatedAt&&prev.updatedAt)o.updatedAt=prev.updatedAt;if(!o.fieldsAt&&prev.fieldsAt)o.fieldsAt=prev.fieldsAt;}
   if(_uid)o._coUid=_uid;else if(prev._coUid)o._coUid=prev._coUid;
   if(!opts.dropResenasUrl&&prev.resenasUrl&&!o.resenasUrl)o.resenasUrl=prev.resenasUrl;
@@ -4541,22 +4565,47 @@ async function _coSync(){
   try{
     const doc=await Promise.race([_coRef().get(),new Promise((_,rj)=>setTimeout(()=>rj(new Error('timeout')),12000))]);
     if(_uid!==uid)return;
-    const C=doc.exists?(doc.data()||{}):{},L=_coRaw()||{},hc=_coHas(C),hl=_coHas(L),now=new Date().toISOString();
-    if(!hc&&!hl){_coAdopted=true;_coUnread=false;return;}
-    if(!hc){
-      const untagged=_coHas(L)&&!L._coUid;
-      if(untagged&&!_coAdopted&&!_coDeclined){
-        const ok=confirm('En este navegador hay datos de empresa de una versión anterior (nombre, NIF…). ¿Quieres usarlos en esta cuenta y subirlos a la nube? Si dices que no, se quedan en el navegador y no se suben.');
-        if(!ok){_coDeclined=true;return;}
-      }
-      if(_coDeclined&&untagged&&!_coAdopted)return;
-      const out=Object.assign({},_coBiz(L),_coMetaOf(L));if(!out.updatedAt)out.updatedAt=now;_coWriteLocal(out);_coAdopted=true;await _coPut(_coBiz(out),_coMetaOf(out),uid);return;
+    const C=doc.exists?(doc.data()||{}):{},now=new Date().toISOString();
+    // Tras conocer la nube: lo heredado de main no se mezcla nunca con una cuenta que ya tiene empresa.
+    const untagged=_coHas(_coRaw())&&!_coRaw()._coUid;
+    if(untagged){
+      if(_coHas(C)){_coParkLegacy();}
+      // si la nube está vacía, se pregunta más abajo y, si dicen que no, se aparca
     }
-    if(!hl){_coWriteLocal(C);_coAdopted=true;_coUnread=false;return;}
-    // Si lo local no está adoptado y no es de esta cuenta, no se fusiona (se usa la nube).
-    if(!_coAdopted&&L._coUid&&L._coUid!==uid){_coWriteLocal(C);_coAdopted=true;_coUnread=false;return;}
-    const m=_coMerge(L,C),out=Object.assign({},m.biz,{fieldsAt:m.fieldsAt,updatedAt:now});
-    if(_coSame(C,L)&&C.updatedAt&&_coSameFieldsAt(C,L)){_coWriteLocal(Object.assign({},_coBiz(C),_coMetaOf(C)));_coAdopted=true;_coUnread=false;return;}
+    const L=_coRaw()||{},hc=_coHas(C),hl=_coHas(L)&&((L._coUid===uid)||_coAdopted);
+    if(!hc&&!hl&&!untagged&&!_coHas(_coLegacyRaw())){_coAdopted=true;_coUnread=false;return;}
+    if(!hc){
+      const leg=_coLegacyRaw();
+      const hasLeg=_coHas(leg);
+      const hasMine=hl||(_coHas(L)&&L._coUid===uid);
+      if(hasLeg&&!hasMine&&!_coDeclined){
+        const ok=confirm('En este navegador hay datos de empresa de una versión anterior (nombre, NIF…). ¿Quieres usarlos en esta cuenta y subirlos a la nube? Si dices que no, se quedan en el navegador y no se suben.');
+        if(!ok){_coDeclined=true;if(untagged)_coParkLegacy();_coAdopted=true;_coUnread=false;return;}
+        const st=_coStampAll(leg,now),out=Object.assign({},_coBiz(leg),st);
+        _coWriteLocal(out);_coAdopted=true;_coSetLegacyPending(true);
+        const up=await _coPut(_coBiz(out),st,uid);
+        if(up)_coLegacyClear();
+        return;
+      }
+      if(untagged&&!_coDeclined&&!hasMine){
+        const ok=confirm('En este navegador hay datos de empresa de una versión anterior (nombre, NIF…). ¿Quieres usarlos en esta cuenta y subirlos a la nube? Si dices que no, se quedan en el navegador y no se suben.');
+        if(!ok){_coDeclined=true;_coParkLegacy();_coAdopted=true;_coUnread=false;return;}
+        const src=_coRaw(),st=_coStampAll(src,now),out=Object.assign({},_coBiz(src),st);
+        _coSetLegacyPending(true);_coParkLegacy();_coWriteLocal(out);_coAdopted=true;
+        const up=await _coPut(_coBiz(out),st,uid);
+        if(up)_coLegacyClear();
+        return;
+      }
+      if(!hasMine){_coAdopted=true;_coUnread=false;return;}
+      const out=Object.assign({},_coBiz(L),_coMetaOf(L));if(!out.updatedAt)out.updatedAt=now;_coWriteLocal(out);_coAdopted=true;await _coPut(_coBiz(out),_coMetaOf(out),uid);if(_coLegacyPending&&!_coDirty)_coLegacyClear();return;
+    }
+    // La cuenta ya tiene empresa en la nube: nunca se pregunta ni se fusiona lo heredado.
+    if(untagged)_coParkLegacy();
+    const L2=_coRaw()||{},hl2=_coHas(L2)&&(L2._coUid===uid||_coAdopted);
+    if(!hl2){_coWriteLocal(C);_coAdopted=true;_coUnread=false;return;}
+    if(!_coAdopted&&L2._coUid&&L2._coUid!==uid){_coWriteLocal(C);_coAdopted=true;_coUnread=false;return;}
+    const m=_coMerge(L2,C),out=Object.assign({},m.biz,{fieldsAt:m.fieldsAt,updatedAt:now});
+    if(_coSame(C,L2)&&C.updatedAt&&_coSameFieldsAt(C,L2)){_coWriteLocal(Object.assign({},_coBiz(C),_coMetaOf(C)));_coAdopted=true;_coUnread=false;return;}
     _coWriteLocal(out);_coAdopted=true;await _coPut(m.biz,{updatedAt:now,fieldsAt:m.fieldsAt},uid);return;
   }catch(e){
     console.warn('[DEIROS] Datos de empresa: se usa la caché local',e&&e.message);
@@ -6064,14 +6113,16 @@ function _emptyCloudState(){
   _invalidateRsCache();
 }
 function _saveToast(text,bg){
+  const prev=document.getElementById('deirosSaveToast');if(prev)prev.remove();
   const toast=document.createElement('div');
   // Aviso de cristal: error (rojo) o, si se pasa color, advertencia (acento)
+  toast.id='deirosSaveToast';
   toast.className='d-toast d-fl '+(bg==='ok'?'ok':bg?'warn':'err');
   toast.setAttribute('role','alert');
   toast.innerHTML=ico(bg==='ok'?'check-circle':'alert','20');
   const _tx=document.createElement('span');_tx.className='grow';_tx.textContent=text;toast.appendChild(_tx);
   document.body.appendChild(toast);
-  setTimeout(()=>toast.remove(),6000);
+  setTimeout(()=>{if(toast.parentNode)toast.remove();},6000);
 }
 function _showLoadError(){
   const ls=document.getElementById('loadingScreen');
@@ -13804,10 +13855,10 @@ function _rvUrl(){return _ajNorm(AJ).resenasUrl;}
 // Migración: un dispositivo que guardó el enlace en sus datos de empresa (localStorage deiros_company.resenasUrl) lo sube si la nube no tiene;
 // tras el primer guardado correcto en la nube (o al guardar en Ajustes) esa copia local se borra, para que no vuelva a subirse.
 function _rvMigrate(){
-  if(_rvUrl())return;const u=_rvClean((_coRawIfMine()||{}).resenasUrl);
+  if(_rvUrl())return;const u=_rvClean((_coRawIfMine()||{}).resenasUrl)||_rvClean((_coLegacyRaw()||{}).resenasUrl);
   if(u){AJ=Object.assign(_ajNorm(AJ),{resenasUrl:u});save();}
 }
-function _rvDropLocal(){try{const c=_coRawIfMine();if(_isPlainObject(c)&&'resenasUrl' in c){delete c.resenasUrl;saveCompanyData(c,{dropResenasUrl:true});}}catch(e){}}
+function _rvDropLocal(){try{const c=_coRawIfMine();if(_isPlainObject(c)&&'resenasUrl' in c){delete c.resenasUrl;saveCompanyData(c,{dropResenasUrl:true});}const leg=_coLegacyRaw();if(_isPlainObject(leg)&&'resenasUrl' in leg){delete leg.resenasUrl;_coLegacyWrite(leg);}}catch(e){}}
 function _rvClean(s){
   let t=(typeof s==='string'?s:'').replace(/\s+/g,'');if(!t)return '';
   if(!/^https?:\/\//i.test(t))t='https://'+t.replace(/^\/+/,'');
@@ -14019,7 +14070,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 });
 
 function doLogout(){
-  // Al fusionar con #186: la hoja de cierre debe llamar a _coThenSignOut/_coFlushOnLogout, no a auth.signOut() directo.
+  // Al fusionar con #186 (fd09afb): _doSignOut() tiene que llamar a _coThenSignOut (no a auth.signOut() directo). En onAuthStateChanged hay que conservar los dos bloques (_coAdoptPend y _pendMine).
   openSheet(`<div class="stitle">Cerrar sesión</div>
     <div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:20px">¿Seguro que quieres cerrar sesión? Tus datos están guardados en la nube.</div>
     <button class="btn-dang" onclick="if(_coSigningOut){closeSheet();return;}_coThenSignOut();closeSheet();" style="margin-bottom:10px">Cerrar sesión</button>
@@ -15108,7 +15159,7 @@ auth.onAuthStateChanged(async user=>{
     showLoading(true);
     const _loadResult=await _loadFromCloud();
     if(_loadResult==='error')return;
-    _coRetry=0;_coDeclined=false;_coSigningOut=false;_coAdoptPend(); // #177: pendiente de esta cuenta, antes de migrar reseñas
+    _coRetry=0;_coDeclined=false;_coSigningOut=false;_coWriting=0;_coAdoptPend(); // #177: pendiente de esta cuenta, antes de migrar reseñas
     _rvMigrate(); // #139
     _coSync(); // #177: datos de empresa en la nube, en segundo plano
     if((await _qtAutoRejectBoot())==='error')return; // presupuestos pendientes con el inicio ya pasado → «Rechazado»
@@ -15139,19 +15190,20 @@ auth.onAuthStateChanged(async user=>{
     _saveBlocked=false;
     _saveQueued=null;
     const _left=_uid;
+    _coParkLegacy(); // lo heredado de main no se borra al cerrar sesión
     if(_left){
       const _L=_coRaw(),_keep=_coDirty||_coUnread||_coPendGet(_left);
       if(_keep&&(_coHas(_L)||_coPendGet(_left))){
-        if(_coHas(_L))_coPendWrite(_left,_L);
+        if(_coHas(_L)&&_L._coUid)_coPendWrite(_left,_L);
         _saveToast('Hay datos de empresa sin subir');
         try{localStorage.removeItem('deiros_company');}catch(e){}
       }else if(!_keep){
         try{if(!_coRaw()._coUid||_coRaw()._coUid===_left)localStorage.removeItem('deiros_company');}catch(e){}
       }
     }
-    // Arranque sin sesión (F1, F2): no se borra deiros_company ni lo pendiente.
+    // Arranque sin sesión (F1, F2): no se borra lo pendiente ni deiros_company_legacy.
     _uid=null;
-    _coDirty=false;_coWarned=false;_coRetry=0;_coUnread=false;_coAdopted=false;_coDeclined=false;_coSigningOut=false;
+    _coDirty=false;_coWarned=false;_coRetry=0;_coUnread=false;_coAdopted=false;_coDeclined=false;_coSigningOut=false;_coWriting=0;_coInFlight=null;
     V=[];BF=[];OW=[];CL=[];RR=[];QT=[];
     _cloudCounts={vehicles:0,movements:0};
     _invalidateRsCache();

@@ -117,6 +117,8 @@ const dbo={collection:n=>new Col(n),enablePersistence:async()=>{},runTransaction
     try{
       await online();
       while(window.__COSETHANG)await new Promise(r=>{window.__TXHANGRES=r;});
+      if(window.__COTXNEVER){window.__COTXNEVER=false;await new Promise(()=>{});}
+      if(window.__COSETDELAY)await new Promise(r=>setTimeout(r,window.__COSETDELAY));
       if(window.__COSETDENY)throw err('permission-denied','x');
       let abort=false;
       for(const p in reads){const cur=FS[p]===undefined?null:JSON.stringify(FS[p]);if(cur!==reads[p]){abort=true;break;}}
