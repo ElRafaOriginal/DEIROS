@@ -2075,6 +2075,15 @@ let _saveQueued=null;
 let _saveBlocked=false;
 let _sizeWarned=false;
 let _saveStatusTimer=null;
+// Guardados fallidos (F1): marca de «cambios sin subir», contador de cambios y reintento con espera creciente.
+let _dirty=false;
+let _dirtySeq=0;
+let _saveFailed=false;
+let _retryN=0;
+let _retryTimer=null;
+let _unsToast=false;
+let _pendHold=false; // hay una copia local pendiente de decidir al abrir: no se borra ni se pisa hasta que Rafael elija
+const _PEND_KEY='deiros_pend_v1'; // clave local de este móvil (no es un dato de Firestore ni de la copia v4)
 
 // Caché offline (enablePersistence) NO activada: en este SDK la caché del
 // navegador no queda aislada por usuario, así que una lectura vieja podría
@@ -5864,6 +5873,7 @@ function _setSaveStatus(state,msg){
   if(state==='saving'){el.className='d-stat';el.style.display='flex';el.textContent='Guardando…';}
   else if(state==='saved'){el.className='d-stat ok';el.style.display='flex';el.textContent='Guardado';_saveStatusTimer=setTimeout(function(){el.style.display='none';},1800);}
   else if(state==='error'){el.className='d-stat err';el.style.display='flex';el.textContent=msg||'Error al guardar';}
+  else if(state==='unsaved'){el.className='d-stat err';el.style.display='flex';el.textContent='Sin subir · reintentando';} // no se oculta solo
   else el.style.display='none';
 }
 function _showCloudConflict(){
@@ -5912,9 +5922,10 @@ async function _saveToCloudBody(opts){
       if(wipedV)parts.push('vehículos (había '+_cloudCounts.vehicles+', ahora 0)');
       if(wipedM)parts.push('movimientos (había '+_cloudCounts.movements+', ahora 0)');
       const ok=confirm('El estado a guardar deja a cero: '+parts.join(' y ')+'. Eso puede borrar datos en la nube. ¿Guardar de todos modos?');
-      if(!ok)return;
+      if(!ok){if(_saveFailed){_saveFailed=false;_setSaveStatus('hide');}return;}
     }
   }
+  const seq0=_dirtySeq; // cambios nuevos mientras se guarda no pueden quitar la marca _dirty
   const nextRev=(Number(_loadedRev)||0)+1;
   let payload;
   try{payload=_cloudPayload(nextRev);}
@@ -5941,15 +5952,80 @@ async function _saveToCloudBody(opts){
     _loadedRev=nextRev;
     _rvDropLocal(); // #139 la nube ya tiene el enlace de reseñas: fuera la copia local antigua (migración)
     _snapshotCounts();
+    _saveFailed=false;_unsToast=false;_retryN=0;clearTimeout(_retryTimer);_retryTimer=null;
+    if(_dirtySeq===seq0){_dirty=false;_pendClear();}
     _setSaveStatus('saved');
     console.log('[save] OK — vehículos:',V.length,'rev:',nextRev);
   }catch(e){
-    if(e&&(e.code==='conflict'||e.message==='CONFLICT')){if(opts.auto){_setSaveStatus('hide');return 'conflict';}_showCloudConflict();return;} // auto: rechazo automático de presupuestos (lo resuelve _qtAutoRejectBoot)
+    if(e&&(e.code==='conflict'||e.message==='CONFLICT')){ // conflicto de rev: no se reintenta (no se arregla solo)
+      if(opts.auto){_setSaveStatus('hide');return 'conflict';} // auto: rechazo automático de presupuestos (lo resuelve _qtAutoRejectBoot)
+      _dirty=true;_pendWrite();_showCloudConflict();return;
+    }
     console.error('[save] ERROR:',e);
-    _setSaveStatus('error','Error al guardar');
-    _saveToast('Error al guardar: '+(e&&e.message?e.message:e));
+    _dirty=true;_saveFailed=true;
+    _pendWrite();
+    _setSaveStatus('unsaved');
+    if(!_unsToast){_unsToast=true;_saveToast('Error al guardar: '+(e&&e.message?e.message:e)+'. Los cambios quedan sin subir y se reintentará solo.');}
+    _scheduleRetry();
   }
 }
+// Copia local del último estado no subido (se recupera al volver a abrir la app con la misma cuenta)
+function _pendWrite(){
+  if(_pendHold||!_uid||!_loadedOK)return;
+  try{localStorage.setItem(_PEND_KEY,JSON.stringify({uid:_uid,baseRev:_loadedRev,at:new Date().toISOString(),payload:_cloudPayload((Number(_loadedRev)||0)+1)}));}
+  catch(e){_saveToast('No se ha podido guardar una copia local','w');}
+}
+function _pendRead(){try{const o=JSON.parse(localStorage.getItem(_PEND_KEY)||'null');return o&&typeof o==='object'&&o.payload&&typeof o.payload==='object'?o:null;}catch(e){return null;}}
+function _pendClear(){if(_pendHold||_dirty)return;try{const o=_pendRead();if(!o||o.uid===_uid)localStorage.removeItem(_PEND_KEY);}catch(e){}}
+// Al reabrir: hoja «Hay cambios sin subir». La copia local no se borra hasta que se elige o el guardado termina bien.
+function _pendSheet(p,match){
+  const at=(function(){try{return new Date(p.at).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});}catch(e){return '';}})();
+  const t=match
+    ?'Al cerrar la app quedaron cambios sin subir a la nube (copia del '+at+'). Nadie ha guardado desde otro dispositivo, así que puedes recuperarlos y subirlos.'
+    :'Al cerrar la app quedaron cambios sin subir a la nube (copia del '+at+'), pero desde otro dispositivo se ha guardado después. No se recuperan solos para no pisar lo del otro dispositivo: descárgalos y revísalos.';
+  openSheet('<div class="stitle">Hay cambios sin subir</div>'
+    +'<div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:20px">'+t+'</div>'
+    +(match?'<button id="pdRec" class="btn-pri" onclick="_pendRecover()" style="margin-bottom:10px">Recuperar y subir</button>':'')
+    +'<button id="pdDl" class="btn-sec" onclick="_pendDownload()" style="margin-bottom:10px;width:100%">'+(match?'Descargar copia':'Descargar cambios sin subir')+'</button>'
+    +'<button id="pdDis" class="btn-dang" onclick="_pendDiscard()">Descartar</button>');
+}
+function _pendDownload(){const p=_pendRead();if(p)_downloadBackup(p.payload,'deiros_cambios_sin_subir_'+String(p.at||'').slice(0,10)+'.json');}
+function _pendDiscard(){
+  if(!confirm('¿Descartar los cambios sin subir? No se podrán recuperar.'))return;
+  _pendHold=false;try{localStorage.removeItem(_PEND_KEY);}catch(e){}
+  closeSheet();
+}
+function _pendRecover(){
+  const p=_pendRead();if(!p||p.uid!==_uid)return;
+  const d=p.payload;
+  V=_mergePhotos(d.vehicles||[]);_invalidateRsCache();
+  BF=d.bizFinances||[];OW=d.owners||[];CL=d.clients||[];RR=d.recurring||[];QT=d.quotes||[];
+  AJ=_ajNorm(d.settings);
+  _normalizeState();
+  _pendHold=false;
+  closeSheet();
+  save(); // flujo normal: la copia local se borra solo cuando sube bien
+  nav('dashboard');
+}
+// Reintento: 5 s, 15 s, 30 s, 60 s y después cada 2 min. Un solo temporizador a la vez; usa _saveInFlight vía _saveToCloud.
+function _scheduleRetry(){
+  if(_retryTimer||_saveBlocked)return;
+  const W=[5,15,30,60,120],s=W[Math.min(_retryN,W.length-1)]*1000;
+  _retryN++;
+  _retryTimer=setTimeout(function(){_retryTimer=null;_retryNow();},s);
+}
+function _retryNow(){
+  if(!_saveFailed||!_dirty||_saveBlocked||!_uid)return;
+  _saveToCloud({retry:true});
+}
+function _retryKick(){
+  if(!_saveFailed)return;
+  clearTimeout(_retryTimer);_retryTimer=null;
+  _retryNow();
+}
+window.addEventListener('online',_retryKick);
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')_retryKick();else if(_dirty)_pendWrite();});
+window.addEventListener('pagehide',function(){if(_dirty)_pendWrite();});
 function _flushPendingSave(){
   if(!_saveTimer)return;
   clearTimeout(_saveTimer);
@@ -5961,10 +6037,12 @@ window.addEventListener('pagehide',_flushPendingSave);
 
 function save(){
   _invalidateRsCache();
+  _dirty=true;_dirtySeq++;
   clearTimeout(_saveTimer);
   _saveTimer=setTimeout(()=>{_saveTimer=null;_saveToCloud();},800);
 }
 function saveBiz(){
+  _dirty=true;_dirtySeq++;
   clearTimeout(_saveTimer);
   _saveTimer=setTimeout(()=>{_saveTimer=null;_saveToCloud();},800);
 }
@@ -7530,6 +7608,7 @@ function submitCancelBooking(bookingId){
 
   // Guardar inmediatamente sin debounce para garantizar persistencia
   _invalidateRsCache();
+  _dirty=true;_dirtySeq++;
   clearTimeout(_saveTimer);
   _saveToCloud();   // llamada directa, no debounced
   closeSheet();
@@ -7548,6 +7627,7 @@ function restoreBooking(bookingId){
   delete _cb.cancellation;
 
   _invalidateRsCache();
+  _dirty=true;_dirtySeq++;
   clearTimeout(_saveTimer);
   _saveToCloud();
   closeSheet();
@@ -13778,7 +13858,30 @@ document.addEventListener('DOMContentLoaded',()=>{
   });
 });
 
+function _logoutPending(){return _dirty||_saveInFlight||!!(_pendRead()&&_pendRead().uid===_uid);}
+async function _logoutUpload(){
+  const b=document.getElementById('loUp'),m=document.getElementById('loMsg');
+  if(!b||b.disabled)return;
+  b.disabled=true;b.textContent='Subiendo…';if(m)m.textContent='';
+  const idle=async()=>{for(let i=0;i<150&&_saveInFlight;i++)await new Promise(r=>setTimeout(r,100));};
+  clearTimeout(_saveTimer);_saveTimer=null;
+  await idle();
+  if(_dirty&&!_saveBlocked)await _saveToCloud({retry:true});
+  await idle();
+  if(!_dirty&&!_saveBlocked&&!_saveFailed){closeSheet();auth.signOut();return;}
+  b.disabled=false;b.textContent='Subir y cerrar sesión';
+  if(m)m.textContent='No se ha podido subir. Comprueba la conexión y vuelve a intentarlo.';
+}
 function doLogout(){
+  if(_logoutPending()){
+    openSheet(`<div class="stitle">Cerrar sesión</div>
+    <div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:20px">Hay cambios que todavía no se han subido a la nube. Si cierras sesión ahora, no se subirán.</div>
+    <div id="loMsg" role="alert" style="font-size:13px;color:var(--danger-text);line-height:1.5;margin-bottom:10px"></div>
+    <button id="loUp" class="btn-pri" onclick="_logoutUpload()" style="margin-bottom:10px">Subir y cerrar sesión</button>
+    <button class="btn-dang" onclick="auth.signOut();closeSheet();" style="margin-bottom:10px">Cerrar sin subir</button>
+    <button class="btn-sec" onclick="closeSheet()" style="width:100%">Cancelar</button>`);
+    return;
+  }
   openSheet(`<div class="stitle">Cerrar sesión</div>
     <div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:20px">¿Seguro que quieres cerrar sesión? Tus datos están guardados en la nube.</div>
     <button class="btn-dang" onclick="auth.signOut();closeSheet();" style="margin-bottom:10px">Cerrar sesión</button>
@@ -14867,6 +14970,9 @@ auth.onAuthStateChanged(async user=>{
     showLoading(true);
     const _loadResult=await _loadFromCloud();
     if(_loadResult==='error')return;
+    const _pend=_pendRead();
+    const _pendMine=(_pend&&_pend.uid===_uid)?{p:_pend,match:Number(_pend.baseRev)===(Number(_loadedRev)||0)}:null; // copia local sin subir de esta cuenta (F1)
+    if(_pendMine)_pendHold=true;
     _rvMigrate(); // #139
     if((await _qtAutoRejectBoot())==='error')return; // presupuestos pendientes con el inicio ya pasado → «Rechazado»
     V.forEach(v=>{v.color=v.vtype==='managed'?COLOR_MAN:COLOR_OWN;});
@@ -14886,9 +14992,12 @@ auth.onAuthStateChanged(async user=>{
     initNotifications();
     setTimeout(checkBackupReminder,4000);
     setTimeout(_fxBoot,2500);
+    if(_pendMine)_pendSheet(_pendMine.p,_pendMine.match);
   }else{
+    if(_dirty)_pendWrite(); // cambios sin subir: copia local antes de vaciar V, BF…
     clearTimeout(_saveTimer);
     _saveTimer=null;
+    _dirty=false;_dirtySeq=0;_saveFailed=false;_unsToast=false;_retryN=0;clearTimeout(_retryTimer);_retryTimer=null;_pendHold=false;
     _loadedOK=false;
     _loadedRev=0;
     _holdCloudWrite=false;
