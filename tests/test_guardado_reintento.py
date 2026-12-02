@@ -6,19 +6,22 @@ import sys,os,json
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import harness as H
 chk=H.chk
-KEY='deiros_pend_v1'
+KEY='deiros_pend_v1_demo' # una copia local por cuenta
+OLD='deiros_pend_v1' # clave única antigua (31c0991)
 # Esperas: las de 5 s o más se anotan en __DL y se acortan a 400 ms para no esperar de verdad
-PATCH=r"""(()=>{window.__DL=[];const st=window.setTimeout.bind(window);const W=[5000,15000,30000,60000,120000];
-window.setTimeout=function(f,ms,...a){if(W.includes(ms)){__DL.push(ms);ms=400;}return st(f,ms,...a);};
+PATCH=r"""(()=>{window.__DL=[];const st=window.setTimeout.bind(window);const W=[5000,15000,30000,60000,120000];window.__code=null;window.__hang=0;window.__lateMs=0;
+window.setTimeout=function(f,ms,...a){if(ms===15000&&String(f).includes("'timeout'"))ms=1500;else if(W.includes(ms)){__DL.push(ms);ms=400;}return st(f,ms,...a);}; // el límite de 15 s del guardado se acorta sin anotarlo
 window.__fail=0;window.__calls=0;window.__slow=0;const orig=db.runTransaction.bind(db);
-db.runTransaction=async fn=>{__calls++;if(__slow)await new Promise(r=>st(r,__slow));if(__fail>0){__fail--;throw new Error('PRUEBA sin red');}return orig(fn);};
+db.runTransaction=async fn=>{__calls++;if(__hang===1)return new Promise(()=>{});if(__lateMs){const d=__lateMs;__lateMs=0;st(()=>orig(fn).catch(()=>{}),d);return new Promise(()=>{});}
+if(__slow)await new Promise(r=>st(r,__slow));if(__fail>0){__fail--;const e=new Error('PRUEBA sin red');if(__code)e.code=__code;throw e;}return orig(fn);};
 window.__so=0;auth.signOut=()=>{__so++;};return true;})()"""
 def pend(base,uid='demo',nombre='PRUEBA pendiente'):
     p=json.loads(json.dumps(H.D0));p['vehicles'][0]['name']=nombre;p['rev']=base+1
     return {'uid':uid,'baseRev':base,'at':'2026-11-19T18:30:00.000Z','payload':p}
-def abrir(br,pe=None):
+def abrir(br,pe=None,extra_ls=None):
     ex="window.confirm=()=>true;"
-    if pe is not None:ex+="localStorage.setItem('%s',%s);"%(KEY,json.dumps(json.dumps(pe)))
+    if pe is not None:ex+="localStorage.setItem('%s',%s);"%(pe.get('_key') or 'deiros_pend_v1_'+pe['uid'],json.dumps(json.dumps({k:v for k,v in pe.items() if k!='_key'})))
+    for k,v in (extra_ls or {}).items():ex+="localStorage.setItem('%s',%s);"%(k,json.dumps(json.dumps(v)))
     ctx,pg=H.open_app(br,extra=ex);pg.evaluate(PATCH);return ctx,pg
 def run():
   with H.playwright() as p:
@@ -101,7 +104,7 @@ def run():
     chk(J("document.getElementById('SC').innerText").find('Hay cambios sin subir')<0 and J("localStorage.getItem('%s')"%KEY) is None,'rev distinto pero mismo contenido que la nube: sin hoja y copia borrada en silencio')
     ctx.close()
     ctx,pg=abrir(br,pend(1,'otra-cuenta'));J=pg.evaluate;W=pg.wait_for_timeout
-    chk(J("document.getElementById('SC').innerText").find('Hay cambios sin subir')<0 and J("JSON.parse(localStorage.getItem('%s')).uid"%KEY)=='otra-cuenta','Copia de otra cuenta: se ignora y se deja como está')
+    chk(J("document.getElementById('SC').innerText").find('Hay cambios sin subir')<0 and J("JSON.parse(localStorage.getItem('deiros_pend_v1_otra-cuenta')).uid")=='otra-cuenta' and J("localStorage.getItem('%s')"%KEY) is None,'Copia de otra cuenta: se ignora y se deja como está')
     ctx.close()
     # ── 5. Cerrar sesión ──
     ctx,pg=abrir(br);J=pg.evaluate;W=pg.wait_for_timeout
@@ -124,6 +127,78 @@ def run():
     J("__fail=1e9;V[0].name='PRUEBA sin subir';save()");W(1500)
     J("doLogout()");W(300);pg.click('.btn-dang');W(300)
     chk(J("__so")==1 and J("JSON.parse(localStorage.getItem('%s')).payload.vehicles[0].name"%KEY)=='PRUEBA sin subir','Cerrar sin subir: cierra y deja la copia local')
+    ctx.close()
+    # ── 6. F1 (QA #186): cerrar la hoja sin elegir no bloquea las copias nuevas ──
+    ctx,pg=abrir(br,pend(1,'demo','PRUEBA vieja'));J=pg.evaluate;W=pg.wait_for_timeout
+    chk('Hay cambios sin subir' in J("document.getElementById('SC').innerText"),'F1: la hoja sale al reabrir')
+    J("_shTryClose()");W(200)  # tocar fuera / atrás / deslizar: se cierra sin elegir
+    J("__fail=1e9;V[0].name='PRUEBA nueva sin red';save()");W(1500)
+    nm=J("JSON.parse(localStorage.getItem('%s')).payload.vehicles[0].name"%KEY)
+    chk(nm=='PRUEBA nueva sin red','F1: tras cerrar la hoja sin elegir, la edición nueva llega a la copia local',nm)
+    an=J("JSON.parse(localStorage.getItem('%s_ant')||'null')"%KEY)
+    chk(an and an['payload']['vehicles'][0]['name']=='PRUEBA vieja','F1: la copia anterior sin decidir se conserva aparte',an and an['payload']['vehicles'][0]['name'])
+    J("__fail=0;window.dispatchEvent(new Event('online'))");W(1200)
+    chk(J("_dirty")==False and J("localStorage.getItem('%s')"%KEY) is None and J("localStorage.getItem('%s_ant')"%KEY) is not None,'F1: sube la edición nueva; la copia anterior sin decidir sigue (nada se pierde)')
+    ctx.close()
+    ctx,pg=abrir(br,pend(1,'demo','PRUEBA vieja'));J=pg.evaluate;W=pg.wait_for_timeout
+    J("_shTryClose()");J("V[0].name='PRUEBA otra';save()");W(1500)
+    chk(J("_dirty")==False and J("localStorage.getItem('%s')"%KEY) is not None,'F1: un guardado normal bueno con la hoja cerrada sin elegir no borra la copia sin decidir')
+    ctx.close()
+    # ── 7. F2 (QA #186): transacción colgada → límite de 15 s, tratada como fallo ──
+    ctx,pg=abrir(br);J=pg.evaluate;W=pg.wait_for_timeout
+    J("__hang=1;V[0].name='PRUEBA colgada';save()");W(3200)
+    chk(J("_saveFailed")and J("_retryN")>=1,'F2: la transacción colgada vence y se trata como fallo: reintento programado (no se queda en «Guardando…» para siempre)',[J("_saveFailed"),J("_retryN")])
+    chk(J("document.querySelectorAll('.d-toast').length")==1 and J("JSON.parse(localStorage.getItem('%s')).payload.vehicles[0].name"%KEY)=='PRUEBA colgada','F2: sale el aviso y se escribe la copia local sin esperar a pagehide')
+    chk(J("_retryTimer")is not None or J("__DL.length")>0,'F2: se programa un reintento',J("__DL"))
+    J("__hang=0");J("window.dispatchEvent(new Event('online'))");W(5000)
+    chk(J("_dirty")==False and J("__FS['users/demo/data/main'].vehicles[0].name")=='PRUEBA colgada','F2: al volver la red sube y pasa a «Guardado»')
+    ctx.close()
+    ctx,pg=abrir(br);J=pg.evaluate;W=pg.wait_for_timeout
+    J("__lateMs=600;V[0].name='PRUEBA llega tarde';save()");W(4500)   # la vencida llega a la nube y después reintenta
+    chk(J("!!document.getElementById('cloudConflict')")==False and J("_dirty")==False and J("__FS['users/demo/data/main'].vehicles[0].name")=='PRUEBA llega tarde','F2: si la transacción vencida llega tarde a la nube, el reintento no lo toma por otro dispositivo',J("_loadedRev"))
+    chk(J("__FS['users/demo/data/main'].rev")==J("_loadedRev"),'F2: la rev de la nube y la local coinciden tras el reintento',[J("__FS['users/demo/data/main'].rev"),J("_loadedRev")])
+    ctx.close()
+    ctx,pg=abrir(br);J=pg.evaluate;W=pg.wait_for_timeout
+    J("__hang=1;V[0].name='PRUEBA sesión';save()");W(1500)
+    chk(J("_saveInFlight")==True,'F2: guardado colgado en vuelo antes del cambio de sesión')
+    J("_saveReset();__hang=0;_retryN=0");
+    chk(J("_saveInFlight")==False and J("_retryTimer")is None,'F2: al cambiar de sesión se reinician _saveInFlight y los temporizadores')
+    J("V[0].name='PRUEBA sesión nueva';save()");W(1800)
+    chk(J("__FS['users/demo/data/main'].vehicles[0].name")=='PRUEBA sesión nueva','F2: tras el cambio de sesión se sube sin esperar al colgado')
+    ctx.close()
+    # ── 8. F3 (QA #186): una copia por cuenta ──
+    ctx,pg=abrir(br,pend(1,'otra-cuenta','PRUEBA de A'));J=pg.evaluate;W=pg.wait_for_timeout
+    J("__fail=1e9;V[0].name='PRUEBA de B';save()");W(1500)
+    a=J("JSON.parse(localStorage.getItem('deiros_pend_v1_otra-cuenta'))")
+    chk(a and a['uid']=='otra-cuenta' and a['payload']['vehicles'][0]['name']=='PRUEBA de A','F3: el guardado fallido de otra cuenta no pisa la copia de la cuenta A',a and a['payload']['vehicles'][0]['name'])
+    chk(J("JSON.parse(localStorage.getItem('%s')).payload.vehicles[0].name"%KEY)=='PRUEBA de B','F3: cada cuenta tiene su propia clave')
+    ctx.close()
+    ctx,pg=abrir(br,extra_ls={OLD:pend(1,'demo','PRUEBA clave antigua')});J=pg.evaluate
+    chk('Hay cambios sin subir' in J("document.getElementById('SC').innerText") and J("localStorage.getItem('%s')"%OLD) is None and J("localStorage.getItem('%s')"%KEY) is not None,'F3: la clave antigua de esta cuenta se migra y se ofrece en la hoja')
+    ctx.close()
+    ctx,pg=abrir(br,extra_ls={OLD:pend(1,'otra-cuenta','PRUEBA clave antigua ajena')});J=pg.evaluate
+    chk('Hay cambios sin subir' not in J("document.getElementById('SC').innerText") and J("JSON.parse(localStorage.getItem('%s')).uid"%OLD)=='otra-cuenta','F3: la clave antigua de otra cuenta no se toca ni se ofrece')
+    ctx.close()
+    # ── 9. Observaciones O1–O5 ──
+    ctx,pg=abrir(br);J=pg.evaluate;W=pg.wait_for_timeout
+    J("__fail=1e9;V[0].name='PRUEBA O2';save()");W(1500)
+    J("__fail=0;__slow=300;__calls=0;window.dispatchEvent(new Event('online'));document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event('online'))");W(2500)
+    chk(J("__calls")==1 and J("_dirty")==False,'O2: online + visibilidad + temporizador a la vez dan una sola escritura',J("__calls"))
+    ctx.close()
+    ctx,pg=abrir(br);J=pg.evaluate;W=pg.wait_for_timeout
+    J("__FS['users/demo/data/main'].rev=50;V[0].name='PRUEBA O3';save()");W(1500)
+    J("doLogout()");W(200);J("document.getElementById('loUp').click()");W(500)
+    chk('otro dispositivo' in J("document.getElementById('loMsg').innerText") and 'conexión' not in J("document.getElementById('loMsg').innerText"),'O3: tras un conflicto, «Subir y cerrar sesión» no dice «Comprueba la conexión»',J("document.getElementById('loMsg').innerText"))
+    ctx.close()
+    ctx,pg=abrir(br);J=pg.evaluate;W=pg.wait_for_timeout
+    J("window.__cf=0;window.confirm=()=>{__cf++;return true};V.splice(0);__fail=2;save()");W(4500)
+    chk(J("__cf")==1,'O4: el aviso de «estado a cero» no se repite en cada reintento',J("__cf"))
+    ctx.close()
+    ctx,pg=abrir(br);J=pg.evaluate;W=pg.wait_for_timeout
+    J("__code='permission-denied';__fail=1e9;V[0].name='PRUEBA O5';save()");W(1500)
+    n=J("__calls");J("window.dispatchEvent(new Event('online'))");W(1200)
+    t=J("document.getElementById('saveStatus').textContent");to=J("[...document.querySelectorAll('.d-toast')].map(e=>e.textContent).join('|')")
+    chk(J("_retryTimer")is None and J("__calls")==n and t=='Sin subir · sin permiso' and 'permission' not in to and 'permiso' in to,'O5: permission-denied no se reintenta y el mensaje es legible',[t,to,n,J("__calls")])
     ctx.close()
     H.fin()
 run()

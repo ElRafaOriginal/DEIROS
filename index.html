@@ -2082,8 +2082,14 @@ let _saveFailed=false;
 let _retryN=0;
 let _retryTimer=null;
 let _unsToast=false;
-let _pendHold=false; // hay una copia local pendiente de decidir al abrir: no se borra ni se pisa hasta que Rafael elija
-const _PEND_KEY='deiros_pend_v1'; // clave local de este móvil (no es un dato de Firestore ni de la copia v4)
+let _pendCur=null; // copia local que enseña la hoja «Hay cambios sin subir» y que aún no se ha elegido qué hacer con ella
+let _saveGen=0; // generación de sesión: un guardado de una sesión anterior que acaba tarde no toca el estado de la nueva
+let _ownLate=[]; // guardados que vencieron por tiempo y pueden haber llegado a la nube: {rev,at}. No son un conflicto con otro dispositivo
+let _saveWhy=''; // motivo del último fallo: red, timeout, perm, size, conflict
+let _dropOk=false; // el aviso de «estado a cero» ya se aceptó: no se repite en cada reintento
+const _PEND_OLD='deiros_pend_v1'; // clave única antigua (31c0991)
+function _pendKey(u){return 'deiros_pend_v1_'+u;} // una copia local por cuenta (no es un dato de Firestore ni de la copia v4)
+function _pendAnt(u){return _pendKey(u)+'_ant';} // copia anterior sin decidir, apartada cuando una edición más reciente va encima
 
 // Caché offline (enablePersistence) NO activada: en este SDK la caché del
 // navegador no queda aislada por usuario, así que una lectura vieja podría
@@ -5873,7 +5879,7 @@ function _setSaveStatus(state,msg){
   if(state==='saving'){el.className='d-stat';el.style.display='flex';el.textContent='Guardando…';}
   else if(state==='saved'){el.className='d-stat ok';el.style.display='flex';el.textContent='Guardado';_saveStatusTimer=setTimeout(function(){el.style.display='none';},1800);}
   else if(state==='error'){el.className='d-stat err';el.style.display='flex';el.textContent=msg||'Error al guardar';}
-  else if(state==='unsaved'){el.className='d-stat err';el.style.display='flex';el.textContent='Sin subir · reintentando';} // no se oculta solo
+  else if(state==='unsaved'){el.className='d-stat err';el.style.display='flex';el.textContent=msg||'Sin subir · reintentando';} // no se oculta solo
   else el.style.display='none';
 }
 function _showCloudConflict(){
@@ -5897,9 +5903,11 @@ async function _saveToCloud(opts){
   opts=opts||{};
   if(_saveBlocked)return;
   if(_saveInFlight){_saveQueued=opts;return;}
+  const g=_saveGen;
   _saveInFlight=true;
   try{return await _saveToCloudBody(opts);}
   finally{
+    if(g!==_saveGen)return; // la sesión cambió mientras tanto: _saveReset ya dejó todo a cero
     _saveInFlight=false;
     if(_saveQueued&&!_saveBlocked){const q=_saveQueued;_saveQueued=null;_saveToCloud(q);}
     else _saveQueued=null;
@@ -5917,15 +5925,17 @@ async function _saveToCloudBody(opts){
   const wipedM=_cloudCounts.movements>0&&mCount===0;
   if(wipedV||wipedM){
     if(opts.fromHide){console.warn('[save] No se guarda al cerrar: el estado vacía vehículos o movimientos');return;}
-    if(!opts.skipDropCheck){
+    if(!opts.skipDropCheck&&!(opts.retry&&_dropOk)){
       const parts=[];
       if(wipedV)parts.push('vehículos (había '+_cloudCounts.vehicles+', ahora 0)');
       if(wipedM)parts.push('movimientos (había '+_cloudCounts.movements+', ahora 0)');
       const ok=confirm('El estado a guardar deja a cero: '+parts.join(' y ')+'. Eso puede borrar datos en la nube. ¿Guardar de todos modos?');
       if(!ok){if(_saveFailed){_saveFailed=false;_setSaveStatus('hide');}return;}
+      _dropOk=true; // los reintentos automáticos no lo vuelven a preguntar
     }
   }
   const seq0=_dirtySeq; // cambios nuevos mientras se guarda no pueden quitar la marca _dirty
+  const gen=_saveGen;
   const nextRev=(Number(_loadedRev)||0)+1;
   let payload;
   try{payload=_cloudPayload(nextRev);}
@@ -5933,7 +5943,7 @@ async function _saveToCloudBody(opts){
   const bytes=_jsonBytes(payload);
   const WARN=800*1024, BLOCK=1000*1024;
   if(bytes>=BLOCK){
-    _setSaveStatus('error','Demasiado grande');
+    _setSaveStatus('error','Demasiado grande');_saveWhy='size';
     _saveToast('No se ha guardado: los datos ocupan '+Math.round(bytes/1024)+' KB y el límite del documento es 1 MB. Exporta una copia y reduce el historial antes de seguir.');
     return;
   }
@@ -5942,41 +5952,87 @@ async function _saveToCloudBody(opts){
   }else _sizeWarned=false;
   try{
     _setSaveStatus('saving');
-    await db.runTransaction(async function(tx){
-      const snap=await tx.get(_docRef());
-      const cloudRev=snap.exists?(Number((snap.data()||{}).rev)||0):0;
-      if(cloudRev>_loadedRev){const err=new Error('CONFLICT');err.code='conflict';throw err;}
-      // merge para no borrar campos del documento que esta versión no conoce
-      tx.set(_docRef(),payload,{merge:true});
-    });
-    _loadedRev=nextRev;
+    let usedRev=nextRev,_to;
+    const _lim=new Promise(function(_,rej){_to=setTimeout(function(){const er=new Error('timeout');er.code='timeout';rej(er);},15000);}); // F2: con mala cobertura la transacción puede colgarse
+    try{
+      await Promise.race([db.runTransaction(async function(tx){
+        const snap=await tx.get(_docRef());
+        const cd=snap.exists?(snap.data()||{}):{};
+        const cloudRev=Number(cd.rev)||0;
+        if(cloudRev>_loadedRev){
+          // si lo que hay en la nube es un guardado nuestro que venció por tiempo pero llegó, no es otro dispositivo
+          if(!_ownLate.some(function(w){return w.rev===cloudRev&&w.at===cd.updatedAt;})){const err=new Error('CONFLICT');err.code='conflict';throw err;}
+          usedRev=cloudRev+1;
+        }else usedRev=nextRev;
+        // merge para no borrar campos del documento que esta versión no conoce
+        tx.set(_docRef(),usedRev===nextRev?payload:Object.assign({},payload,{rev:usedRev}),{merge:true});
+      }),_lim]);
+    }catch(e){
+      if(e&&e.code==='timeout')_ownLate=_ownLate.concat([{rev:nextRev,at:payload.updatedAt}]).slice(-5);
+      throw e;
+    }finally{clearTimeout(_to);}
+    if(gen!==_saveGen)return; // sesión distinta: no se toca el estado de la nueva
+    _loadedRev=usedRev;_ownLate=[];_saveWhy='';_dropOk=false;
     _rvDropLocal(); // #139 la nube ya tiene el enlace de reseñas: fuera la copia local antigua (migración)
     _snapshotCounts();
     _saveFailed=false;_unsToast=false;_retryN=0;clearTimeout(_retryTimer);_retryTimer=null;
     if(_dirtySeq===seq0){_dirty=false;_pendClear();}
     _setSaveStatus('saved');
-    console.log('[save] OK — vehículos:',V.length,'rev:',nextRev);
+    console.log('[save] OK — vehículos:',V.length,'rev:',usedRev);
   }catch(e){
+    if(gen!==_saveGen)return;
     if(e&&(e.code==='conflict'||e.message==='CONFLICT')){ // conflicto de rev: no se reintenta (no se arregla solo)
       if(opts.auto){_setSaveStatus('hide');return 'conflict';} // auto: rechazo automático de presupuestos (lo resuelve _qtAutoRejectBoot)
-      _dirty=true;_pendWrite();_showCloudConflict();return;
+      _dirty=true;_saveWhy='conflict';_pendWrite();_showCloudConflict();return;
     }
     console.error('[save] ERROR:',e);
     _dirty=true;_saveFailed=true;
+    const why=_saveErrWhy(e);_saveWhy=why;
     _pendWrite();
-    _setSaveStatus('unsaved');
-    if(!_unsToast){_unsToast=true;_saveToast('Error al guardar: '+(e&&e.message?e.message:e)+'. Los cambios quedan sin subir y se reintentará solo.');}
-    _scheduleRetry();
+    _setSaveStatus('unsaved',why==='perm'?'Sin subir · sin permiso':'');
+    if(!_unsToast){_unsToast=true;_saveToast(why==='perm'?'No tienes permiso para guardar en la nube. Los cambios quedan en este móvil: cierra sesión y vuelve a entrar.':'No se ha podido guardar ('+(why==='timeout'?'la nube no responde':why==='red'?'sin conexión o conexión inestable':(e&&e.message?e.message:e))+'). Los cambios quedan sin subir y se reintentará solo.');}
+    if(why!=='perm')_scheduleRetry(); // permission-denied / unauthenticated no se arreglan solos: sin reintento
   }
 }
-// Copia local del último estado no subido (se recupera al volver a abrir la app con la misma cuenta)
-function _pendWrite(){
-  if(_pendHold||!_uid||!_loadedOK)return;
-  try{localStorage.setItem(_PEND_KEY,JSON.stringify({uid:_uid,baseRev:_loadedRev,at:new Date().toISOString(),payload:_cloudPayload((Number(_loadedRev)||0)+1)}));}
-  catch(e){_saveToast('No se ha podido guardar una copia local','w');}
+function _saveErrWhy(e){
+  const c=String((e&&e.code)||'').replace('firestore/','');
+  if(c==='timeout')return 'timeout';
+  if(c==='permission-denied'||c==='unauthenticated')return 'perm';
+  return 'red';
 }
-function _pendRead(){try{const o=JSON.parse(localStorage.getItem(_PEND_KEY)||'null');return o&&typeof o==='object'&&o.payload&&typeof o.payload==='object'?o:null;}catch(e){return null;}}
-function _pendClear(){if(_pendHold||_dirty)return;try{const o=_pendRead();if(!o||o.uid===_uid)localStorage.removeItem(_PEND_KEY);}catch(e){}}
+// Sesión nueva o cerrada: se olvida todo lo de guardados de la anterior (un guardado colgado ya no bloquea ni escribe)
+function _saveReset(){
+  _saveGen++;_saveInFlight=false;_saveQueued=null;_ownLate=[];_saveWhy='';_dropOk=false;_pendCur=null;
+  clearTimeout(_retryTimer);_retryTimer=null;
+}
+// Copia local del último estado no subido (se recupera al volver a abrir la app con la misma cuenta). Una clave por cuenta.
+function _pendWrite(){
+  if(!_uid||!_loadedOK)return;
+  try{
+    const k=_pendKey(_uid);
+    // F1: si hay una copia anterior sin decidir (hoja cerrada sin elegir), se aparta y la edición nueva, más reciente, va encima
+    if(_pendCur&&_pendCur.uid===_uid){const raw=localStorage.getItem(k);if(raw&&!localStorage.getItem(_pendAnt(_uid))){let o=null;try{o=JSON.parse(raw);}catch(e){}if(o&&o.at===_pendCur.at)localStorage.setItem(_pendAnt(_uid),raw);}}
+    localStorage.setItem(k,JSON.stringify({uid:_uid,baseRev:_loadedRev,at:new Date().toISOString(),payload:_cloudPayload((Number(_loadedRev)||0)+1)}));
+  }catch(e){_saveToast('No se ha podido guardar una copia local','w');}
+}
+function _pendParse(raw,u){try{const o=JSON.parse(raw||'null');return o&&typeof o==='object'&&o.uid===u&&o.payload&&typeof o.payload==='object'?o:null;}catch(e){return null;}}
+function _pendRead(u){u=u||_uid;if(!u)return null;return _pendParse(localStorage.getItem(_pendKey(u)),u)||_pendParse(localStorage.getItem(_pendAnt(u)),u);}
+function _pendMigrate(u){ // clave única antigua → clave de esta cuenta, solo si es de esta cuenta
+  try{
+    const raw=localStorage.getItem(_PEND_OLD);if(!raw)return;
+    const o=_pendParse(raw,u);
+    if(o){if(!localStorage.getItem(_pendKey(u)))localStorage.setItem(_pendKey(u),raw);localStorage.removeItem(_PEND_OLD);}
+  }catch(e){}
+}
+function _pendClear(){
+  if(_dirty||!_uid)return;
+  try{
+    const k=_pendKey(_uid);
+    const o=_pendParse(localStorage.getItem(k),_uid);
+    if(_pendCur&&o&&o.at===_pendCur.at)return; // es la copia que aún no se ha decidido: no se borra al subir otra cosa
+    localStorage.removeItem(k);
+  }catch(e){}
+}
 // Al reabrir: hoja «Hay cambios sin subir». La copia local no se borra hasta que se elige o el guardado termina bien.
 function _pendSheet(p,match){
   const at=(function(){try{return new Date(p.at).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});}catch(e){return '';}})();
@@ -5989,22 +6045,28 @@ function _pendSheet(p,match){
     +'<button id="pdDl" class="btn-sec" onclick="_pendDownload()" style="margin-bottom:10px;width:100%">'+(match?'Descargar copia':'Descargar cambios sin subir')+'</button>'
     +'<button id="pdDis" class="btn-dang" onclick="_pendDiscard()">Descartar</button>');
 }
-function _pendDownload(){const p=_pendRead();if(p)_downloadBackup(p.payload,'deiros_cambios_sin_subir_'+String(p.at||'').slice(0,10)+'.json');}
+function _pendDownload(){const p=_pendCur||_pendRead();if(p)_downloadBackup(p.payload,'deiros_cambios_sin_subir_'+String(p.at||'').slice(0,10)+'.json');}
 function _pendDiscard(){
   if(!confirm('¿Descartar los cambios sin subir? No se podrán recuperar.'))return;
-  _pendHold=false;try{localStorage.removeItem(_PEND_KEY);}catch(e){}
+  try{
+    const o=_pendParse(localStorage.getItem(_pendKey(_uid)),_uid);
+    if(!_pendCur||(o&&o.at===_pendCur.at))localStorage.removeItem(_pendKey(_uid)); // si una edición más reciente ya la sustituyó, esa se queda
+    localStorage.removeItem(_pendAnt(_uid));
+  }catch(e){}
+  _pendCur=null;
   closeSheet();
 }
 function _pendRecover(){
-  const p=_pendRead();if(!p||p.uid!==_uid)return;
+  const p=_pendCur;if(!p||p.uid!==_uid)return;
   const d=p.payload;
   V=_mergePhotos(d.vehicles||[]);_invalidateRsCache();
   BF=d.bizFinances||[];OW=d.owners||[];CL=d.clients||[];RR=d.recurring||[];QT=d.quotes||[];
   AJ=_ajNorm(d.settings);
   _normalizeState();
-  _pendHold=false;
+  try{localStorage.removeItem(_pendAnt(_uid));}catch(e){}
+  _pendCur=null;
   closeSheet();
-  save(); // flujo normal: la copia local se borra solo cuando sube bien
+  save(); // flujo normal: la copia local se borra solo cuando sube bien (_pendClear)
   nav('dashboard');
 }
 // Reintento: 5 s, 15 s, 30 s, 60 s y después cada 2 min. Un solo temporizador a la vez; usa _saveInFlight vía _saveToCloud.
@@ -6015,11 +6077,12 @@ function _scheduleRetry(){
   _retryTimer=setTimeout(function(){_retryTimer=null;_retryNow();},s);
 }
 function _retryNow(){
-  if(!_saveFailed||!_dirty||_saveBlocked||!_uid)return;
+  if(!_saveFailed||!_dirty||_saveBlocked||!_uid||_saveWhy==='perm')return;
+  if(_saveInFlight||_saveTimer)return; // ya hay un guardado en curso o a punto de salir: si falla, él mismo programa el reintento (una sola escritura)
   _saveToCloud({retry:true});
 }
 function _retryKick(){
-  if(!_saveFailed)return;
+  if(!_saveFailed||_saveWhy==='perm')return;
   clearTimeout(_retryTimer);_retryTimer=null;
   _retryNow();
 }
@@ -13858,7 +13921,8 @@ document.addEventListener('DOMContentLoaded',()=>{
   });
 });
 
-function _logoutPending(){return _dirty||_saveInFlight||!!(_pendRead()&&_pendRead().uid===_uid);}
+function _doSignOut(){closeSheet();auth.signOut();} // ÚNICA salida de «Cerrar sesión»: al fusionar con #187 basta con que llame a _coThenSignOut
+function _logoutPending(){return _dirty||_saveInFlight||!!_pendRead();}
 async function _logoutUpload(){
   const b=document.getElementById('loUp'),m=document.getElementById('loMsg');
   if(!b||b.disabled)return;
@@ -13868,9 +13932,14 @@ async function _logoutUpload(){
   await idle();
   if(_dirty&&!_saveBlocked)await _saveToCloud({retry:true});
   await idle();
-  if(!_dirty&&!_saveBlocked&&!_saveFailed){closeSheet();auth.signOut();return;}
+  if(!_dirty&&!_saveBlocked&&!_saveFailed){_doSignOut();return;}
   b.disabled=false;b.textContent='Subir y cerrar sesión';
-  if(m)m.textContent='No se ha podido subir. Comprueba la conexión y vuelve a intentarlo.';
+  const why=_saveBlocked||_saveWhy==='conflict'?'Hay cambios hechos desde otro dispositivo: recarga la app o descarga una copia antes de cerrar sesión.'
+    :_saveWhy==='size'?'Los datos superan el límite de 1 MB: exporta una copia antes de cerrar sesión.'
+    :_saveWhy==='perm'?'Tu sesión no tiene permiso para guardar. Cierra sin subir y vuelve a entrar.'
+    :_saveWhy==='timeout'?'La nube no responde. Vuelve a intentarlo cuando haya mejor conexión.'
+    :'No se ha podido subir. Comprueba la conexión y vuelve a intentarlo.';
+  if(m)m.textContent=why;
 }
 function doLogout(){
   if(_logoutPending()){
@@ -13878,13 +13947,13 @@ function doLogout(){
     <div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:20px">Hay cambios que todavía no se han subido a la nube. Si cierras sesión ahora, no se subirán.</div>
     <div id="loMsg" role="alert" style="font-size:13px;color:var(--danger-text);line-height:1.5;margin-bottom:10px"></div>
     <button id="loUp" class="btn-pri" onclick="_logoutUpload()" style="margin-bottom:10px">Subir y cerrar sesión</button>
-    <button class="btn-dang" onclick="auth.signOut();closeSheet();" style="margin-bottom:10px">Cerrar sin subir</button>
+    <button class="btn-dang" onclick="_doSignOut()" style="margin-bottom:10px">Cerrar sin subir</button>
     <button class="btn-sec" onclick="closeSheet()" style="width:100%">Cancelar</button>`);
     return;
   }
   openSheet(`<div class="stitle">Cerrar sesión</div>
     <div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:20px">¿Seguro que quieres cerrar sesión? Tus datos están guardados en la nube.</div>
-    <button class="btn-dang" onclick="auth.signOut();closeSheet();" style="margin-bottom:10px">Cerrar sesión</button>
+    <button class="btn-dang" onclick="_doSignOut()" style="margin-bottom:10px">Cerrar sesión</button>
     <button class="btn-sec" onclick="closeSheet()" style="width:100%">Cancelar</button>`);
 }
 
@@ -14965,20 +15034,22 @@ async function generateQuotePDF(id){
 // ═══════════════════════════════════════════════════════════ BOOT
 auth.onAuthStateChanged(async user=>{
   if(user){
+    if(_uid&&_uid!==user.uid)_saveReset(); // cambio directo de cuenta: nada de la sesión anterior sigue en marcha
     _uid=user.uid;
     showLogin(false);
     showLoading(true);
     const _loadResult=await _loadFromCloud();
     if(_loadResult==='error')return;
+    _pendMigrate(_uid);
     const _pend=_pendRead();
-    let _pendMine=(_pend&&_pend.uid===_uid)?{p:_pend,match:Number(_pend.baseRev)===(Number(_loadedRev)||0)}:null; // copia local sin subir de esta cuenta (F1)
-    if(_pendMine&&!_pendMine.match){ // rev distinto: si la nube ya tiene este mismo estado (se subió justo al cerrar), se borra la copia en silencio
+    let _pendMine=_pend?{p:_pend,match:Number(_pend.baseRev)===(Number(_loadedRev)||0)}:null; // copia local sin subir de esta cuenta (F1)
+    if(_pendMine){ // si la nube ya tiene este mismo estado (se subió justo al cerrar, o se editó y se deshizo), se borra la copia en silencio
       try{
         const _sx=o=>{const c=Object.assign({},o);delete c.rev;delete c.updatedAt;return JSON.stringify(c);};
-        if(_sx(_pend.payload)===_sx(_cloudPayload(0))){localStorage.removeItem(_PEND_KEY);_pendMine=null;}
+        if(_sx(_pend.payload)===_sx(_cloudPayload(0))){localStorage.removeItem(_pendKey(_uid));localStorage.removeItem(_pendAnt(_uid));_pendMine=null;_pendCur=null;}
       }catch(e){}
     }
-    if(_pendMine)_pendHold=true;
+    _pendCur=_pendMine?_pendMine.p:null;
     _rvMigrate(); // #139
     if((await _qtAutoRejectBoot())==='error')return; // presupuestos pendientes con el inicio ya pasado → «Rechazado»
     V.forEach(v=>{v.color=v.vtype==='managed'?COLOR_MAN:COLOR_OWN;});
@@ -15003,7 +15074,8 @@ auth.onAuthStateChanged(async user=>{
     if(_dirty)_pendWrite(); // cambios sin subir: copia local antes de vaciar V, BF…
     clearTimeout(_saveTimer);
     _saveTimer=null;
-    _dirty=false;_dirtySeq=0;_saveFailed=false;_unsToast=false;_retryN=0;clearTimeout(_retryTimer);_retryTimer=null;_pendHold=false;
+    _saveReset();
+    _dirty=false;_dirtySeq=0;_saveFailed=false;_unsToast=false;_retryN=0;
     _loadedOK=false;
     _loadedRev=0;
     _holdCloudWrite=false;
