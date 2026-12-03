@@ -15290,12 +15290,13 @@ function _qtBooking(q){
   if(!v||!q.num||!q.startDate)return null;
   return (v.bookings||[]).find(b=>b&&b.startDate===q.startDate&&typeof b.notes==='string'&&(b.notes===p||b.notes.startsWith(p+' · ')))||null;
 }
-// Al convertir un presupuesto: si falta la fecha de nacimiento (única que bloquea hoy), un diálogo de la app
-// (mismo estilo que .d-dlg, no alert) pide solo lo que falta. Obligatorio: nacimiento (y el nombre si no hay ficha
-// ni nombre en el presupuesto). Opcionales, los que el contrato usa y aún no están: DNI/NIE, teléfono, domicilio,
-// nº de permiso y caducidad (_CL_NEED salvo nacimiento). Al confirmar se guardan en la ficha (mismos campos y
-// formato que la ficha) y se sigue la conversión, sin volver a pulsar. Cancelar no crea nada. Si ya está lo
-// obligatorio, no sale el diálogo. Homónimos sin ficha enlazada: no se crea otra ficha (misma lógica que _clFind).
+// Al convertir un presupuesto: si falta la fecha de nacimiento o el DNI/NIE, un diálogo de la app
+// (mismo estilo que .d-dlg, no alert) pide solo lo que falta. Obligatorio: nacimiento y DNI/NIE (y el nombre si no
+// hay ficha ni nombre en el presupuesto). El DNI se valida como en la ficha: no vacío, en mayúsculas (no hay
+// comprobación de letra). Opcionales, los que el contrato usa y aún no están: teléfono, domicilio, nº de permiso
+// y caducidad (_CL_NEED salvo nacimiento y DNI). Al confirmar se guardan en la ficha (mismos campos y formato
+// que la ficha) y se sigue la conversión, sin volver a pulsar. Cancelar no crea nada. Si ya está lo obligatorio,
+// no sale el diálogo. Homónimos sin ficha enlazada: no se crea otra ficha (misma lógica que _clFind).
 function _qtConvClose(){const d=document.getElementById('qtConvDlg');if(d)d.remove();const m=document.getElementById('qtConvMsg');if(m)m.remove();}
 function _qtConvMsg(t){
   _qtConvClose();
@@ -15316,7 +15317,8 @@ function _qtConvMissing(cl,q){
   const need=[];
   if(!(String((cl&&cl.name)||'').trim()||String((q&&q.clientName)||'').trim()))need.push(['name','Nombre completo']);
   if(!String(d.birthdate||'').trim())need.push(['birthdate','Fecha de nacimiento']);
-  const opt=_CL_NEED.filter(x=>x[0]!=='birthdate'&&!String(d[x[0]]||'').trim());
+  if(!String(d.dni||'').trim())need.push(['dni','DNI/NIE']);
+  const opt=_CL_NEED.filter(x=>x[0]!=='birthdate'&&x[0]!=='dni'&&!String(d[x[0]]||'').trim());
   return {need:need,opt:opt};
 }
 function _qtConvAsk(id,q,cl,miss){
@@ -15331,7 +15333,7 @@ function _qtConvAsk(id,q,cl,miss){
   };
   let body='<div role="dialog" aria-modal="true" aria-labelledby="qtConvTit">'
     +'<h3 id="qtConvTit">Faltan datos del cliente</h3>'
-    +'<p>Para crear el alquiler hace falta la fecha de nacimiento (edad mínima: 26 años cumplidos en la fecha de inicio). Los demás datos sirven para el contrato y son opcionales.</p>';
+    +'<p>Para crear el alquiler hacen falta la fecha de nacimiento (edad mínima: 26 años cumplidos en la fecha de inicio) y el DNI/NIE. Los demás datos sirven para el contrato y son opcionales.</p>';
   miss.need.forEach(x=>{body+=inp(x[0],x[1]+' (obligatorio)',x[0]==='birthdate'?'date':'text');});
   if(miss.opt.length){
     const lbl={dni:'DNI/NIE',phone:'Teléfono',address:'Domicilio',license:'Nº permiso',licenseExp:'Caducidad del permiso'};
@@ -15349,7 +15351,7 @@ function _qtConvAsk(id,q,cl,miss){
   d.addEventListener('click',function(e){if(e.target===d)_qtConvClose();});
   d.querySelector('#qtConvCancel').onclick=function(){_qtConvClose();};
   d.querySelector('#qtConvOk').onclick=function(){_qtConvApply(id);};
-  const first=d.querySelector('#qtConv_birthdate')||d.querySelector('#qtConv_name')||d.querySelector('input');
+  const first=d.querySelector('#qtConvDlg input');
   if(first)setTimeout(function(){first.focus();},50);
 }
 function _qtConvApply(id){
@@ -15357,16 +15359,18 @@ function _qtConvApply(id){
   const err=document.getElementById('qtConvErr');
   const show=t=>{if(err){err.hidden=false;err.textContent=t;}};
   const val=k=>{const el=document.getElementById('qtConv_'+k);return el?String(el.value||'').trim():'';};
-  const nac=val('birthdate');
+  const found=_qtConvClient(q);
+  const nac=val('birthdate')||(found.cl&&String(found.cl.birthdate||'').trim())||'';
   if(!nac){show('La fecha de nacimiento es obligatoria para comprobar la edad mínima (26 años).');return;}
   const age=_clAge(nac,q.startDate);
   if(age==null){show('La fecha de nacimiento no es válida.');return;}
   if(age<26){show('Menor de 26 en la fecha de inicio: no se puede alquilar.');return;}
-  const found=_qtConvClient(q);
+  const dni=(val('dni')||(found.cl&&found.cl.dni)||'').trim();
+  if(!dni){show('El DNI/NIE es obligatorio.');return;}
   const name=val('name')||(found.cl&&found.cl.name)||q.clientName||'';
-  if(!name&&!val('dni')){show('Indica el nombre del cliente.');return;}
-  const d={id:found.cl?found.cl.id:'',name:name,birthdate:nac};
-  ['dni','phone','address','license','licenseExp'].forEach(k=>{const n=val(k);if(n)d[k]=n;});
+  if(!name){show('Indica el nombre del cliente.');return;}
+  const d={id:found.cl?found.cl.id:'',name:name,birthdate:nac,dni:dni};
+  ['phone','address','license','licenseExp'].forEach(k=>{const n=val(k);if(n)d[k]=n;});
   const cl=_clUpsert(d);
   if(!cl){show('No se ha podido guardar la ficha del cliente.');return;}
   if(!String(q.clientName||'').trim()&&cl.name)q.clientName=cl.name;

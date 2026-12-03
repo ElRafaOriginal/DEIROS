@@ -1,6 +1,6 @@
-# Convertir presupuesto en alquiler: si falta la fecha de nacimiento, un diálogo de la app (no alert)
-# pide solo lo que falta; al confirmar se guarda en la ficha y se crea el alquiler. Obligatorio: nacimiento
-# (y el nombre si no hay ficha ni nombre). Opcionales: DNI/NIE, teléfono, domicilio, nº y caducidad del permiso.
+# Convertir presupuesto en alquiler: si falta la fecha de nacimiento o el DNI/NIE, un diálogo de la app (no alert)
+# pide solo lo que falta; al confirmar se guarda en la ficha y se crea el alquiler. Obligatorio: nacimiento y
+# DNI/NIE (y el nombre si no hay ficha ni nombre). Opcionales: teléfono, domicilio, nº y caducidad del permiso.
 # Si ya está lo obligatorio, no sale el diálogo. Menor de 26 o Cancelar: no se crea nada.
 # Datos de prueba marcados PRUEBA. Uso: python3 tests/test_convertir_datos.py
 import sys,os,copy
@@ -18,6 +18,8 @@ def datos():
         {'id':'cmenor','name':'Pablo PRUEBA Menor','dni':'00000013J','phone':'600 000 013',
          'birthdate':'2002-01-01','rating':0,'bookingIds':[]},
         {'id':'csin2','name':'Marta PRUEBA Cancelar','dni':'','phone':'','birthdate':'','rating':0,'bookingIds':[]},
+        {'id':'csindni','name':'Elena PRUEBA Sin DNI','dni':'','phone':'600 000 015',
+         'birthdate':'1982-04-18','address':'C/ PRUEBA 15, Pinto','rating':0,'bookingIds':[]},
     ]
     def qt(i,clid,cname,start=20,**k):
         q={'id':i,'num':'PRE-2026-%s'%i.upper(),'vehicleId':'v1','clientName':cname,'clientId':clid,
@@ -30,6 +32,7 @@ def datos():
         qt('qmenor','cmenor','Pablo PRUEBA Menor',28),
         qt('qsin2','csin2','Marta PRUEBA Cancelar',32),
         qt('qsolo','','Walter PRUEBA Solo nombre',36),
+        qt('qdni','csindni','Elena PRUEBA Sin DNI',40),
     ]
     return D
 
@@ -103,18 +106,44 @@ with H.playwright() as p:
     chk(J("V.find(v=>v.id==='v1').bookings.some(b=>b.id==='%s'&&b.clientName==='Luis PRUEBA Sin fecha')"%bid),'El alquiler lleva el nombre del cliente')
     chk(J(NW)==w0+1,'Se guarda en la nube (data/main) por el camino de siempre',J(NW)-w0)
 
-    print('── 2. Ya tiene todo: no sale el diálogo ──')
+    print('── 2. Falta solo el DNI: sale el diálogo y no deja confirmar vacío ──')
+    n0=J(NB);w0=J(NW);J("window.__CF=[];window.__AL=[]")
+    ficha(pg,'qdni')
+    pg.locator('#PC .qt-acts button:has-text("Convertir en alquiler")').click();W(500)
+    fields=J("[...document.querySelectorAll('#qtConvDlg input')].map(i=>i.id.replace('qtConv_',''))")
+    chk(J("!!document.getElementById('qtConvDlg')") and not J("window.__AL"),
+        'Con fecha pero sin DNI/NIE sale el diálogo (no un alert)',fields)
+    chk('dni' in fields and 'birthdate' not in fields,'Pide el DNI y no la fecha: la ficha ya la tiene',fields)
+    chk('name' not in fields,'No pide el nombre: el presupuesto ya lo tiene',fields)
+    pg.locator('#qtConvOk').click();W(200)
+    err=J("document.getElementById('qtConvErr')&&document.getElementById('qtConvErr').textContent")
+    chk(err and 'DNI/NIE' in err and 'obligatorio' in err.lower() and J(NB)==n0 and not J(Q('qdni')+".bookingId"),
+        'Con el DNI vacío, Convertir avisa en el diálogo y no crea el alquiler',err)
+    chk(J("!!document.getElementById('qtConvDlg')") and (J(CL('csindni')+".dni||''") or '')=='',
+        'El diálogo sigue abierto y no se escribe un DNI vacío en la ficha')
+    J("document.getElementById('qtConv_dni').value='00000015S'")
+    pg.locator('#qtConvOk').click();W(1400)
+    bid=J(Q('qdni')+".bookingId")
+    chk(not J("!!document.getElementById('qtConvDlg')") and not J("window.__CF.length"),
+        'Al escribir el DNI se cierra el diálogo y no pide un segundo confirm')
+    chk(J(NB)==n0+1 and bid and J(Q('qdni')+".status")=='convertido','Se crea el alquiler una vez relleno el DNI',bid)
+    cl=J(CL('csindni'))
+    chk(cl and cl.get('dni')=='00000015S' and cl.get('birthdate')=='1982-04-18',
+        'El DNI se guarda en la ficha (mayúsculas, como en la ficha) y la fecha no se toca',[cl.get('dni'),cl.get('birthdate')] if cl else None)
+    chk(J(NW)==w0+1,'Se guarda en la nube por el camino de siempre',J(NW)-w0)
+
+    print('── 3. Ya tiene todo: no sale el diálogo ──')
     n0=J(NB);J("window.__CF=[];window.__AL=[]")
     ficha(pg,'qfull')
     pg.locator('#PC .qt-acts button:has-text("Convertir en alquiler")').click();W(1400)
     chk(not J("!!document.getElementById('qtConvDlg')") and not J("!!document.getElementById('qtConvMsg')"),
-        'Con la ficha completa (fecha incluida) no sale el diálogo ni el aviso')
+        'Con la ficha completa (fecha y DNI) no sale el diálogo ni el aviso')
     chk(any('Convertir este presupuesto' in m for m in J("window.__CF")),'Sí pide el confirm de siempre',J("window.__CF"))
     bid=J(Q('qfull')+".bookingId")
     chk(J(NB)==n0+1 and bid and J(Q('qfull')+".status")=='convertido','Se convierte el presupuesto de la ficha completa',bid)
     chk(J(CL('cfull')+".birthdate")=='1980-01-15','No se altera la fecha que ya tenía')
 
-    print('── 3. Menor de 26: no se crea el alquiler ──')
+    print('── 4. Menor de 26: no se crea el alquiler ──')
     # 3a. La ficha ya tiene una fecha que da menos de 26
     n0=J(NB);J("window.__CF=[];window.__AL=[]")
     ficha(pg,'qmenor');pg.locator('#PC .qt-acts button:has-text("Convertir en alquiler")').click();W(500)
@@ -135,7 +164,7 @@ with H.playwright() as p:
         'El diálogo sigue abierto y no se ha creado el alquiler')
     chk(J(CL('csin2')+".birthdate||''")==birth0,'No se guarda en la ficha una fecha que no permite alquilar',J(CL('csin2')+".birthdate"))
 
-    print('── 4. Cancelar no crea nada ──')
+    print('── 5. Cancelar no crea nada ──')
     n0=J(NB);w0=J(NW);J("window.__CF=[]")
     # el diálogo de qsin2 sigue abierto
     pg.locator('#qtConvCancel').click();W(300)
@@ -145,11 +174,12 @@ with H.playwright() as p:
     chk((J(CL('csin2')+".birthdate||''") or '')=='','Cancelar no escribe la fecha en la ficha')
     chk(J(NW)==w0 and not J("window.__CF.length"),'Cancelar no guarda ni pide confirm')
 
-    print('── 5. Presupuesto solo con nombre: crea la ficha y convierte ──')
+    print('── 6. Presupuesto solo con nombre: crea la ficha y convierte ──')
     n0=J(NB);nc0=J("CL.length")
     ficha(pg,'qsolo');pg.locator('#PC .qt-acts button:has-text("Convertir en alquiler")').click();W(400)
-    chk(J("!!document.getElementById('qtConvDlg')") and 'birthdate' in J("[...document.querySelectorAll('#qtConvDlg input')].map(i=>i.id.replace('qtConv_',''))"),
-        'Sin ficha (solo el nombre del presupuesto) el diálogo pide la fecha')
+    fields=J("[...document.querySelectorAll('#qtConvDlg input')].map(i=>i.id.replace('qtConv_',''))")
+    chk(J("!!document.getElementById('qtConvDlg')") and 'birthdate' in fields and 'dni' in fields,
+        'Sin ficha (solo el nombre del presupuesto) el diálogo pide la fecha y el DNI',fields)
     J("document.getElementById('qtConv_birthdate').value='1978-03-20'")
     J("document.getElementById('qtConv_dni').value='00000014Z'")
     pg.locator('#qtConvOk').click();W(1400)
@@ -160,7 +190,7 @@ with H.playwright() as p:
         'Se crea la ficha con la fecha y el DNI (mismos campos que la ficha)',cl)
     chk(cl and bid in (cl.get('bookingIds') or []),'El alquiler queda enlazado a la ficha nueva')
 
-    print('── 6. Móvil 390 px y escritorio 1280 px, claro y oscuro; botones de 44 px ──')
+    print('── 7. Móvil 390 px y escritorio 1280 px, claro y oscuro; botones de 44 px ──')
     ctx.close()
     # Cliente sin fecha, presupuesto nuevo en cada apertura, solo para ver el diálogo
     for theme,w,h,tag in (('dark',390,844,'móvil oscuro'),('light',390,844,'móvil claro'),
