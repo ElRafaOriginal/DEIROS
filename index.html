@@ -5,7 +5,7 @@
 <!-- CSP por meta (GitHub Pages no manda cabecera). 'unsafe-inline' en script-src y style-src: la app usa cientos de onclick/oninput y scripts/estilos en línea;
      no hay nonce porque habría que reescribirla. 'wasm-unsafe-eval' = onnxruntime (matrículas); blob: = service worker e import() del detector. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://*.googleapis.com wss://*.googleapis.com https://www.gstatic.com https://waygo-fleet.firebaseapp.com https://raw.githubusercontent.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self' blob:; frame-src 'self' https://waygo-fleet.firebaseapp.com; manifest-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'"/>
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <meta name="theme-color" content="#0D0D0D"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
@@ -852,16 +852,17 @@ select option{background:var(--bg);}
 .ck-a button:active{transform:scale(.97);}
 .ck-l{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);font-family:var(--mono);font-size:11px;color:var(--text2);}
 /* ══ PR C · Sistema de diseño de deiros.net: escala tipográfica cerrada y componentes genéricos (prefijo d-) ══
-   Escala: 11 · 12 · 13 · 14 · 15 · 16 · 17 · 20 · 22 · 28 · 32 px y Doto 36 · 48 · 64. Nada por debajo de 11 px (excepción: ejes SVG de las gráficas).
+   Escala: 12 · 13 · 14 · 15 · 16 · 17 · 20 · 22 · 28 · 32 px y Doto 36 · 48 · 64. Nada por debajo de 12 px (excepción: ejes SVG de las gráficas).
    Alias de las PR A/B: comparten la MISMA regla, definida en su sitio para no alterar la cascada:
    .d-card.xl=.dh-card · .d-n=.dh-big · .d-acc=.dh-yr · .d-sec=.dh-sec · .d-sh=.dh-sh (.rk-sh .vk-sh) · .d-list=.dh-list (.vr-l) · .d-row=.dh-row (.ag-row)
    · .d-seg=.dh-seg · .d-bar=.dh-bar · .d-ib=.dh-rb. Las pantallas nuevas usan solo los d-*. */
-:root{--fs-h1:32px;--fs-h2:28px;--fs-h3:22px;--fs-h4:17px;--fs-bar:20px;--fs-body:15px;--fs-meta:13px;--fs-lbl:12px;--fs-min:11px;
+:root{--fs-h1:32px;--fs-h2:28px;--fs-h3:22px;--fs-h4:17px;--fs-bar:20px;--fs-body:15px;--fs-meta:13px;--fs-lbl:12px;--fs-min:12px;
   --fs-n1:64px;--fs-n2:48px;--fs-n3:36px;--sp-sec:40px;--sp-card:24px;--sp-card-s:20px;--gap-card:12px;--row-h:64px;--r-cell:10px;}
-/* Escala · mínimo 11 px: clases de las PR anteriores y estilos en línea (salvo la tabla de la agenda de escritorio) */
+/* Escala · mínimo 12 px: clases de las PR anteriores, el resto de etiquetas que aún estaban a 8–11 px, y estilos en línea (también la agenda) */
 .fl,.kl,.fb2,.pb,.cwd,.wiz-lbl,.fleet-tbl th,.desk-nav-label,.desk-logo-sub,.ni-lbl,.dh-mg span,.dh-now .chip,.ag-row .chip,.ag-wk th,.ag-wk th.ag-vh .q,.ag-vp,.bk-tot span,.bk-tr2 .q,.cal-m .q,.cal-wd,.cal-mp .q,.ck-t .q{font-size:var(--fs-min);}
 .ni-lbl{letter-spacing:.02em;}
-:is([style*="font-size:8px"],[style*="font-size:9px"],[style*="font-size:9.5px"],[style*="font-size:10px"],[style*="font-size:10.5px"]):not(.agenda-table *){font-size:var(--fs-min)!important;}
+:is([style*="font-size:8px"],[style*="font-size:9px"],[style*="font-size:9.5px"],[style*="font-size:10px"],[style*="font-size:10.5px"],[style*="font-size:11px"],[style*="font-size:11.5px"]){font-size:var(--fs-min)!important;}
+.ts,.desk-page-sub,.sl,.sec,.lbl,.bdate,.wiz-dot,.ni-new.lg,.spec .dh-sub,.dh-act .q,.dh-plh .q,.dh-leg,.ag-rng .q,.ag-dh .q,.ag-free .q,.ag-leg,.bk-km,.bk-km .q,.bk-q,.bk-sm,.bk-vv,.cal-lg,.ck-t i span,.ck-l,.spec.cl-gs>div,.ac-th .mas,.ph-t .phr,.ph-t .l,.mt-tag,.cp-g figcaption,.bdl,.manpill,.vk-ln .q{font-size:var(--fs-min)!important;}
 /* Campos: cifras, fechas, horas, matrículas y teléfonos en mono; 16 px también con tamaño en línea (móvil); fechas que no desbordan; flecha propia en los select */
 input[type=date],input[type=time],input[type=month],input[type=number],input[type=tel],input[inputmode=decimal],input[inputmode=numeric]{font-family:var(--mono)!important;}
 input[type=date],input[type=time],input[type=month]{min-width:0;max-width:100%;}
@@ -1791,8 +1792,8 @@ label.btn-sec.aj-up{width:100%;}
 .gx-ck input:disabled~.f{opacity:.2;}
 /* #172 Matrículas tapadas al «Enviar fotos»: etiqueta bajo cada foto (texto + icono) y editor de recuadros; todo ≥ 44 px */
 .mt-c{display:grid;gap:4px;min-width:0;align-content:start;}
-.mt-tag{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:44px;padding:0 3px;border:1px solid var(--border2);border-radius:10px;font-family:var(--mono);font-size:10px;letter-spacing:0;text-transform:uppercase;color:var(--text2);white-space:nowrap;overflow:hidden;}
-.mt-tag span{overflow:hidden;text-overflow:ellipsis;}
+.mt-tag{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:44px;padding:0 3px;border:1px solid var(--border2);border-radius:10px;font-family:var(--mono);font-size:10px;letter-spacing:0;text-transform:uppercase;color:var(--text2);white-space:normal;overflow:hidden;}
+.mt-tag span{min-width:0;flex:1;overflow:hidden;text-align:center;line-height:1.2;overflow-wrap:anywhere;}
 .mt-tag .ico{flex:none;width:12px;height:12px;}
 .mt-tag.t{color:var(--text);}
 .mt-tag.w{border:1.5px solid var(--amber);color:var(--amber);background:var(--acc-s);font-weight:600;}
