@@ -6181,7 +6181,7 @@ function _emptyCloudState(){
   V=[];BF=[];OW=[];CL=[];RR=[];QT=[];AJ=_ajNorm(); // #139
   _invalidateRsCache();
 }
-function _saveToast(text,bg){
+function _saveToast(text,bg,act){
   const prev=document.getElementById('deirosSaveToast');if(prev)prev.remove();
   const toast=document.createElement('div');
   // Aviso de cristal: error (rojo) o, si se pasa color, advertencia (acento)
@@ -6190,8 +6190,9 @@ function _saveToast(text,bg){
   toast.setAttribute('role','alert');
   toast.innerHTML=ico(bg==='ok'?'check-circle':'alert','20');
   const _tx=document.createElement('span');_tx.className='grow';_tx.textContent=text;toast.appendChild(_tx);
+  if(act&&act.t){const _a=document.createElement('div');_a.className='acts';const _b=document.createElement('button');_b.type='button';_b.className='btn-sec';_b.textContent=act.t;_b.onclick=function(){toast.remove();act.fn();};_a.appendChild(_b);toast.appendChild(_a);} // A5b
   document.body.appendChild(toast);
-  setTimeout(()=>{if(toast.parentNode)toast.remove();},6000);
+  setTimeout(()=>{if(toast.parentNode)toast.remove();},act?12000:6000);
 }
 function _showLoadError(){
   const ls=document.getElementById('loadingScreen');
@@ -6206,10 +6207,224 @@ function _showLoadError(){
     +'</div>';
 }
 
+// ── A5b: historial archivado en users/{uid}/data/archive_YYYY (fuera de data/main; aprobado por Rafael el 03/12/2026).
+// Lo archivado se mezcla en memoria (V, BF, QT) para que informes, liquidaciones, Excel y la copia v4 lo sigan viendo, y se apunta
+// en mapas aparte por id (sin campos nuevos en los objetos): el formato de data/main y el de la copia v4 no cambian.
+// Se escribe en la MISMA transacción que data/main (_saveToCloudBody): o se guardan archivo y main recortado, o nada.
+let _ARCH={b:new Map(),f:new Map(),bf:new Map(),q:new Map()},_archSaved={},_archDocs={},_archOrph={},_archState='ok';
+// F1: guardados con años de archivo que vencieron por tiempo ({rev,at,ys}). Si uno llega tarde a la nube (main con ese rev y esa hora),
+// el siguiente guardado lo detecta y reescribe esos años con lo que hay en memoria en la misma transacción: ni duplicados ni resucitados.
+let _archLate=[];
+function _archReset(){_ARCH={b:new Map(),f:new Map(),bf:new Map(),q:new Map()};_archSaved={};_archDocs={};_archOrph={};_archState='ok';_archLate=[];}
+function _archRef(u,y){return db.collection('users').doc(u).collection('data').doc('archive_'+y);}
+function _archClosed(b){return !!(b&&(b.returned||b.cancelled));}
+function _archLinked(f,b){return !!(f&&b&&(f.bookingId===b.id||f._bookingId===b.id||(Array.isArray(b.financeIds)&&b.financeIds.indexOf(f.id)>=0)||(b.financeId&&b.financeId===f.id)));}
+function _archDate(s){s=String(s||'').slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(s)?s:'';}
+function _archSer(d){d=d||{};return JSON.stringify({vehicles:d.vehicles||[],bizFinances:d.bizFinances||[],quotes:d.quotes||[]});}
+function _archCount(){return _ARCH.b.size+_ARCH.f.size+_ARCH.bf.size+_ARCH.q.size;}
+// Reapertura y borrados: un alquiler archivado que ya no está devuelto ni cancelado vuelve a main con sus movimientos;
+// un presupuesto que vuelve a «pendiente», también. Lo que ya no existe sale del mapa. Un movimiento nuevo ligado a un alquiler archivado va con él.
+function _archNorm(){
+  if(!_archCount())return;
+  const live={b:new Set(),f:new Set(),bf:new Set(),q:new Set()};
+  (V||[]).forEach(v=>{
+    const fin=Array.isArray(v&&v.finances)?v.finances:[];
+    fin.forEach(f=>{if(f)live.f.add(f.id);});
+    (Array.isArray(v&&v.bookings)?v.bookings:[]).forEach(b=>{
+      if(!b)return;live.b.add(b.id);
+      if(!_ARCH.b.has(b.id))return;
+      const y=_ARCH.b.get(b.id);
+      if(!_archClosed(b)){_ARCH.b.delete(b.id);fin.forEach(f=>{if(_archLinked(f,b))_ARCH.f.delete(f.id);});}
+      else fin.forEach(f=>{if(_archLinked(f,b)&&!_ARCH.f.has(f.id))_ARCH.f.set(f.id,y);});
+    });
+  });
+  (BF||[]).forEach(e=>{if(e)live.bf.add(e.id);});
+  (QT||[]).forEach(q=>{if(!q)return;live.q.add(q.id);if(q.status==='pendiente')_ARCH.q.delete(q.id);});
+  ['b','f','bf','q'].forEach(k=>{[..._ARCH[k].keys()].forEach(id=>{if(!live[k].has(id))_ARCH[k].delete(id);});});
+}
+// Documentos de archivo tal y como deben quedar según lo que hay en memoria ({año: {year,vehicles,bizFinances,quotes}})
+function _archBuild(){
+  const out={},vm={};
+  const Y=y=>out[y]||(out[y]={year:Number(y),vehicles:[],bizFinances:[],quotes:[]});
+  const VE=(y,v)=>{const k=y+'|'+v.id;if(!vm[k]){vm[k]={id:v.id,name:v.name||'',plate:v.plate||'',bookings:[],finances:[]};Y(y).vehicles.push(vm[k]);}return vm[k];};
+  (V||[]).forEach(v=>{
+    if(!v)return;
+    (Array.isArray(v.bookings)?v.bookings:[]).forEach(b=>{const y=b&&_ARCH.b.get(b.id);if(y)VE(y,v).bookings.push(b);});
+    (Array.isArray(v.finances)?v.finances:[]).forEach(f=>{const y=f&&_ARCH.f.get(f.id);if(y)VE(y,v).finances.push(f);});
+  });
+  (BF||[]).forEach(e=>{const y=e&&_ARCH.bf.get(e.id);if(y)Y(y).bizFinances.push(e);});
+  (QT||[]).forEach(q=>{const y=q&&_ARCH.q.get(q.id);if(y)Y(y).quotes.push(q);});
+  Object.keys(_archOrph).forEach(y=>{(_archOrph[y]||[]).forEach(o=>Y(y).vehicles.push(o));}); // coches que ya no están en main: se conservan tal cual
+  return out;
+}
+// Años de archivo que hay que escribir (cambiados desde lo último leído o guardado). Nunca si el archivo no se pudo cargar.
+function _archDirty(){
+  if(_archState!=='ok')return {};
+  _archNorm();
+  const b=_archBuild(),out={};
+  new Set(Object.keys(_archSaved).concat(Object.keys(b))).forEach(y=>{
+    const d=b[y]||{year:Number(y),vehicles:[],bizFinances:[],quotes:[]},s=_archSer(d);
+    if(s!==_archSaved[y])out[y]=s;
+  });
+  return out;
+}
+// Mezcla documentos de archivo en memoria. Id repetido: gana el que ya está (main). setSaved: son lo que hay en la nube.
+function _archMerge(docs,setSaved){
+  const ids={b:new Set(),f:new Set(),bf:new Set(),q:new Set()};
+  (V||[]).forEach(v=>{if(!v)return;(v.bookings||[]).forEach(b=>b&&ids.b.add(b.id));(v.finances||[]).forEach(f=>f&&ids.f.add(f.id));});
+  (BF||[]).forEach(e=>e&&ids.bf.add(e.id));(QT||[]).forEach(q=>q&&ids.q.add(q.id));
+  const L=x=>Array.isArray(x)?x:[],P=(arr,x)=>arr.push(x);
+  Object.keys(docs||{}).sort().forEach(y=>{
+    const d=docs[y]||{};
+    if(setSaved){_archSaved[y]=_archSer(d);_archDocs[y]=d;}
+    L(d.vehicles).forEach(ve=>{
+      if(!ve)return;
+      const v=(V||[]).find(x=>x&&x.id===ve.id);
+      if(!v){(_archOrph[y]||(_archOrph[y]=[])).push(ve);return;}
+      if(!Array.isArray(v.bookings))v.bookings=[];
+      if(!Array.isArray(v.finances))v.finances=[];
+      L(ve.bookings).forEach(b=>{if(!b||ids.b.has(b.id))return;ids.b.add(b.id);P(v.bookings,b);_ARCH.b.set(b.id,y);});
+      L(ve.finances).forEach(f=>{if(!f||ids.f.has(f.id))return;ids.f.add(f.id);P(v.finances,f);_ARCH.f.set(f.id,y);});
+    });
+    L(d.bizFinances).forEach(e=>{if(!e||ids.bf.has(e.id))return;ids.bf.add(e.id);P(BF,e);_ARCH.bf.set(e.id,y);});
+    L(d.quotes).forEach(q=>{if(!q||ids.q.has(q.id))return;ids.q.add(q.id);P(QT,q);_ARCH.q.set(q.id,y);});
+  });
+  // id repetido en main y archivo: gana main y el año se reescribe sin él en el siguiente guardado
+}
+// F3: importar una copia que no trae nada de lo archivado (p. ej. hecha con una versión sin archivado) no borra el archivo: se conserva y se avisa
+function _archImportKeep(data){
+  if(_archState!=='ok'||!_archCount())return null;
+  const ids=new Set(),A=(x=>Array.isArray(x)?x:[]);
+  A(data.vehicles).forEach(v=>{if(!v)return;A(v.bookings).forEach(x=>x&&ids.add(x.id));A(v.finances).forEach(x=>x&&ids.add(x.id));});
+  A(data.bizFinances).forEach(x=>x&&ids.add(x.id));A(data.quotes).forEach(x=>x&&ids.add(x.id));
+  if([..._ARCH.b.keys(),..._ARCH.f.keys(),..._ARCH.bf.keys(),..._ARCH.q.keys()].some(id=>ids.has(id)))return null; // la copia trae lo archivado: lo sustituye
+  return _archBuild();
+}
+function _archImportAfter(k){
+  if(!k)return;
+  const bf=new Set(),q=new Set();Object.keys(k).forEach(y=>{k[y].bizFinances.forEach(x=>bf.add(x.id));k[y].quotes.forEach(x=>q.add(x.id));});
+  BF=(BF||[]).filter(x=>!(x&&bf.has(x.id)));QT=(QT||[]).filter(x=>!(x&&q.has(x.id)));
+  _ARCH={b:new Map(),f:new Map(),bf:new Map(),q:new Map()};_archOrph={};_archMerge(k,false);
+  _saveToast('La copia no trae el historial archivado: se conserva el que ya había en la nube.','w');
+}
+// Al cargar: se listan los documentos archive_YYYY de esta cuenta (8 s como mucho). Si falla, la app entra con main y no se escribe ningún archivo.
+async function _archLoad(u){
+  let snap;
+  try{snap=await Promise.race([db.collection('users').doc(u).collection('data').get(),new Promise((_,rj)=>setTimeout(()=>rj(new Error('timeout')),8000))]);}
+  catch(e){
+    if(u!==_uid)return;
+    _archState='error';console.warn('[archivo] no cargado:',e&&e.message);
+    _saveToast('No se ha podido cargar el historial archivado. Los informes de años archivados pueden salir incompletos.','w');
+    return;
+  }
+  if(u!==_uid)return;
+  const docs={};
+  (snap.docs||[]).forEach(x=>{const m=/^archive_(\d{4})$/.exec(x.id);if(m)docs[m[1]]=x.data()||{};});
+  _archMerge(docs,true);
+}
+// JSON importable (claves de la copia v4) con lo archivado de docs recolocado en su sitio
+function _archInline(payload,docs){
+  const o=JSON.parse(JSON.stringify(payload||{}));
+  if(!Array.isArray(o.vehicles))o.vehicles=[];if(!Array.isArray(o.bizFinances))o.bizFinances=[];if(!Array.isArray(o.quotes))o.quotes=[];
+  const has=(arr,id)=>arr.some(x=>x&&x.id===id);
+  Object.keys(docs||{}).sort().forEach(y=>{
+    const d=docs[y]||{};
+    (d.vehicles||[]).forEach(ve=>{
+      const v=o.vehicles.find(x=>x&&x.id===ve.id);if(!v)return;
+      if(!Array.isArray(v.bookings))v.bookings=[];if(!Array.isArray(v.finances))v.finances=[];
+      (ve.bookings||[]).forEach(b=>{if(b&&!has(v.bookings,b.id))v.bookings.push(b);});
+      (ve.finances||[]).forEach(f=>{if(f&&!has(v.finances,f.id))v.finances.push(f);});
+    });
+    (d.bizFinances||[]).forEach(e=>{if(e&&!has(o.bizFinances,e.id))o.bizFinances.push(e);});
+    (d.quotes||[]).forEach(q=>{if(q&&!has(o.quotes,q.id))o.quotes.push(q);});
+  });
+  return o;
+}
+function _archExportOk(){return _archState==='ok'||confirm('No se ha podido cargar el historial archivado: esta exportación no lo incluye. ¿Exportar de todos modos?');}
+function _archMainBytes(){return _jsonBytes(_cloudPayload((_loadedRev||0)+1));}
+// Qué se movería: lo cerrado con más de 12 meses y, si main sigue en 600 KB o más, meses enteros (del más antiguo) sin tocar los últimos 6 meses.
+// Alquileres devueltos o cancelados (con sus movimientos ligados), movimientos sueltos y del negocio, presupuestos no pendientes.
+function _archCandidates(){
+  _archNorm();
+  const hoy=todayStr(),c12=_addMonths(hoy,-12),c6=_addMonths(hoy,-6),items=[];
+  (V||[]).forEach(v=>{
+    if(!v)return;
+    const fin=Array.isArray(v.finances)?v.finances:[],linked=new Set();
+    (Array.isArray(v.bookings)?v.bookings:[]).forEach(b=>{
+      if(!b)return;
+      const lf=fin.filter(f=>_archLinked(f,b));lf.forEach(f=>linked.add(f.id));
+      if(_ARCH.b.has(b.id)||!_archClosed(b))return;
+      const d=_archDate(b.endDate);if(!d)return;
+      items.push({d:d,ids:[['b',b.id]].concat(lf.filter(f=>!_ARCH.f.has(f.id)).map(f=>['f',f.id]))});
+    });
+    fin.forEach(f=>{if(!f||linked.has(f.id)||_ARCH.f.has(f.id))return;const d=_archDate(f.date);if(d)items.push({d:d,ids:[['f',f.id]]});});
+  });
+  (BF||[]).forEach(e=>{if(!e||_ARCH.bf.has(e.id))return;const d=_archDate(e.date);if(d)items.push({d:d,ids:[['bf',e.id]]});});
+  (QT||[]).forEach(q=>{if(!q||_ARCH.q.has(q.id)||q.status==='pendiente')return;const d=_archDate(q.endDate||q.createdAt||q.startDate);if(d)items.push({d:d,ids:[['q',q.id]]});});
+  // cada año de archivo es un documento de 1 MB como mucho: se elige lo más antiguo que cabe (con margen)
+  const yb={},_ab=_archBuild(),YMAX=950*1024,fits=i=>{const y=i.d.slice(0,4);if(yb[y]===undefined)yb[y]=_ab[y]?_jsonBytes(_ab[y]):200;if(yb[y]+i.sz>YMAX)return false;yb[y]+=i.sz;return true;};
+  items.forEach(i=>{i.sz=i.ids.reduce((n,p)=>n+_archObjBytes(p),0);});items.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+  const before=_archMainBytes(),sel=items.filter(i=>i.d<c12&&fits(i)),TARGET=600*1024;
+  _archTag(sel);
+  let after=_archMainBytes();
+  if(after>=TARGET){
+    const months=[...new Set(items.filter(i=>i.d>=c12).map(i=>i.d.slice(0,7)))].filter(m=>_addMonths(m+'-01',1)<=c6).sort();
+    for(const m of months){
+      if(after<TARGET)break;
+      const add=items.filter(i=>i.d>=c12&&i.d.slice(0,7)===m&&fits(i));
+      _archTag(add);sel.push(...add);after=_archMainBytes();
+    }
+  }
+  _archUntag(sel);
+  const years={};
+  sel.forEach(i=>{const y=i.d.slice(0,4),t=years[y]||(years[y]={b:0,f:0,bf:0,q:0});i.ids.forEach(p=>{t[p[0]]++;});});
+  return {sel:sel,years:years,before:before,after:sel.length?after:before};
+}
+function _archObjBytes(p){
+  const k=p[0],id=p[1],F=a=>(a||[]).find(x=>x&&x.id===id);let o=null;
+  if(k==='bf')o=F(BF);else if(k==='q')o=F(QT);else (V||[]).some(v=>v&&(o=F(k==='b'?v.bookings:v.finances)));
+  return o?_jsonBytes(o)+1:0;
+}
+function _archTag(sel){(sel||[]).forEach(i=>{const y=i.d.slice(0,4);i.ids.forEach(p=>_ARCH[p[0]].set(p[1],y));});}
+function _archUntag(sel){(sel||[]).forEach(i=>{i.ids.forEach(p=>_ARCH[p[0]].delete(p[1]));});}
+function _archBlockWhy(){
+  if(_archState!=='ok')return 'No se ha podido cargar el historial archivado: ahora no se puede archivar.';
+  if(!_uid||!_loadedOK)return 'Los datos aún no están cargados.';
+  if(_holdCloudWrite)return 'Hay correcciones de datos sin subir: revísalas antes de archivar.';
+  if(_saveBlocked||_saveWhy==='conflict')return 'Hay cambios hechos desde otro dispositivo: recarga la app antes de archivar.';
+  if(_saveInFlight)return 'Se están guardando cambios: espera unos segundos.';
+  return '';
+}
+// Archivar (solo a mano, tras confirmar): se apunta lo elegido y se guarda por el camino de siempre (una transacción: archivo + main recortado).
+// Si no sube, se deshace en memoria y la copia local vuelve a ser la completa: en la nube no ha cambiado nada.
+async function _archRun(){
+  const why=_archBlockWhy();if(why){_saveToast(why,'w');return false;}
+  const c=_archCandidates();
+  if(!c.sel.length){_saveToast('No hay nada que archivar todavía.','w');return false;}
+  const ys=Object.keys(c.years);
+  _archTag(c.sel);_invalidateRsCache();
+  clearTimeout(_saveTimer);_saveTimer=null; // los cambios pendientes suben en este mismo guardado (F2)
+  _dirty=true;_dirtySeq++;
+  try{await _saveToCloud({skipDropCheck:true});}catch(e){}
+  const left=_archDirty();
+  if(ys.some(y=>left[y]!==undefined)){
+    _archUntag(c.sel);_invalidateRsCache();
+    if(_dirty)_pendWrite();
+    _saveToast(_saveWhy==='conflict'?'No se ha archivado nada: hay cambios hechos desde otro dispositivo. Recarga la app antes de archivar.':_saveWhy==='size'?'No se ha archivado nada: aun archivando, los datos pasarían de 1 MB.':'No se ha archivado nada: no se ha podido guardar en la nube. Inténtalo de nuevo con conexión.');
+    return false;
+  }
+  const n=c.sel.reduce((s,i)=>s+i.ids.length,0);
+  _saveToast('Historial archivado: '+n+(n===1?' elemento':' elementos')+' ('+ys.sort().join(', ')+'). Los datos del negocio ocupan ahora '+Math.round(_archMainBytes()/1024)+' KB.','ok');
+  return true;
+}
 function _cloudPayload(rev){
-  const clean=_stripPhotos(JSON.parse(JSON.stringify(V)));
+  _archNorm();
+  const A=_ARCH,has=_archCount()>0; // A5b: lo archivado no va en data/main (mismas claves y campos de siempre)
+  const vs=has?(V||[]).map(v=>{if(!v)return v;const o=Object.assign({},v);if(Array.isArray(v.bookings))o.bookings=v.bookings.filter(b=>!(b&&A.b.has(b.id)));if(Array.isArray(v.finances))o.finances=v.finances.filter(f=>!(f&&A.f.has(f.id)));return o;}):V;
+  const clean=_stripPhotos(JSON.parse(JSON.stringify(vs)));
   const _safeJSON=x=>JSON.parse(JSON.stringify(x??[]));
-  return {vehicles:clean,bizFinances:_safeJSON(BF),owners:_safeJSON(OW),clients:_safeJSON(CL),recurring:_safeJSON(RR),quotes:_safeJSON(QT),settings:_ajNorm(AJ),rev:rev,updatedAt:new Date().toISOString()};
+  const bf=has?(BF||[]).filter(e=>!(e&&A.bf.has(e.id))):BF,qt=has?(QT||[]).filter(q=>!(q&&A.q.has(q.id))):QT;
+  return {vehicles:clean,bizFinances:_safeJSON(bf),owners:_safeJSON(OW),clients:_safeJSON(CL),recurring:_safeJSON(RR),quotes:_safeJSON(qt),settings:_ajNorm(AJ),rev:rev,updatedAt:new Date().toISOString()};
 }
 function _jsonBytes(obj){return new Blob([JSON.stringify(obj)]).size;}
 function _setSaveStatus(state,msg){
@@ -6291,14 +6506,24 @@ async function _saveToCloudBody(opts){
   catch(e){_setSaveStatus('error','Error al guardar');_saveToast('Error al guardar: '+(e&&e.message?e.message:e));return;}
   const bytes=_jsonBytes(payload);
   const WARN=800*1024, BLOCK=1000*1024;
+  const _rv=_archState==='ok'?{t:'Revisar historial',fn:openArchiveSheet}:null; // A5b: se propone archivar, nunca se archiva solo
   if(bytes>=BLOCK){
     _setSaveStatus('error','Demasiado grande');_saveWhy='size';
-    _saveToast('No se ha guardado: los datos ocupan '+Math.round(bytes/1024)+' KB y el límite del documento es 1 MB. Exporta una copia y reduce el historial antes de seguir.');
+    _saveToast('No se ha guardado: los datos ocupan '+Math.round(bytes/1024)+' KB y el límite del documento es 1 MB. Exporta una copia y reduce el historial antes de seguir.',undefined,_rv);
     return;
   }
   if(bytes>=WARN){
-    if(!_sizeWarned){_sizeWarned=true;_saveToast('Aviso: los datos ocupan '+Math.round(bytes/1024)+' KB. El límite es 1 MB; conviene exportar una copia y revisar el historial.','#D97706');}
+    if(!_sizeWarned){_sizeWarned=true;_saveToast('Aviso: los datos ocupan '+Math.round(bytes/1024)+' KB. El límite es 1 MB; conviene exportar una copia y revisar el historial.','#D97706',_rv);}
   }else _sizeWarned=false;
+  // A5b: años de archivo cambiados, en la misma transacción que main (ref con el uid de este guardado)
+  const _aw=_archDirty(),_aSet=Object.keys(_aw).map(y=>{const d=JSON.parse(_aw[y]);d.year=Number(y);d.archivedAt=new Date().toISOString();return {y:y,s:_aw[y],d:d,ref:_archRef(uid0,y)};});
+  const _aL={};if(_archLate.length&&_archState==='ok'){const b=_archBuild();_archLate.forEach(w=>w.ys.forEach(y=>{_aL[y]=b[y]||{year:Number(y),vehicles:[],bizFinances:[],quotes:[]};}));}
+  let _lateHit=null;
+  if(_aSet.some(a=>_jsonBytes(a.d)>=BLOCK)){
+    _setSaveStatus('error','Demasiado grande');_saveWhy='size';
+    _saveToast('No se ha guardado: un año del historial archivado pasa de 1 MB.');
+    return;
+  }
   try{
     _setSaveStatus('saving');
     let usedRev=nextRev,_to;
@@ -6315,16 +6540,22 @@ async function _saveToCloudBody(opts){
           if(!_ownLate.some(function(w){return w.rev===cloudRev&&w.at===cd.updatedAt;})){const err=new Error('CONFLICT');err.code='conflict';throw err;}
           usedRev=cloudRev+1;
         }else usedRev=nextRev;
+        _aSet.forEach(a=>tx.set(a.ref,a.d)); // A5b: primero el archivo (completo); en la misma transacción que main
+        _lateHit=_archLate.find(w=>w.rev===cloudRev&&w.at===cd.updatedAt)||null; // F1: llegó tarde un archivado nuestro
+        if(_lateHit)_lateHit.ys.forEach(y=>{if(!_aSet.some(a=>a.y===y))tx.set(_archRef(uid0,y),Object.assign({},_aL[y],{year:Number(y),archivedAt:new Date().toISOString()}));});
         // merge para no borrar campos del documento que esta versión no conoce
         tx.set(ref,usedRev===nextRev?payload:Object.assign({},payload,{rev:usedRev}),{merge:true});
       }),_lim]);
     }catch(e){
       if(e&&e.code==='timeout')att.dead=true; // vencido: si el SDK repite el callback, aborta
       if(e&&e.code==='timeout')_ownLate=_ownLate.concat([{rev:nextRev,at:payload.updatedAt}]).slice(-5);
+      if(e&&e.code==='timeout'&&gen===_saveGen&&_aSet.length)_archLate=_archLate.concat([{rev:nextRev,at:payload.updatedAt,ys:_aSet.map(a=>a.y)}]).slice(-5); // F1: puede llegar tarde
       throw e;
     }finally{clearTimeout(_to);}
     if(gen!==_saveGen)return; // sesión distinta: no se toca el estado de la nueva
     _loadedRev=usedRev;_ownLate=[];_saveWhy='';_dropOk=false;
+    _aSet.forEach(a=>{_archSaved[a.y]=a.s;_archDocs[a.y]=a.d;});
+    if(_lateHit){_lateHit.ys.forEach(y=>{if(!_aSet.some(a=>a.y===y)){_archSaved[y]=_archSer(_aL[y]);_archDocs[y]=_aL[y];}});_archLate=_archLate.filter(w=>w!==_lateHit);}
     _rvDropLocal(); // #139 la nube ya tiene el enlace de reseñas: fuera la copia local antigua (migración)
     _snapshotCounts();
     _saveFailed=false;_unsToast=false;_retryN=0;clearTimeout(_retryTimer);_retryTimer=null;
@@ -6355,6 +6586,7 @@ function _saveErrWhy(e){
 // Sesión nueva o cerrada: se olvida todo lo de guardados de la anterior (un guardado colgado ya no bloquea ni escribe)
 function _saveReset(){
   _saveGen++;_saveInFlight=false;_saveQueued=null;_ownLate=[];_saveWhy='';_dropOk=false;_pendCur=null;
+  _archReset(); // A5b: nada del archivo de una cuenta pasa a otra
   clearTimeout(_retryTimer);_retryTimer=null;
 }
 // Copia local del último estado no subido (se recupera al volver a abrir la app con la misma cuenta). Una clave por cuenta.
@@ -6364,7 +6596,9 @@ function _pendWrite(){
     const k=_pendKey(_uid);
     // F1: si hay una copia anterior sin decidir (hoja cerrada sin elegir), se aparta y la edición nueva, más reciente, va encima
     if(_pendCur&&_pendCur.uid===_uid){const raw=localStorage.getItem(k);if(raw&&!localStorage.getItem(_pendAnt(_uid))){let o=null;try{o=JSON.parse(raw);}catch(e){}if(o&&o.at===_pendCur.at)localStorage.setItem(_pendAnt(_uid),raw);}}
-    localStorage.setItem(k,JSON.stringify({uid:_uid,baseRev:_loadedRev,at:new Date().toISOString(),payload:_cloudPayload((Number(_loadedRev)||0)+1)}));
+    const _o={uid:_uid,baseRev:_loadedRev,at:new Date().toISOString(),payload:_cloudPayload((Number(_loadedRev)||0)+1)};
+    const _aw=_archDirty();if(Object.keys(_aw).length){_o.arch={};Object.keys(_aw).forEach(y=>{_o.arch[y]=JSON.parse(_aw[y]);});} // A5b: años de archivo sin subir
+    localStorage.setItem(k,JSON.stringify(_o));
   }catch(e){_saveToast('No se ha podido guardar una copia local','w');}
 }
 function _pendParse(raw,u){try{const o=JSON.parse(raw||'null');return o&&typeof o==='object'&&o.uid===u&&o.payload&&typeof o.payload==='object'?o:null;}catch(e){return null;}}
@@ -6376,7 +6610,8 @@ function _pendPrepare(){
   let cl='';
   const sx=function(o){const c=Object.assign({},o);delete c.rev;delete c.updatedAt;return JSON.stringify(c);};
   try{cl=sx(_cloudPayload(0));}catch(e){}
-  const rd=function(k){try{const o=_pendParse(localStorage.getItem(k),_uid);if(o&&cl&&sx(o.payload)===cl){localStorage.removeItem(k);return null;}return o;}catch(e){return null;}};
+  const archEq=function(o){return !o.arch||Object.keys(o.arch).every(function(y){return _archSer(o.arch[y])===_archSaved[y];});}; // A5b
+  const rd=function(k){try{const o=_pendParse(localStorage.getItem(k),_uid);if(o&&cl&&sx(o.payload)===cl&&archEq(o)){localStorage.removeItem(k);return null;}return o;}catch(e){return null;}};
   const ant=rd(_pendAnt(_uid)),cur=rd(_pendKey(_uid));
   const p=ant||cur;
   if(!p)return null;
@@ -6414,7 +6649,7 @@ function _pendSheet(o){
     +'<button id="pdDl" class="btn-sec" onclick="_pendDownload()" style="margin-bottom:10px;width:100%">'+(match?'Descargar copia':'Descargar cambios sin subir')+'</button>'
     +'<button id="pdDis" class="btn-dang" onclick="_pendDiscard()">Descartar</button>');
 }
-function _pendDownload(){const p=_pendCur||_pendRead();if(p)_downloadBackup(p.payload,'deiros_cambios_sin_subir_'+String(p.at||'').slice(0,10)+'.json');}
+function _pendDownload(){const p=_pendCur||_pendRead();if(p)_downloadBackup(_archInline(p.payload,Object.assign({},_archDocs,p.arch||{})),'deiros_cambios_sin_subir_'+String(p.at||'').slice(0,10)+'.json');} // A5b: con lo archivado recolocado
 function _pendDiscard(){
   if(!confirm('¿Descartar los cambios sin subir? No se podrán recuperar.'))return;
   const p=_pendCur;
@@ -6431,6 +6666,7 @@ function _pendRecover(){
   V=_mergePhotos(d.vehicles||[]);_invalidateRsCache();
   BF=d.bizFinances||[];OW=d.owners||[];CL=d.clients||[];RR=d.recurring||[];QT=d.quotes||[];
   AJ=_ajNorm(d.settings);
+  if(_archState==='ok'){const _sv=_archSaved;_ARCH={b:new Map(),f:new Map(),bf:new Map(),q:new Map()};_archOrph={};_archMerge(Object.assign({},_archDocs,p.arch||{}),false);_archSaved=_sv;} // A5b: lo archivado (y lo archivado sin subir de esta copia)
   _normalizeState();
   try{if(_pendParse(localStorage.getItem(_pendAnt(_uid)),_uid))localStorage.removeItem(_pendAnt(_uid));}catch(e){} // era la única copia: ya está en memoria y se vuelve a copiar si falla
   _pendCur=null;
@@ -6494,6 +6730,7 @@ async function _loadFromCloud(){
       RR=d.recurring||[];
       QT=d.quotes||[];
       AJ=_ajNorm(d.settings); // #139
+      _archReset();await _archLoad(_uid);_invalidateRsCache(); // A5b: historial archivado (archive_YYYY) mezclado en memoria
       _normalizeState();
       if(_normFixes){_holdCloudWrite=true;_showNormNotice(_normFixes,'local');}
       _loadedRev=Number(d.rev)||0;
@@ -6503,7 +6740,7 @@ async function _loadFromCloud(){
       return 'ok';
     }
     // El documento no existe: usuario nuevo. Estado vacío legítimo, se puede guardar.
-    _emptyCloudState();
+    _emptyCloudState();_archReset();
     _loadedRev=0;
     _snapshotCounts();
     _loadedOK=true;
@@ -11155,6 +11392,7 @@ function renderBizMgmt(){
   el.innerHTML=h;
 }
 async function exportGlobalExcel(){
+  if(!_archExportOk())return;
   try{await _libNeed('xlsx');}catch(e){return;}
   const wb=XLSX.utils.book_new();
   const activeV=V.filter(v=>!v.archived);
@@ -12133,6 +12371,7 @@ async function dlReport(vId,month){
 async function exportExcel(vId){
   const v=V.find(x=>x.id===vId);
   if(!v){alert('Vehículo no encontrado');return;}
+  if(!_archExportOk())return;
   try{await _libNeed('xlsx');}catch(e){return;}
   const wb=XLSX.utils.book_new();
   const _xlsFins=_getVehicleAllFinancesDisplay(v).filter(e=>!e._bfEntry).sort((a,b)=>a.date.localeCompare(b.date));
@@ -13623,6 +13862,39 @@ function _mainSizeNote(bytes){
   else if(bytes>=600*1024)h+=`<p class="d-hint aj-h aj-ms">El documento se va llenando. Cuando se acerque a 800 KB convendrá revisar el historial. El límite es 1 MB.</p>`;
   return h;
 }
+// A5b: qué hay archivado (fuera del límite de 1 MB) y botón para archivar a mano
+function _archNote(){
+  if(_archState!=='ok')return `<p class="d-hint err aj-h ar-n">No se ha podido cargar el historial archivado. Los informes de años archivados pueden salir incompletos y ahora no se puede archivar.</p>`;
+  const ys={};
+  const T=y=>ys[y]||(ys[y]={b:0,f:0,q:0});
+  _ARCH.b.forEach(y=>T(y).b++);_ARCH.f.forEach(y=>T(y).f++);_ARCH.bf.forEach(y=>T(y).f++);_ARCH.q.forEach(y=>T(y).q++);
+  const L=Object.keys(ys).sort();
+  let h=L.length?`<p class="d-hint aj-h ar-n">Historial archivado (no cuenta para el límite de 1 MB):</p>`+L.map(y=>`<p class="d-hint aj-h ar-n"><b>${y}</b>: ${ys[y].b} ${ys[y].b===1?'alquiler':'alquileres'}, ${ys[y].f} ${ys[y].f===1?'movimiento':'movimientos'}, ${ys[y].q} ${ys[y].q===1?'presupuesto':'presupuestos'}.</p>`).join('')
+    :`<p class="d-hint aj-h ar-n">Nada archivado todavía. Se archiva a mano lo cerrado de hace más de 12 meses; nunca los últimos 6 meses.</p>`;
+  const why=_archBlockWhy();
+  h+=`<button class="btn-sec" id="arBtn" onclick="openArchiveSheet()"${why?' disabled':''}>${ico('archive')} Archivar historial…</button>`+(why?`<p class="d-hint aj-h ar-n">${esc(why)}</p>`:'');
+  return h;
+}
+function openArchiveSheet(){
+  const why=_archBlockWhy();if(why){_saveToast(why,'w');return;}
+  const c=_archCandidates(),ys=Object.keys(c.years).sort();
+  if(!c.sel.length){
+    openSheet(`<div class="stitle">${ico('archive')} Archivar historial</div>
+    <p class="d-hint aj-h ar-n">No hay nada que archivar todavía: solo se archivan alquileres cerrados, movimientos y presupuestos no pendientes de hace más de 12 meses (o meses enteros antiguos si hace falta sitio), y nunca los últimos 6 meses.</p>
+    <button class="btn-sec" onclick="closeSheet()">Cerrar</button>`);
+    return;
+  }
+  const P=(n,a,b)=>n+' '+(n===1?a:b);
+  openSheet(`<div class="stitle">${ico('archive')} Archivar historial</div>
+    <div class="ssub">Se moverá fuera de los datos principales lo cerrado más antiguo:</div>
+    ${ys.map(y=>{const t=c.years[y];return `<p class="d-hint aj-h ar-n"><b>${y}</b>: ${P(t.b,'alquiler','alquileres')}, ${P(t.f+t.bf,'movimiento','movimientos')}, ${P(t.q,'presupuesto','presupuestos')}.</p>`;}).join('')}
+    <p class="d-hint aj-h ar-n">Datos del negocio: de ${Math.round(c.before/1024)} KB a unos ${Math.round(c.after/1024)} KB.</p>
+    <p class="d-hint aj-h ar-n">Lo archivado se sigue viendo en informes, liquidaciones y copias, y se puede editar. Si reabres un alquiler, vuelve a los datos principales.</p>
+    <button class="btn-pri" id="arGo" onclick="_archGo(this)">${ico('archive')} Archivar</button>
+    <button class="btn-sec" onclick="exportData()">${ico('download')} Descargar copia antes</button>
+    <button class="btn-sec" onclick="closeSheet()">Cancelar</button>`);
+}
+async function _archGo(btn){if(btn)btn.disabled=true;const ok=await _archRun();closeSheet();if(ok)openBackup();}
 function openBackup(){
   // Copia de seguridad: qué hay (ficha técnica) · exportar (principal) · importar · mantenimiento de datos; textos y onclick de siempre
   openSheet(`<div class="stitle">${ico('save')} Copia de seguridad</div>
@@ -13631,7 +13903,7 @@ function openBackup(){
       <div class="d-ch"><span class="q ac">En la copia</span><span class="q">${new Date().toLocaleDateString('es-ES')}</span></div>
       <div class="spec aj-sp">
         <div>Vehículos activos<b>${V.filter(v=>!v.archived).length}</b></div>
-        <div>Archivados<b>${V.filter(v=>v.archived).length}</b></div>
+        <div>Coches archivados<b>${V.filter(v=>v.archived).length}</b></div>
         <div>Mov. negocio<b>${BF.length}</b></div>
         <div>Propietarios<b>${OW.length}</b></div>
         <div>Clientes<b>${CL.length}</b></div>
@@ -13639,6 +13911,7 @@ function openBackup(){
       </div>
     </div>
     ${_mainSizeNote(_jsonBytes(_cloudPayload((_loadedRev||0)+1)))}
+    ${_archNote()}
     <button class="btn-pri" onclick="exportData()">${ico('download')} Exportar copia completa (JSON)</button>
     <button class="btn-sec" onclick="exportDataConFotos(this)">${ico('download')} Exportar copia con fotos de actas y galería</button>
     <p class="d-hint aj-h">Además del JSON normal incluye las fotos de entrega y devolución y la galería de cada coche (unos 2,5 MB por coche con sus 8 fotos${_gxSizeTxt()}). Se descargan de la nube y el fichero puede pesar decenas de MB.</p>
@@ -13840,6 +14113,7 @@ function _replacePhotos(photos){
   return skipped;
 }
 function exportData(silent){
+  if(!silent&&!_archExportOk())return;
   _downloadBackup(_backupObject(),'DEIROS_backup_'+todayStr()+'.json');
   try{localStorage.setItem('deiros_lastBackupAt',new Date().toISOString());}catch(e){}
   const _bn=document.getElementById('backupReminder');if(_bn)_bn.remove();
@@ -13919,8 +14193,11 @@ function importData(event){
         :'Este fichero es una copia antigua (solo vehículos y finanzas). Se sustituirán solo esos datos y NO se borrarán propietarios, clientes, recurrentes, presupuestos, empresa ni fotos. Antes se descargará una copia del estado actual. ¿Continuar?';
       const nA=full&&Array.isArray(data.fotosActas)?data.fotosActas.length:0,nG=full&&Array.isArray(data.fotosGaleria)?data.fotosGaleria.length:0;
       if(!confirm(msg+(nA||nG?' También se restaurarán las fotos '+(nA?'de entrega y devolución':'')+(nA&&nG?' y ':'')+(nG?'de la galería de los coches, sin sustituir las que ya haya en la nube':'')+' (se subirán a la nube en segundo plano).':'')))return;
+      if(full&&_archState!=='ok'&&!confirm('No se ha podido cargar el historial archivado: lo archivado en la nube podría volver a aparecer después de importar. ¿Importar de todos modos?'))return; // A5b
       exportData(1);
+      const _ak=_archImportKeep(data); // A5b F3
       if(full){
+        _ARCH={b:new Map(),f:new Map(),bf:new Map(),q:new Map()};_archOrph={}; // A5b: la copia (si trae lo archivado) lo sustituye todo
         V=data.vehicles;
         BF=Array.isArray(data.bizFinances)?data.bizFinances:[];
         OW=data.owners;CL=data.clients;RR=data.recurring;QT=data.quotes;
@@ -13937,6 +14214,7 @@ function importData(event){
       }
       _absorbVehiclePhotos(V);
       V=_mergePhotos(V);
+      _archImportAfter(_ak);
       _normalizeState();
       _holdCloudWrite=false;
       _qtAutoReject(); // presupuestos pendientes con el inicio ya pasado → «Rechazado» (se sube con la copia restaurada)
