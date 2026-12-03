@@ -16,6 +16,7 @@ def datos():
                      {'id':'pf903','type':'expense','amount':45,'date':H.d(-500),'category':'Lavado','desc':'PRUEBA gasto antiguo suelto'}]
     # >12 meses pero sin cerrar: NO se archiva
     v2['bookings']+= [H._bk(904,-480,-478,'PRUEBA Sin devolver',80)]
+    v2['finances']+=[{'id':'pf913','type':'expense','amount':120,'date':H.d(-441),'category':'Taller','desc':'PRUEBA taller viejo'}]
     # entre 12 y 6 meses, cerrado (año 2026): solo si hace falta sitio
     v2['bookings']+= [H._bk(905,-260,-255,'PRUEBA Medio',200,returned=True)]
     # últimos 6 meses, cerrado: nunca
@@ -40,11 +41,11 @@ with H.playwright() as p:
     J=lambda js,a=None:pg.evaluate(js,a)
     H.chk(J("_archState")=='ok' and J("_archCount()")==0,'Sin archivo: estado ok y nada archivado')
     c=J("(()=>{const c=_archCandidates();return {n:c.sel.length,ids:c.sel.flatMap(i=>i.ids.map(p=>p[1])).sort(),years:c.years,b:c.before,a:c.after};})()")
-    H.chk(c['ids']==sorted(['b901','b902','pf901','pf903','pbf1','pq1']),'Candidatos: cerrados >12 meses + sus movimientos, sueltos, negocio y presupuesto no pendiente',c['ids'])
+    H.chk(c['ids']==sorted(['b901','b902','pf901','pf903','pf913','pbf1','pq1']),'Candidatos: cerrados >12 meses + sus movimientos, sueltos, negocio y presupuesto no pendiente',c['ids'])
     H.chk(list(c['years'].keys())==['2025'],'Todo cae en 2025',c['years'])
     H.chk(J("_archCount()")==0,'Calcular candidatos no deja nada marcado')
     # Fase 2: si main sigue grande, meses enteros antiguos, nunca los últimos 6 meses
-    c2=J("(()=>{const o=_archMainBytes;window._archMainBytes=()=>_archCount()>=7?100*1024:700*1024;try{const c=_archCandidates();return c.sel.flatMap(i=>i.ids.map(p=>p[1])).sort();}finally{window._archMainBytes=o;}})()")
+    c2=J("(()=>{const o=_archMainBytes;window._archMainBytes=()=>_archCount()>=8?100*1024:700*1024;try{const c=_archCandidates();return c.sel.flatMap(i=>i.ids.map(p=>p[1])).sort();}finally{window._archMainBytes=o;}})()")
     H.chk('b905' in c2 and 'b906' not in c2 and 'b904' not in c2,'Si hace falta sitio entra el mes cerrado más antiguo (b905); nunca los últimos 6 meses ni lo no cerrado',c2)
     c3=J("(()=>{const o=_archMainBytes;window._archMainBytes=()=>900*1024;try{return _archCandidates().sel.flatMap(i=>i.ids.map(p=>p[1]));}finally{window._archMainBytes=o;}})()")
     H.chk('b906' not in c3 and 'b904' not in c3,'Aunque no baste, nunca los últimos 6 meses',c3)
@@ -75,7 +76,7 @@ with H.playwright() as p:
     ops=J("__FSOPS")
     H.chk('users/demo/data/archive_2025' in ops and MAIN in ops and ops.index('users/demo/data/archive_2025')<ops.index(MAIN),'Archivo escrito antes que main en la misma transacción',ops)
     a=J(IDS+"('users/demo/data/archive_2025')");m=J(IDS+"('%s')"%MAIN)
-    H.chk(a['b']==['b901','b902'] and a['f']==['pf901','pf903'] and a['bf']==['pbf1'] and a['q']==['pq1'],'archive_2025 tiene lo esperado',a)
+    H.chk(a['b']==['b901','b902'] and a['f']==['pf901','pf903','pf913'] and a['bf']==['pbf1'] and a['q']==['pq1'],'archive_2025 tiene lo esperado',a)
     H.chk(not set(a['b'])&set(m['b']) and not set(a['f'])&set(m['f']) and 'pbf1' not in m['bf'] and 'pq1' not in m['q'],'main ya no lo tiene',m)
     H.chk('b904' in m['b'] and 'b905' in m['b'] and 'b906' in m['b'] and 'pq2' in m['q'],'main conserva lo no archivable')
     mk=set(J("Object.keys(__FS['%s'])"%MAIN));H.chk(mk=={'vehicles','bizFinances','owners','clients','recurring','quotes','settings','rev','updatedAt'}|(mk&set(keys0)),'data/main: mismas claves de siempre',sorted(mk))
@@ -85,7 +86,7 @@ with H.playwright() as p:
     H.chk(J("_archRun()") is False,'Repetir: no hay nada más que archivar')
     # Recarga: se mezcla y salen los mismos importes
     J("_loadFromCloud()");settle(pg,800)
-    H.chk(J("_archCount()")==6,'Al recargar se reconoce lo archivado',J("_archCount()"))
+    H.chk(J("_archCount()")==7,'Al recargar se reconoce lo archivado',J("_archCount()"))
     H.chk(J(H.MONEY)==money0,'Tras recargar: informes y liquidaciones con los mismos importes')
     H.chk(J(CANON)==canon0,'Tras recargar: copia v4 igual')
     H.chk(J("Object.keys(_archDirty()).length")==0,'Tras recargar no hay nada que reescribir')
@@ -104,6 +105,68 @@ with H.playwright() as p:
     bo=J("_backupObject()");H.chk(bo.get('version')==4 and any(b['id']=='b902' for v in bo['vehicles'] for b in v.get('bookings',[])),'La copia v4 incluye lo archivado')
     ctx.close()
 
+    # ── F1 (QA #191): el archivado vence por tiempo, llega tarde a la nube y luego se borra pq1, b902 y pf913: ni duplicados ni resucitados
+    LATE=r"""(()=>{const o=db.runTransaction.bind(db);window.__late=[];window.__lateOn=true;db.runTransaction=async fn=>{if(!window.__lateOn)return o(fn);window.__lateOn=false;const ops=[];const tx={get:r=>r.get(),set:(r,d,op)=>{ops.push([r,JSON.parse(JSON.stringify(d)),op]);return tx;}};await fn(tx);window.__late.push(async()=>{for(const [r,d,op] of ops)await r.set(d,op);});return new Promise(()=>{});};})()"""
+    def dupes(pg):
+        a=pg.evaluate(IDS+"('%s')"%MAIN);b=pg.evaluate(IDS+"('users/demo/data/archive_2025')")
+        return sorted(set(a['b']+a['f']+a['bf']+a['q'])&set(b['b']+b['f']+b['bf']+b['q']))
+    ctx,pg=H.open_app(br,data=datos());J=lambda js,a=None:pg.evaluate(js,a)
+    J(LATE);J("window.__arr='pend';_archRun().then(r=>window.__arr=r)");pg.wait_for_timeout(500);pg.clock.fast_forward(16000)
+    for i in range(20):
+        pg.wait_for_timeout(300)
+        if J("window.__arr")!='pend':break
+    H.chk(J("window.__arr") is False,'F1: el archivado colgado dice que no ha archivado')
+    pg.clock.fast_forward(6000);pg.wait_for_timeout(800) # reintento automático (main completo)
+    J("Promise.all(window.__late.map(f=>f()))");pg.wait_for_timeout(500) # llega tarde: archive_2025 lleno y main recortado
+    H.chk(len(J(IDS+"('users/demo/data/archive_2025')")['b'])>0,'F1: la escritura tardía ha llegado a la nube (caso de QA)')
+    J("(()=>{QT=QT.filter(q=>q.id!=='pq1');V[0].bookings=V[0].bookings.filter(b=>b.id!=='b902');V[1].finances=V[1].finances.filter(f=>f.id!=='pf913');_dirty=true;_dirtySeq++;return _saveToCloud({skipDropCheck:true});})()");settle(pg,800)
+    H.chk(not dupes(pg),'F1: el siguiente guardado reconcilia: ningún id en main y en archive_2025 a la vez',dupes(pg))
+    fs=J("JSON.parse(JSON.stringify(__FS))");ctx.close()
+    m=fs.pop(MAIN);ctx,pg=H.open_app(br,data=m,actas=fs);J=lambda js,a=None:pg.evaluate(js,a)
+    back=J("({pq1:QT.some(q=>q.id==='pq1'),b902:V[0].bookings.some(b=>b.id==='b902'),pf913:V[1].finances.some(f=>f.id==='pf913')})")
+    H.chk(not any(back.values()),'F1: tras recargar en otro dispositivo lo borrado no reaparece',back)
+    ctx.close()
+    # Defensa: id en main y en archivo al cargar → gana main; el siguiente guardado lo quita del archivo; borrarlo lo quita de los dos
+    D3=datos();b1=copy.deepcopy(D3['vehicles'][0]['bookings'][0])
+    ar={'users/demo/data/archive_2025':{'year':2025,'vehicles':[{'id':'v1','name':'x','plate':'x','bookings':[b1],'finances':[]}],'bizFinances':[],'quotes':[]}}
+    ctx,pg=H.open_app(br,data=D3,actas=ar);J=lambda js,a=None:pg.evaluate(js,a)
+    J("(()=>{_dirty=true;_dirtySeq++;return _saveToCloud({skipDropCheck:true});})()");settle(pg,800)
+    H.chk(b1['id'] not in J(IDS+"('users/demo/data/archive_2025')")['b'] and b1['id'] in J(IDS+"('%s')"%MAIN)['b'],'Duplicado al cargar: se queda en main y sale del archivo al guardar')
+    ctx.close()
+
+    # ── F2 (QA #191): main ≥ 1000 KB con un cambio pendiente → se puede archivar, el cambio sube y main baja de 1 MB
+    D4=datos()
+    for i in range(13):
+        b=H._bk('bx%d'%i,-500-i,-499-i,'PRUEBA Relleno %d'%i,10,returned=True);b['id']='bx%d'%i;b['notes']='x'*(80*1024);D4['vehicles'][0]['bookings'].append(b)
+    ctx,pg=H.open_app(br,data=D4);J=lambda js,a=None:pg.evaluate(js,a)
+    J("V[2].notes='PRUEBA cambio pendiente';_dirty=true;_dirtySeq++;_saveToCloud({skipDropCheck:true})");settle(pg,800)
+    H.chk(J("__FS['%s'].vehicles[2].notes"%MAIN)!='PRUEBA cambio pendiente' and J("_dirty"),'F2: con más de 1 MB el guardado queda bloqueado')
+    H.chk(J("_archBlockWhy()")=='','F2: aun así se puede archivar',J("_archBlockWhy()"))
+    r=J("_archRun()");settle(pg,400)
+    H.chk(r is True,'F2: archivar funciona con el cambio pendiente')
+    H.chk(J("__FS['%s'].vehicles[2].notes"%MAIN)=='PRUEBA cambio pendiente' and not J("_dirty"),'F2: el cambio pendiente sube en la misma transacción')
+    kb=J("Math.round(JSON.stringify(__FS['%s']).length/1024)"%MAIN);ka=J("Math.round(JSON.stringify(__FS['users/demo/data/archive_2025']).length/1024)")
+    H.chk(kb<1000 and ka<1000,'F2: main baja de 1 MB y el año archivado no pasa de 1 MB',(kb,ka))
+    ctx.close()
+
+    # ── F3 (QA #191): importar una copia sin lo archivado (versión sin archivado) conserva el archivo y avisa; con archivado, lo sustituye
+    ctx,pg=H.open_app(br,data=datos());J=lambda js,a=None:pg.evaluate(js,a)
+    J("_archRun()");settle(pg,400)
+    a0=J(IDS+"('users/demo/data/archive_2025')")
+    old=J("JSON.parse(JSON.stringify(Object.assign(_backupObject(),_cloudPayload(1))))") # como la de un móvil sin actualizar: solo lo de main
+    for k in ('rev','updatedAt'):old.pop(k,None)
+    old['vehicles'][2]['notes']='PRUEBA importada'
+    IMP=r"""o=>{window.alert=()=>{};window.confirm=()=>true;window._downloadBackup=()=>{};const f=new File([JSON.stringify(o)],'copia.json',{type:'application/json'});importData({target:{files:[f],value:''}});}"""
+    J(IMP,old);settle(pg,2000)
+    H.chk(J(IDS+"('users/demo/data/archive_2025')")==a0,'F3: copia sin archivado → archive_2025 se conserva',J(IDS+"('users/demo/data/archive_2025')"))
+    H.chk(J("__FS['%s'].vehicles[2].notes"%MAIN)=='PRUEBA importada' and not dupes(pg),'F3: lo demás de la copia se importa, sin duplicados')
+    H.chk('no trae el historial archivado' in J("document.body.innerText"),'F3: se avisa de que se conserva el archivo')
+    H.chk(J("_archCount()")==7,'F3: lo archivado sigue en memoria',J("_archCount()"))
+    full=J("_backupObject()");full['quotes']=[q for q in full['quotes'] if q['id']!='pq1']
+    J(IMP,full);settle(pg,2000)
+    a1=J(IDS+"('users/demo/data/archive_2025')");m1=J(IDS+"('%s')"%MAIN)
+    H.chk('pq1' not in a1['q'] and 'pq1' not in m1['q'] and 'b901' in m1['b'] and not dupes(pg),'F3: copia con archivado → la sustituye (pq1 desaparece; lo demás vuelve a main sin duplicados)',(a1,m1['q']))
+    ctx.close()
     # Recarga con id repetido en main y archivo: gana main; coche que ya no existe se conserva
     D2=datos();ar={'users/demo/data/archive_2025':{'year':2025,'vehicles':[{'id':'v1','name':'x','plate':'x','bookings':[dict(D2['vehicles'][0]['bookings'][0],clientName='PRUEBA duplicado')],'finances':[]},{'id':'vZZ','name':'PRUEBA borrado','plate':'0000ZZZ','bookings':[{'id':'bZZ','endDate':'2025-01-01','returned':True}],'finances':[]}],'bizFinances':[],'quotes':[]}}
     ctx,pg=H.open_app(br,data=D2,actas=ar);J=lambda js,a=None:pg.evaluate(js,a)

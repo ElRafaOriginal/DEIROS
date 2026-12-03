@@ -5894,7 +5894,10 @@ function _showLoadError(){
 // en mapas aparte por id (sin campos nuevos en los objetos): el formato de data/main y el de la copia v4 no cambian.
 // Se escribe en la MISMA transacción que data/main (_saveToCloudBody): o se guardan archivo y main recortado, o nada.
 let _ARCH={b:new Map(),f:new Map(),bf:new Map(),q:new Map()},_archSaved={},_archDocs={},_archOrph={},_archState='ok';
-function _archReset(){_ARCH={b:new Map(),f:new Map(),bf:new Map(),q:new Map()};_archSaved={};_archDocs={};_archOrph={};_archState='ok';}
+// F1: guardados con años de archivo que vencieron por tiempo ({rev,at,ys}). Si uno llega tarde a la nube (main con ese rev y esa hora),
+// el siguiente guardado lo detecta y reescribe esos años con lo que hay en memoria en la misma transacción: ni duplicados ni resucitados.
+let _archLate=[];
+function _archReset(){_ARCH={b:new Map(),f:new Map(),bf:new Map(),q:new Map()};_archSaved={};_archDocs={};_archOrph={};_archState='ok';_archLate=[];}
 function _archRef(u,y){return db.collection('users').doc(u).collection('data').doc('archive_'+y);}
 function _archClosed(b){return !!(b&&(b.returned||b.cancelled));}
 function _archLinked(f,b){return !!(f&&b&&(f.bookingId===b.id||f._bookingId===b.id||(Array.isArray(b.financeIds)&&b.financeIds.indexOf(f.id)>=0)||(b.financeId&&b.financeId===f.id)));}
@@ -5952,7 +5955,7 @@ function _archMerge(docs,setSaved){
   const ids={b:new Set(),f:new Set(),bf:new Set(),q:new Set()};
   (V||[]).forEach(v=>{if(!v)return;(v.bookings||[]).forEach(b=>b&&ids.b.add(b.id));(v.finances||[]).forEach(f=>f&&ids.f.add(f.id));});
   (BF||[]).forEach(e=>e&&ids.bf.add(e.id));(QT||[]).forEach(q=>q&&ids.q.add(q.id));
-  const L=x=>Array.isArray(x)?x:[];
+  const L=x=>Array.isArray(x)?x:[],P=(arr,x)=>arr.push(x);
   Object.keys(docs||{}).sort().forEach(y=>{
     const d=docs[y]||{};
     if(setSaved){_archSaved[y]=_archSer(d);_archDocs[y]=d;}
@@ -5962,12 +5965,29 @@ function _archMerge(docs,setSaved){
       if(!v){(_archOrph[y]||(_archOrph[y]=[])).push(ve);return;}
       if(!Array.isArray(v.bookings))v.bookings=[];
       if(!Array.isArray(v.finances))v.finances=[];
-      L(ve.bookings).forEach(b=>{if(!b||ids.b.has(b.id))return;ids.b.add(b.id);v.bookings.push(b);_ARCH.b.set(b.id,y);});
-      L(ve.finances).forEach(f=>{if(!f||ids.f.has(f.id))return;ids.f.add(f.id);v.finances.push(f);_ARCH.f.set(f.id,y);});
+      L(ve.bookings).forEach(b=>{if(!b||ids.b.has(b.id))return;ids.b.add(b.id);P(v.bookings,b);_ARCH.b.set(b.id,y);});
+      L(ve.finances).forEach(f=>{if(!f||ids.f.has(f.id))return;ids.f.add(f.id);P(v.finances,f);_ARCH.f.set(f.id,y);});
     });
-    L(d.bizFinances).forEach(e=>{if(!e||ids.bf.has(e.id))return;ids.bf.add(e.id);BF.push(e);_ARCH.bf.set(e.id,y);});
-    L(d.quotes).forEach(q=>{if(!q||ids.q.has(q.id))return;ids.q.add(q.id);QT.push(q);_ARCH.q.set(q.id,y);});
+    L(d.bizFinances).forEach(e=>{if(!e||ids.bf.has(e.id))return;ids.bf.add(e.id);P(BF,e);_ARCH.bf.set(e.id,y);});
+    L(d.quotes).forEach(q=>{if(!q||ids.q.has(q.id))return;ids.q.add(q.id);P(QT,q);_ARCH.q.set(q.id,y);});
   });
+  // id repetido en main y archivo: gana main y el año se reescribe sin él en el siguiente guardado
+}
+// F3: importar una copia que no trae nada de lo archivado (p. ej. hecha con una versión sin archivado) no borra el archivo: se conserva y se avisa
+function _archImportKeep(data){
+  if(_archState!=='ok'||!_archCount())return null;
+  const ids=new Set(),A=(x=>Array.isArray(x)?x:[]);
+  A(data.vehicles).forEach(v=>{if(!v)return;A(v.bookings).forEach(x=>x&&ids.add(x.id));A(v.finances).forEach(x=>x&&ids.add(x.id));});
+  A(data.bizFinances).forEach(x=>x&&ids.add(x.id));A(data.quotes).forEach(x=>x&&ids.add(x.id));
+  if([..._ARCH.b.keys(),..._ARCH.f.keys(),..._ARCH.bf.keys(),..._ARCH.q.keys()].some(id=>ids.has(id)))return null; // la copia trae lo archivado: lo sustituye
+  return _archBuild();
+}
+function _archImportAfter(k){
+  if(!k)return;
+  const bf=new Set(),q=new Set();Object.keys(k).forEach(y=>{k[y].bizFinances.forEach(x=>bf.add(x.id));k[y].quotes.forEach(x=>q.add(x.id));});
+  BF=(BF||[]).filter(x=>!(x&&bf.has(x.id)));QT=(QT||[]).filter(x=>!(x&&q.has(x.id)));
+  _ARCH={b:new Map(),f:new Map(),bf:new Map(),q:new Map()};_archOrph={};_archMerge(k,false);
+  _saveToast('La copia no trae el historial archivado: se conserva el que ya había en la nube.','w');
 }
 // Al cargar: se listan los documentos archive_YYYY de esta cuenta (8 s como mucho). Si falla, la app entra con main y no se escribe ningún archivo.
 async function _archLoad(u){
@@ -6023,14 +6043,17 @@ function _archCandidates(){
   });
   (BF||[]).forEach(e=>{if(!e||_ARCH.bf.has(e.id))return;const d=_archDate(e.date);if(d)items.push({d:d,ids:[['bf',e.id]]});});
   (QT||[]).forEach(q=>{if(!q||_ARCH.q.has(q.id)||q.status==='pendiente')return;const d=_archDate(q.endDate||q.createdAt||q.startDate);if(d)items.push({d:d,ids:[['q',q.id]]});});
-  const before=_archMainBytes(),sel=items.filter(i=>i.d<c12),TARGET=600*1024;
+  // cada año de archivo es un documento de 1 MB como mucho: se elige lo más antiguo que cabe (con margen)
+  const yb={},_ab=_archBuild(),YMAX=950*1024,fits=i=>{const y=i.d.slice(0,4);if(yb[y]===undefined)yb[y]=_ab[y]?_jsonBytes(_ab[y]):200;if(yb[y]+i.sz>YMAX)return false;yb[y]+=i.sz;return true;};
+  items.forEach(i=>{i.sz=i.ids.reduce((n,p)=>n+_archObjBytes(p),0);});items.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+  const before=_archMainBytes(),sel=items.filter(i=>i.d<c12&&fits(i)),TARGET=600*1024;
   _archTag(sel);
   let after=_archMainBytes();
   if(after>=TARGET){
     const months=[...new Set(items.filter(i=>i.d>=c12).map(i=>i.d.slice(0,7)))].filter(m=>_addMonths(m+'-01',1)<=c6).sort();
     for(const m of months){
       if(after<TARGET)break;
-      const add=items.filter(i=>i.d>=c12&&i.d.slice(0,7)===m);
+      const add=items.filter(i=>i.d>=c12&&i.d.slice(0,7)===m&&fits(i));
       _archTag(add);sel.push(...add);after=_archMainBytes();
     }
   }
@@ -6039,13 +6062,19 @@ function _archCandidates(){
   sel.forEach(i=>{const y=i.d.slice(0,4),t=years[y]||(years[y]={b:0,f:0,bf:0,q:0});i.ids.forEach(p=>{t[p[0]]++;});});
   return {sel:sel,years:years,before:before,after:sel.length?after:before};
 }
+function _archObjBytes(p){
+  const k=p[0],id=p[1],F=a=>(a||[]).find(x=>x&&x.id===id);let o=null;
+  if(k==='bf')o=F(BF);else if(k==='q')o=F(QT);else (V||[]).some(v=>v&&(o=F(k==='b'?v.bookings:v.finances)));
+  return o?_jsonBytes(o)+1:0;
+}
 function _archTag(sel){(sel||[]).forEach(i=>{const y=i.d.slice(0,4);i.ids.forEach(p=>_ARCH[p[0]].set(p[1],y));});}
 function _archUntag(sel){(sel||[]).forEach(i=>{i.ids.forEach(p=>_ARCH[p[0]].delete(p[1]));});}
 function _archBlockWhy(){
   if(_archState!=='ok')return 'No se ha podido cargar el historial archivado: ahora no se puede archivar.';
   if(!_uid||!_loadedOK)return 'Los datos aún no están cargados.';
   if(_holdCloudWrite)return 'Hay correcciones de datos sin subir: revísalas antes de archivar.';
-  if(_dirty||_saveFailed||_saveInFlight||_saveTimer||_saveBlocked)return 'Primero tienen que subirse los cambios pendientes.';
+  if(_saveBlocked||_saveWhy==='conflict')return 'Hay cambios hechos desde otro dispositivo: recarga la app antes de archivar.';
+  if(_saveInFlight)return 'Se están guardando cambios: espera unos segundos.';
   return '';
 }
 // Archivar (solo a mano, tras confirmar): se apunta lo elegido y se guarda por el camino de siempre (una transacción: archivo + main recortado).
@@ -6056,13 +6085,14 @@ async function _archRun(){
   if(!c.sel.length){_saveToast('No hay nada que archivar todavía.','w');return false;}
   const ys=Object.keys(c.years);
   _archTag(c.sel);_invalidateRsCache();
+  clearTimeout(_saveTimer);_saveTimer=null; // los cambios pendientes suben en este mismo guardado (F2)
   _dirty=true;_dirtySeq++;
   try{await _saveToCloud({skipDropCheck:true});}catch(e){}
   const left=_archDirty();
   if(ys.some(y=>left[y]!==undefined)){
     _archUntag(c.sel);_invalidateRsCache();
     if(_dirty)_pendWrite();
-    _saveToast('No se ha archivado nada: no se ha podido guardar en la nube. Inténtalo de nuevo con conexión.');
+    _saveToast(_saveWhy==='conflict'?'No se ha archivado nada: hay cambios hechos desde otro dispositivo. Recarga la app antes de archivar.':_saveWhy==='size'?'No se ha archivado nada: aun archivando, los datos pasarían de 1 MB.':'No se ha archivado nada: no se ha podido guardar en la nube. Inténtalo de nuevo con conexión.');
     return false;
   }
   const n=c.sel.reduce((s,i)=>s+i.ids.length,0);
@@ -6169,6 +6199,8 @@ async function _saveToCloudBody(opts){
   }else _sizeWarned=false;
   // A5b: años de archivo cambiados, en la misma transacción que main (ref con el uid de este guardado)
   const _aw=_archDirty(),_aSet=Object.keys(_aw).map(y=>{const d=JSON.parse(_aw[y]);d.year=Number(y);d.archivedAt=new Date().toISOString();return {y:y,s:_aw[y],d:d,ref:_archRef(uid0,y)};});
+  const _aL={};if(_archLate.length&&_archState==='ok'){const b=_archBuild();_archLate.forEach(w=>w.ys.forEach(y=>{_aL[y]=b[y]||{year:Number(y),vehicles:[],bizFinances:[],quotes:[]};}));}
+  let _lateHit=null;
   if(_aSet.some(a=>_jsonBytes(a.d)>=BLOCK)){
     _setSaveStatus('error','Demasiado grande');_saveWhy='size';
     _saveToast('No se ha guardado: un año del historial archivado pasa de 1 MB.');
@@ -6191,17 +6223,21 @@ async function _saveToCloudBody(opts){
           usedRev=cloudRev+1;
         }else usedRev=nextRev;
         _aSet.forEach(a=>tx.set(a.ref,a.d)); // A5b: primero el archivo (completo); en la misma transacción que main
+        _lateHit=_archLate.find(w=>w.rev===cloudRev&&w.at===cd.updatedAt)||null; // F1: llegó tarde un archivado nuestro
+        if(_lateHit)_lateHit.ys.forEach(y=>{if(!_aSet.some(a=>a.y===y))tx.set(_archRef(uid0,y),Object.assign({},_aL[y],{year:Number(y),archivedAt:new Date().toISOString()}));});
         // merge para no borrar campos del documento que esta versión no conoce
         tx.set(ref,usedRev===nextRev?payload:Object.assign({},payload,{rev:usedRev}),{merge:true});
       }),_lim]);
     }catch(e){
       if(e&&e.code==='timeout')att.dead=true; // vencido: si el SDK repite el callback, aborta
       if(e&&e.code==='timeout')_ownLate=_ownLate.concat([{rev:nextRev,at:payload.updatedAt}]).slice(-5);
+      if(e&&e.code==='timeout'&&gen===_saveGen&&_aSet.length)_archLate=_archLate.concat([{rev:nextRev,at:payload.updatedAt,ys:_aSet.map(a=>a.y)}]).slice(-5); // F1: puede llegar tarde
       throw e;
     }finally{clearTimeout(_to);}
     if(gen!==_saveGen)return; // sesión distinta: no se toca el estado de la nueva
     _loadedRev=usedRev;_ownLate=[];_saveWhy='';_dropOk=false;
     _aSet.forEach(a=>{_archSaved[a.y]=a.s;_archDocs[a.y]=a.d;});
+    if(_lateHit){_lateHit.ys.forEach(y=>{if(!_aSet.some(a=>a.y===y)){_archSaved[y]=_archSer(_aL[y]);_archDocs[y]=_aL[y];}});_archLate=_archLate.filter(w=>w!==_lateHit);}
     _rvDropLocal(); // #139 la nube ya tiene el enlace de reseñas: fuera la copia local antigua (migración)
     _snapshotCounts();
     _saveFailed=false;_unsToast=false;_retryN=0;clearTimeout(_retryTimer);_retryTimer=null;
@@ -13598,7 +13634,7 @@ function openBackup(){
       <div class="d-ch"><span class="q ac">En la copia</span><span class="q">${new Date().toLocaleDateString('es-ES')}</span></div>
       <div class="spec aj-sp">
         <div>Vehículos activos<b>${V.filter(v=>!v.archived).length}</b></div>
-        <div>Archivados<b>${V.filter(v=>v.archived).length}</b></div>
+        <div>Coches archivados<b>${V.filter(v=>v.archived).length}</b></div>
         <div>Mov. negocio<b>${BF.length}</b></div>
         <div>Propietarios<b>${OW.length}</b></div>
         <div>Clientes<b>${CL.length}</b></div>
@@ -13890,8 +13926,9 @@ function importData(event){
       if(!confirm(msg+(nA||nG?' También se restaurarán las fotos '+(nA?'de entrega y devolución':'')+(nA&&nG?' y ':'')+(nG?'de la galería de los coches, sin sustituir las que ya haya en la nube':'')+' (se subirán a la nube en segundo plano).':'')))return;
       if(full&&_archState!=='ok'&&!confirm('No se ha podido cargar el historial archivado: lo archivado en la nube podría volver a aparecer después de importar. ¿Importar de todos modos?'))return; // A5b
       exportData(1);
+      const _ak=_archImportKeep(data); // A5b F3
       if(full){
-        _ARCH={b:new Map(),f:new Map(),bf:new Map(),q:new Map()};_archOrph={}; // A5b: la copia lo sustituye todo; los años archivados se reescriben vacíos al guardar
+        _ARCH={b:new Map(),f:new Map(),bf:new Map(),q:new Map()};_archOrph={}; // A5b: la copia (si trae lo archivado) lo sustituye todo
         V=data.vehicles;
         BF=Array.isArray(data.bizFinances)?data.bizFinances:[];
         OW=data.owners;CL=data.clients;RR=data.recurring;QT=data.quotes;
@@ -13908,6 +13945,7 @@ function importData(event){
       }
       _absorbVehiclePhotos(V);
       V=_mergePhotos(V);
+      _archImportAfter(_ak);
       _normalizeState();
       _holdCloudWrite=false;
       _qtAutoReject(); // presupuestos pendientes con el inicio ya pasado → «Rechazado» (se sube con la copia restaurada)
