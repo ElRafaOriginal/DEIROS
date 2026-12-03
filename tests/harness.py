@@ -6,9 +6,12 @@
 #  · Fecha y reloj fijos: 20/11/2026 10:00 en Madrid (se puede cambiar por prueba con new_context(..., fecha=...)).
 #  · jsPDF, xlsx y fuentes servidos desde tests/.cache/ (ver vendor.py); precios de carburante falsos.
 #  · Detector de matrículas (#172): onnxruntime-web desde tests/.cache/ y el modelo desde modelos/matriculas.onnx del repo, en
-#    https://deiros.local/modelos/… (con file:// el navegador no deja leer modelos/ con fetch): open_app lo apunta ahí (MT_LOCAL).
+#    el mismo origen que la app (/modelos/matriculas.onnx; con file:// el navegador no deja leer modelos/ con fetch): open_app lo apunta ahí (MT_LOCAL).
+#  · La app se sirve en http://127.0.0.1:8765/ (simulado con la red del contexto; no abre ningún puerto) para que la CSP 'self' valga como en
+#    GitHub Pages. Page.goto('file://…') se traduce solo a esa dirección. Al servir el HTML se quita el SRI de los 3 scripts de Firebase
+#    (el stub no tiene su huella); la CSP se deja y cualquier violación (securitypolicyviolation) se anota como error.
 # Uso desde una prueba:  import harness as H  ·  with H.playwright() as p: br=H.launch(p); ctx,pg=H.open_app(br)
-import os,sys,re,json,copy,datetime
+import os,sys,re,json,copy,datetime,mimetypes,urllib.parse
 
 TESTS=os.path.dirname(os.path.abspath(__file__))
 REPO=os.path.dirname(TESTS)
@@ -142,15 +145,28 @@ if(window.__CLOUDCO)FS['users/demo/data/company']=clone(window.__CLOUDCO);
 })();"""
 
 # ───────────────────────── Red simulada ─────────────────────────
-_FONT_CSS=("".join("@font-face{font-family:'Syne';src:url(https://fonts.local/syne-%d.woff2) format('woff2');font-weight:%d}"%(w,w) for w in (400,500,600,700,800))+
-           "".join("@font-face{font-family:'JetBrains Mono';src:url(https://fonts.local/jbm-%d.woff2) format('woff2');font-weight:%d}"%(w,w) for w in (400,500,600))+
-           "@font-face{font-family:'Doto';src:url(https://fonts.local/doto-900.woff2) format('woff2');font-weight:100 900}")
+ORIGEN='http://127.0.0.1:8765'
+APP_PFX=ORIGEN+'/__app/'
+FONT_PFX=ORIGEN+'/__deiros_fonts/'
+_FONT_CSS=("".join("@font-face{font-family:'Syne';src:url("+FONT_PFX+"syne-%d.woff2) format('woff2');font-weight:%d}"%(w,w) for w in (400,500,600,700,800))+
+           "".join("@font-face{font-family:'JetBrains Mono';src:url("+FONT_PFX+"jbm-%d.woff2) format('woff2');font-weight:%d}"%(w,w) for w in (400,500,600))+
+           "@font-face{font-family:'Doto';src:url("+FONT_PFX+"doto-900.woff2) format('woff2');font-weight:100 900}")
 _vendor_ok=[False]
 # Modelo de matrículas (#172): el de la copia que se prueba (DEIROS_INDEX) o, si no tiene, el del repo
 MODELO=next((p for p in (os.path.join(os.path.dirname(INDEX),'modelos','matriculas.onnx'),os.path.join(REPO,'modelos','matriculas.onnx')) if os.path.isfile(p)),'')
-MODELO_URL='https://deiros.local/modelos/matriculas.onnx'
+MODELO_URL=ORIGEN+'/modelos/matriculas.onnx'
 MT_LOCAL="typeof MT_CFG==='object'&&(MT_CFG.model=%s)"%json.dumps(MODELO_URL)
 _CORS={'Access-Control-Allow-Origin':'*'}
+_SRI_FB=re.compile(r'(<script src="https://www\.gstatic\.com/firebasejs/[^"]+")\s+integrity="[^"]*"\s+crossorigin="anonymous"')
+def _sirve_app(r,u):
+    """Sirve un fichero local en http://127.0.0.1:8765/__app/<ruta absoluta>; el HTML sin el SRI de Firebase (pero con su CSP)."""
+    f=urllib.parse.unquote(urllib.parse.urlsplit(u).path[len('/__app'):])
+    if not os.path.isfile(f):return r.fulfill(status=404,body='')
+    ct=mimetypes.guess_type(f)[0] or 'application/octet-stream'
+    if f.endswith('.html'):
+        t=_SRI_FB.sub(r'\1',open(f,encoding='utf-8',newline='').read())
+        return r.fulfill(body=t,content_type='text/html; charset=utf-8')
+    return r.fulfill(path=f,content_type=ct)
 def prepare():
     """Prepara la caché de librerías (una vez por proceso)."""
     if not _vendor_ok[0]:
@@ -161,6 +177,7 @@ def make_route(stub=None):
     def route(r):
         u=r.request.url
         if u.startswith('file://') or u.startswith('data:') or u.startswith('blob:'):return r.continue_()
+        if u.startswith(APP_PFX):return _sirve_app(r,u)
         if 'firebase-app-compat' in u:return r.fulfill(body=stub or STUB,content_type='text/javascript')
         if 'firebasejs' in u:return r.fulfill(body='',content_type='text/javascript')
         if 'precios.json' in u:return r.fulfill(body=json.dumps(FUELDATA),content_type='application/json')
@@ -172,11 +189,11 @@ def make_route(stub=None):
             f=u.rsplit('/',1)[1]
             if vendor.have(f):return r.fulfill(path=vendor.path(f),content_type='application/wasm' if f.endswith('.wasm') else 'text/javascript',headers=_CORS)
             return r.fulfill(status=404,body='',headers=_CORS)
-        if u==MODELO_URL:
+        if u.split('?')[0]==MODELO_URL:
             if MODELO:return r.fulfill(path=MODELO,content_type='application/octet-stream',headers=_CORS)
             return r.fulfill(status=404,body='',headers=_CORS)
         if 'fonts.googleapis' in u:return r.fulfill(body=_FONT_CSS,content_type='text/css')
-        if u.startswith('https://fonts.local/'):
+        if u.startswith(FONT_PFX):
             f=u.rsplit('/',1)[1]
             if vendor.have(f):return r.fulfill(path=vendor.path(f),content_type='font/woff2')
         return r.fulfill(status=404,body='')
@@ -195,16 +212,36 @@ def init_script(data=None,theme='dark',extra=''):
     adopt=("window.__nativeConfirm=window.confirm.bind(window);window.confirm=function(m){if(typeof m==='string'&&m.indexOf('¿Quieres usarlos en esta cuenta')>=0)return true;return window.__nativeConfirm(m);};")
     return ("window.__DATA=%s;localStorage.setItem('wg_theme','%s');localStorage.setItem('deiros_lastBackupAt',new Date().toISOString());%s%s"
             %(json.dumps(D0 if data is None else data),theme,adopt,extra))
-def new_context(br,fecha=FECHA,tz=TZ,stub=None,routes=True,**kw):
+# Aviso de violaciones CSP: se anotan en la consola como «CSPV …» y new_context las pasa a la lista de errores
+CSPV_JS="document.addEventListener('securitypolicyviolation',e=>console.error('CSPV '+e.violatedDirective+' '+e.blockedURI));"
+def _goto_http(Page):
+    if getattr(Page,'_deiros_goto',0):return
+    g=Page.goto
+    def goto(self,url,**k):
+        if isinstance(url,str) and url.startswith('file://'):url=APP_PFX+urllib.parse.quote(url[len('file://'):])
+        return g(self,url,**k)
+    Page.goto=goto;Page._deiros_goto=1
+    # wait_for_function('expresión') la evalúa con eval() y la CSP (sin 'unsafe-eval') lo bloquea: se pasa como función
+    w=Page.wait_for_function
+    def wff(self,expression,**k):
+        if isinstance(expression,str) and not re.match(r'\s*(async\s+)?(function\b|\([^()]*\)\s*=>|\w+\s*=>)',expression):expression='()=>(\n'+expression+'\n)'
+        return w(self,expression,**k)
+    Page.wait_for_function=wff
+def new_context(br,fecha=FECHA,tz=TZ,stub=None,routes=True,errs=None,**kw):
     """Contexto de navegador de 390×844 con la fecha fija, la zona horaria de Madrid y la red simulada."""
     o=dict(viewport={'width':390,'height':844},device_scale_factor=1,timezone_id=tz,locale='es-ES');o.update(kw)
     ctx=br.new_context(**o)
     if fecha:ctx.clock.install(time=fecha)
+    from playwright.sync_api import Page
+    _goto_http(Page)
+    E=ERRS if errs is None else errs
+    ctx.add_init_script(CSPV_JS)
+    ctx.on('console',lambda m:E.append('CSP: '+m.text) if m.type=='error' and m.text.startswith('CSPV ') else None)
     if routes:ctx.route('**/*',make_route(stub) if stub else route)
     return ctx
 def open_app(br,data=None,extra='',theme='dark',company=True,wait=2000,errs=None,tag='',actas=None,**kw):
     """Abre la app con los datos dados. extra: JS de arranque (antes de la app). errs: lista donde anotar errores JS."""
-    ctx=new_context(br,**kw)
+    ctx=new_context(br,errs=errs,**kw)
     ex=extra
     if actas is not None:ex="window.__ACTAS=%s;"%json.dumps(actas)+ex
     ctx.add_init_script(init_script(data,theme,ex))

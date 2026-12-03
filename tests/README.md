@@ -84,6 +84,7 @@ red. Se puede preparar a mano con `python3 tests/vendor.py`. Los precios de carb
 | `test_pdfs.py` | **Todos los PDF** se generan sin errores y con su contenido (analítica, recibos, anexo, contratos, mantenimientos, negocio, liquidación, informe del coche, presupuestos, actas) e **informe de mantenimientos** con gastos sin datos del taller (#144). |
 | `test_pdf_textos.py` | **Textos de todos los PDF** (liquidación, informe del coche, recibos, anexos, contratos, mantenimientos, negocio, analítica, presupuestos y actas) con datos inventados difíciles (nombres largos y extranjeros, alquiler que cruza de mes, ampliaciones, notas con «→», ✓ y emojis): ningún texto mal codificado (jsPDF en 2 bytes con Helvetica: «26/10!’01/11» y letras separadas en el móvil), ninguna palabra encima de otra ni fuera de los márgenes, y lo que sale en su lugar («26/10 a 01/11», «ș» → «s»). `DEIROS_PDF_OUT=/carpeta` guarda los PDF. |
 | `test_pdf_nombres.py` | **Nombres de los PDF** (29/11/2026): los 12 PDF como `Tipo_Dato_…_Fecha.pdf` (contrato, presupuesto con el número al final, recibo, anexo, actas, contrato de gestión, liquidación **sin DNI**, informe del coche, mantenimientos, negocio y analítica con su período), el mismo al descargar y al «Enviar» y en el aviso «PDF listo»; tildes, ñ, espacios, signos, nombre largo (40 letras) y datos que faltan (sin «__»); móvil Android e iOS (descarga con su nombre, sin pestaña con el blob; navegador sin `download`: como antes) y descargas reales de Chromium. |
+| `test_csp.py` | **SRI de Firebase y CSP** (#179): los 3 scripts de Firebase 10.7.1 con su huella sha384 y `crossorigin`; el `<meta>` de CSP con los orígenes necesarios y sin `upgrade-insecure-requests`, comodín `https:` ni hosts de prueba; la app abre con la CSP puesta, genera un PDF y un Excel y no hay violaciones CSP ni errores JS. |
 | `test_pantallas.py` | **Barrido de todas las pantallas**, hojas y avisos (67): sin errores JS y nada que se salga a 390 px. |
 
 Ficheros de apoyo: `harness.py` (arnés: Firebase falso con subcolecciones, `where`, `FieldPath`, `documentId`, modo lento
@@ -97,3 +98,11 @@ Son las pruebas que se hicieron para cada PR (#90, #94, #96, #100, #105, #108, #
 reunidas aquí sin depender de copias en `/tmp` ni de versiones antiguas de `main`: donde comparaban «igual que main», ahora
 comprueban valores fijos escritos en la prueba (o se han quitado si solo tenían sentido comparando; cada fichero lo dice en
 su cabecera).
+
+## Cómo se abre la app (CSP y SRI de Firebase)
+
+`index.html` lleva una CSP por `<meta>` y SRI en los 3 scripts de Firebase. Por eso el arnés no abre `file://`: `Page.goto('file://…')` se traduce a
+`http://127.0.0.1:8765/__app/…` (servido por la red simulada del contexto, sin abrir ningún puerto) para que `'self'` valga como en GitHub Pages.
+Al servir el HTML solo se quita `integrity`/`crossorigin` de los scripts de Firebase (el stub no tiene su huella); la CSP se deja y cualquier
+`securitypolicyviolation` se anota como error. Fuentes y modelo de matrículas salen del mismo origen (`/__deiros_fonts/…`, `/modelos/matriculas.onnx`).
+`wait_for_function` recibe las expresiones como función (sin `eval`, que la CSP no permite).
