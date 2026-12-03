@@ -96,7 +96,7 @@ async function W(p,fn){await new Promise(r=>setTimeout(r,5));if(deny(p))throw er
 async function R(p){await new Promise(r=>setTimeout(r,window.__SLOW&&/\/actas/.test(p)?12000:5));if(deny(p))throw err('permission-denied','Missing or insufficient permissions.');if(!navigator.onLine)throw err('unavailable','offline');}
 function Doc(path){this.path=path;this.id=path.split('/').pop();}
 Doc.prototype.collection=function(n){return new Col(this.path+'/'+n);};
-Doc.prototype.get=async function(){await R(this.path);const d=FS[this.path];return {exists:d!==undefined,id:this.id,ref:this,data:()=>clone(d)};};
+Doc.prototype.get=async function(){await R(this.path);if(window.__COGETFAIL&&/\/data\/company$/.test(this.path)){if(window.__COGETFAIL===true||window.__COGETFAIL>0){if(typeof window.__COGETFAIL==='number')window.__COGETFAIL--;else window.__COGETFAIL=false;throw err('unavailable','timeout');}}const d=FS[this.path];return {exists:d!==undefined,id:this.id,ref:this,data:()=>clone(d)};};
 Doc.prototype.set=function(data,o){const p=this.path;return W(p,()=>{const v=res(clone(data));FS[p]=o&&o.merge?Object.assign({},FS[p]||{},v):v;});};
 Doc.prototype.update=function(data){const p=this.path;return W(p,()=>{FS[p]=Object.assign({},FS[p]||{},res(clone(data)));});};
 Doc.prototype.delete=function(){const p=this.path;return W(p,()=>{delete FS[p];});};
@@ -105,11 +105,40 @@ function Col(path){this.path=path;}
 Col.prototype.doc=function(id){return new Doc(this.path+'/'+(id||Math.random().toString(36).slice(2)));};
 Col.prototype.get=async function(){await R(this.path);const pre=this.path+'/';const docs=Object.keys(FS).filter(k=>k.startsWith(pre)&&k.slice(pre.length).indexOf('/')<0).map(k=>{const r=new Doc(k);return {id:r.id,ref:r,exists:true,data:()=>clone(FS[k])};});return {docs,size:docs.length,empty:!docs.length,forEach:f=>docs.forEach(f)};};
 Col.prototype.where=function(f,op,vals){const col=this;return {get:async function(){await R(col.path);const docs=(vals||[]).map(id=>col.path+'/'+id).filter(k=>FS[k]!==undefined).map(k=>{const r=new Doc(k);return {id:r.id,ref:r,exists:true,data:()=>clone(FS[k])};});window.__FSQ=(window.__FSQ||0)+1;return {docs,size:docs.length,empty:!docs.length,forEach:f=>docs.forEach(f)};}};};
-const dbo={collection:n=>new Col(n),enablePersistence:async()=>{},runTransaction:async fn=>{const ops=[];const tx={get:r=>r.get(),set:(r,d,o)=>{ops.push(()=>r.set(d,o));return tx;},update:(r,d)=>{ops.push(()=>r.update(d));return tx;}};const out=await fn(tx);for(const o of ops)await o();return out;}};
+const dbo={collection:n=>new Col(n),enablePersistence:async()=>{},runTransaction:async fn=>{
+  for(let i=0;i<8;i++){
+    const reads={};const writes=[];
+    const tx={
+      get:async r=>{const s=await r.get();reads[r.path]=FS[r.path]===undefined?null:JSON.stringify(FS[r.path]);return s;},
+      set:(r,d,o)=>{writes.push({p:r.path,d,o,k:'s'});return tx;},
+      update:(r,d)=>{writes.push({p:r.path,d,k:'u'});return tx;}
+    };
+    const out=await fn(tx);
+    if(window.__COTXREPLAY){const ms=+window.__COTXREPLAY||0;window.__COTXREPLAY=0;if(ms){await new Promise(r=>setTimeout(r,ms));continue;}}
+    try{
+      await online();
+      while(window.__COSETHANG)await new Promise(r=>{window.__TXHANGRES=r;});
+      if(window.__COTXNEVER){window.__COTXNEVER=false;await new Promise(()=>{});}
+      if(window.__COSETDELAY)await new Promise(r=>setTimeout(r,window.__COSETDELAY));
+      if(window.__COSETDENY)throw err('permission-denied','x');
+      let abort=false;
+      for(const p in reads){const cur=FS[p]===undefined?null:JSON.stringify(FS[p]);if(cur!==reads[p]){abort=true;break;}}
+      if(abort)continue;
+      for(const w of writes){
+        const v=res(clone(w.d));
+        FS[w.p]=w.k==='s'?(w.o&&w.o.merge?Object.assign({},FS[w.p]||{},v):v):Object.assign({},FS[w.p]||{},v);
+        window.__FSOPS.push(w.p);
+      }
+      return out;
+    }catch(e){if(e&&e.code==='aborted')continue;throw e;}
+  }
+  throw err('aborted','transaction retry limit');
+}}
 const fsf=function(){return dbo;};fsf.FieldValue={serverTimestamp:()=>({__st:1})};fsf.FieldPath={documentId:()=>'__name__'};
-window.firebase={initializeApp(){},auth(){return{onAuthStateChanged(cb){setTimeout(()=>cb({uid:'demo'}),30)},signOut(){},signInWithEmailAndPassword(){return Promise.reject()}}},firestore:fsf};
+window.firebase={initializeApp(){},auth(){return{onAuthStateChanged(cb){window.__AUTHCB=cb;setTimeout(()=>cb({uid:'demo'}),30)},signOut(){},signInWithEmailAndPassword(){return Promise.reject()}}},firestore:fsf};
 FS['users/demo/data/main']=clone(window.__DATA);
 if(window.__ACTAS)Object.assign(FS,clone(window.__ACTAS));
+if(window.__CLOUDCO)FS['users/demo/data/company']=clone(window.__CLOUDCO);
 })();"""
 
 # ───────────────────────── Red simulada ─────────────────────────
@@ -162,8 +191,10 @@ def launch(p):
     exe=os.environ.get('DEIROS_CHROME') or None
     return p.chromium.launch(executable_path=exe,args=['--no-sandbox'])
 def init_script(data=None,theme='dark',extra=''):
-    return ("window.__DATA=%s;localStorage.setItem('wg_theme','%s');localStorage.setItem('deiros_lastBackupAt',new Date().toISOString());%s"
-            %(json.dumps(D0 if data is None else data),theme,extra))
+    # Auto-acepta el confirm de adoptar empresa (N6) si la prueba no redefine window.confirm.
+    adopt=("window.__nativeConfirm=window.confirm.bind(window);window.confirm=function(m){if(typeof m==='string'&&m.indexOf('¿Quieres usarlos en esta cuenta')>=0)return true;return window.__nativeConfirm(m);};")
+    return ("window.__DATA=%s;localStorage.setItem('wg_theme','%s');localStorage.setItem('deiros_lastBackupAt',new Date().toISOString());%s%s"
+            %(json.dumps(D0 if data is None else data),theme,adopt,extra))
 def new_context(br,fecha=FECHA,tz=TZ,stub=None,routes=True,**kw):
     """Contexto de navegador de 390×844 con la fecha fija, la zona horaria de Madrid y la red simulada."""
     o=dict(viewport={'width':390,'height':844},device_scale_factor=1,timezone_id=tz,locale='es-ES');o.update(kw)

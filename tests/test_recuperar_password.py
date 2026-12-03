@@ -7,9 +7,9 @@ chk=H.chk
 
 # Auth en singleton, sin sesión, con sendPasswordResetEmail configurable
 STUB=H.STUB.replace(
-    "auth(){return{onAuthStateChanged(cb){setTimeout(()=>cb({uid:'demo'}),30)},signOut(){},signInWithEmailAndPassword(){return Promise.reject()}}}",
+    "auth(){return{onAuthStateChanged(cb){window.__AUTHCB=cb;setTimeout(()=>cb({uid:'demo'}),30)},signOut(){},signInWithEmailAndPassword(){return Promise.reject()}}}",
     "auth(){if(!window.__AUTH){window.__AUTH={"
-    "onAuthStateChanged(cb){setTimeout(()=>cb(null),30)},"
+    "onAuthStateChanged(cb){window.__AUTHCB=cb;setTimeout(()=>cb(null),30)},"
     "signOut(){},signInWithEmailAndPassword(){return Promise.reject()},"
     "sendPasswordResetEmail(e){window.__RESETS=(window.__RESETS||[]).concat([e]);"
     "const r=window.__RESET_RES||{ok:true};"
@@ -19,6 +19,7 @@ STUB=H.STUB.replace(
     "};}return window.__AUTH;}"
 )
 
+if STUB==H.STUB: raise SystemExit('test_recuperar_password: el reemplazo del stub de auth no coincidió con tests/harness.py')
 OKMSG='Si esa cuenta existe, te hemos enviado un correo para restablecer la contraseña.'
 
 with H.playwright() as p:
