@@ -11543,7 +11543,7 @@ function _pdfTableRows(doc,margin,cW,y,rows,amtColor,maxY,addPageFn){
     if(y>maxY){y=addPageFn();}
     doc.setFontSize(8);doc.setFont(undefined,'normal');doc.setTextColor(...PDFS.T2);
     doc.text(fmtDMY(e.date),margin+3,y+4);
-    const desc=(e.category+(e.description?' · '+e.description:''))+_depNoSuma(e);
+    const desc=(e.category+_depNoSuma(e)+(e.description?' · '+e.description:''));
     const descW=cW-24-28;
     const descLines=doc.splitTextToSize(desc,descW).slice(0,2);
     doc.text(descLines,margin+24,y+4);
