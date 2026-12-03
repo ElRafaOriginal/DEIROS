@@ -2028,6 +2028,7 @@ label.btn-sec.aj-up{width:100%;}
       <input id="loginPass" type="password" placeholder="••••••••" autocomplete="current-password" style="width:100%"/>
     </div>
     <button class="btn-pri" onclick="doLogin()" style="margin-bottom:12px">Entrar</button>
+    <button type="button" class="btn-sec" id="loginResetBtn" onclick="doResetPassword()" style="margin-bottom:12px">He olvidado la contraseña</button>
     <div id="loginError" style="text-align:center;font-size:13px;color:var(--red);min-height:20px"></div>
   </div>
 </div>
@@ -13975,11 +13976,12 @@ function _shTryClose(){if(_shG&&_shDirty&&!confirm('¿Descartar cambios?\n\nLo q
 })();
 
 // ═══════════════════════════════════════════════════════════ AUTH
+function _loginErr(el,msg,ok){el.style.color=ok?'var(--text2)':'var(--red)';el.textContent=msg;}
 function doLogin(){
   const email=document.getElementById('loginEmail').value.trim();
   const pass=document.getElementById('loginPass').value;
   const errEl=document.getElementById('loginError');
-  errEl.textContent='';
+  _loginErr(errEl,'');
   if(!email||!pass){errEl.textContent='Introduce email y contraseña';return;}
   auth.signInWithEmailAndPassword(email,pass)
     .catch(e=>{
@@ -13990,8 +13992,29 @@ function doLogin(){
         'auth/invalid-credential':'Email o contraseña incorrectos',
         'auth/too-many-requests':'Demasiados intentos. Espera unos minutos.'
       };
-      errEl.textContent=msgs[e.code]||'Error: '+e.message;
+      _loginErr(errEl,msgs[e.code]||('Error: '+e.message));
     });
+}
+var _resetBusy=false;
+function doResetPassword(){
+  if(_resetBusy)return;
+  const email=document.getElementById('loginEmail').value.trim();
+  const errEl=document.getElementById('loginError');
+  const btn=document.getElementById('loginResetBtn');
+  _loginErr(errEl,'');
+  if(!email){_loginErr(errEl,'Introduce tu email para recuperar la contraseña');return;}
+  const okMsg='Si esa cuenta existe, te hemos enviado un correo para restablecer la contraseña.';
+  _resetBusy=true;
+  if(btn)btn.disabled=true;
+  auth.sendPasswordResetEmail(email)
+    .then(function(){_loginErr(errEl,okMsg,true);})
+    .catch(function(e){
+      if(e&&e.code==='auth/invalid-email'){_loginErr(errEl,'Email no válido');return;}
+      if(e&&e.code==='auth/too-many-requests'){_loginErr(errEl,'Demasiados intentos. Espera unos minutos.');return;}
+      if(e&&(e.code==='auth/user-not-found'||e.code==='auth/missing-email')){_loginErr(errEl,okMsg,true);return;}
+      _loginErr(errEl,'No se ha podido enviar el correo. Inténtalo de nuevo.');
+    })
+    .finally(function(){_resetBusy=false;if(btn)btn.disabled=false;});
 }
 // Allow Enter key in login
 document.addEventListener('DOMContentLoaded',()=>{
