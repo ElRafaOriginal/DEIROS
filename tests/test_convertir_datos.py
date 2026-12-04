@@ -1,7 +1,8 @@
 # Convertir presupuesto en alquiler: si falta la fecha de nacimiento o el DNI/NIE, un diálogo de la app (no alert)
 # pide solo lo que falta; al confirmar se guarda en la ficha y se crea el alquiler. Obligatorio: nacimiento y
 # DNI/NIE (y el nombre si no hay ficha ni nombre). Opcionales: teléfono, domicilio, nº y caducidad del permiso.
-# Si ya está lo obligatorio, no sale el diálogo. Menor de 26 o Cancelar: no se crea nada.
+# Si ya está lo obligatorio, no sale el diálogo. Cancelar: no se crea nada. Menor de 26: aviso con confirmación (#193);
+# con «Cancelar» no se crea nada (el caso «Continuar» está en test_avisos_edad.py).
 # Datos de prueba marcados PRUEBA. Uso: python3 tests/test_convertir_datos.py
 import sys,os,copy
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
@@ -143,26 +144,28 @@ with H.playwright() as p:
     chk(J(NB)==n0+1 and bid and J(Q('qfull')+".status")=='convertido','Se convierte el presupuesto de la ficha completa',bid)
     chk(J(CL('cfull')+".birthdate")=='1980-01-15','No se altera la fecha que ya tenía')
 
-    print('── 4. Menor de 26: no se crea el alquiler ──')
-    # 3a. La ficha ya tiene una fecha que da menos de 26
-    n0=J(NB);J("window.__CF=[];window.__AL=[]")
+    print('── 4. Menor de 26: aviso con confirmación; con «Cancelar» no se crea el alquiler (#193) ──')
+    # 4a. La ficha ya tiene una fecha que da menos de 26
+    n0=J(NB);J("window.__CF=[];window.__AL=[];window.__CF0=window.confirm;window.confirm=m=>{window.__CF.push(String(m));return false;};0")
     ficha(pg,'qmenor');pg.locator('#PC .qt-acts button:has-text("Convertir en alquiler")').click();W(500)
     chk(not J("!!document.getElementById('qtConvDlg')"),'Si ya tiene fecha (menor de 26) no pide datos: no falta nada obligatorio')
-    msg=J("document.getElementById('qtConvMsg')&&document.getElementById('qtConvMsg').innerText")
-    chk(msg and 'menor de 26' in msg.lower() and J(NB)==n0 and not J(Q('qmenor')+".bookingId"),
-        'Avisa en un mensaje de la app y no crea el alquiler',msg)
-    J("document.getElementById('qtConvMsgOk')&&document.getElementById('qtConvMsgOk').click()");W(200)
-    # 3b. La fecha se escribe en el diálogo y da menos de 26
-    n0=J(NB);birth0=J(CL('csin2')+".birthdate||''")
+    cf=J("window.__CF")
+    chk(len(cf)==1 and '(menos de 26)' in cf[0] and '¿Continuar igualmente?' in cf[0] and not J("!!document.getElementById('qtConvMsg')"),
+        'Pregunta una sola vez «¿Continuar igualmente?» (sin el «¿Convertir…?» aparte ni el mensaje de bloqueo)',cf)
+    chk(J(NB)==n0 and not J(Q('qmenor')+".bookingId"),'Con «Cancelar» no crea el alquiler')
+    # 4b. La fecha se escribe en el diálogo y da menos de 26
+    n0=J(NB);birth0=J(CL('csin2')+".birthdate||''");J("window.__CF=[]")
     ficha(pg,'qsin2');pg.locator('#PC .qt-acts button:has-text("Convertir en alquiler")').click();W(400)
     chk(J("!!document.getElementById('qtConvDlg')"),'Sin fecha, vuelve a salir el diálogo')
     J("document.getElementById('qtConv_birthdate').value='2005-01-01'")
+    J("document.getElementById('qtConv_dni').value='00000016Q'")
     pg.locator('#qtConvOk').click();W(300)
-    err=J("document.getElementById('qtConvErr')&&document.getElementById('qtConvErr').textContent")
-    chk(err and 'menor de 26' in err.lower(),'La fecha del diálogo que da menos de 26 se explica dentro del diálogo',err)
+    cf=J("window.__CF")
+    chk(len(cf)==1 and '(menos de 26)' in cf[0],'La fecha del diálogo que da menos de 26 pide confirmación',cf)
     chk(J("!!document.getElementById('qtConvDlg')") and J(NB)==n0 and not J(Q('qsin2')+".bookingId"),
-        'El diálogo sigue abierto y no se ha creado el alquiler')
-    chk(J(CL('csin2')+".birthdate||''")==birth0,'No se guarda en la ficha una fecha que no permite alquilar',J(CL('csin2')+".birthdate"))
+        'Con «Cancelar» el diálogo sigue abierto y no se ha creado el alquiler')
+    chk(J(CL('csin2')+".birthdate||''")==birth0,'Con «Cancelar» no se guarda la fecha en la ficha',J(CL('csin2')+".birthdate"))
+    J("window.confirm=window.__CF0;0")
 
     print('── 5. Cancelar no crea nada ──')
     n0=J(NB);w0=J(NW);J("window.__CF=[]")

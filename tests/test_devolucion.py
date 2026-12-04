@@ -148,9 +148,10 @@ def run():
     chk(len(cf)==1 and 'Quitar «Cobrado»' in cf[0],'Pide la confirmación de siempre (#137) antes de bajar lo recibido',cf)
     chk(s['st']=='returned' and s['rec']==300 and s['falta']==24.6,'Aceptada: fianza «Devuelta», recibido 300 y 24,60 en «Por cobrar»',s)
     J("closeSheet()")
-    # ── 7. Validación: retener sin motivo no guarda nada ──
-    ret('rV',30,0);pg.fill('#retFzRsn','');W(100);J("window.__AL=[]");confirm();W(400);s=S('rV')
-    chk(J("window.__AL")==['Indica el motivo de la retención'] and not s['ret'] and not s['rc'],'Retener sin motivo: aviso de siempre y no se guarda la devolución',(J("window.__AL"),s))
+    # ── 7. Validación: retener sin motivo avisa (#193: «¿Continuar sin motivo?»); con «Cancelar» no guarda nada ──
+    ret('rV',30,0);pg.fill('#retFzRsn','');W(100);J("window.__AL=[];__CF=[];__CFans=false");confirm();W(400);s=S('rV');cf=J("__CF.slice()")
+    chk(J("window.__AL")==[] and len(cf)==1 and '¿Continuar sin motivo?' in cf[0] and not s['ret'] and not s['rc'],'Retener sin motivo: aviso «¿Continuar sin motivo?»; con Cancelar no se guarda la devolución (el caso Continuar, en test_avisos_edad.py)',(J("window.__AL"),cf,s))
+    chk(J("document.activeElement&&document.activeElement.id")=='retFzRsn','Tras Cancelar, el cursor queda en «Motivo»')
     pg.fill('#retFzAmt','250');pg.fill('#retFzRsn','x');J("window.__AL=[]");confirm();W(400)
     chk(len(J("window.__AL"))==1 and 'no superar la fianza' in J("window.__AL")[0] and not S('rV')['ret'],'Retener más que la fianza: aviso y nada guardado')
     J("closeSheet();window.__AL=[]")
@@ -186,7 +187,7 @@ def run():
     chk([x[0] for x in r]==['ok','ok','ok'] and pchip()=='Todo en orden','Todo cobrado (alquiler + fianza) y ficha en regla: «Todo en orden» con 3 filas en verde',r)
     J("closeSheet();openV('v2');_fxDeliver('dNo')");W(500);r=[[a,N(b_)] for a,b_,_ in rows()]
     chk(['w','Falta la fecha de nacimiento del cliente: es obligatoria para comprobar la edad mínima (26 años).'] in r and ['w','Falta la caducidad del carnet'] in r,'Ficha sin nacimiento ni caducidad: avisos con el texto de #112',r)
-    chk(['e','Conductor adicional: menor de 26 en la fecha de inicio: no se puede alquilar'] in r,'Conductor adicional de 20 años: aviso rojo (regla de 26 años)',r)
+    chk(any(x[0]=='w' and x[1].startswith('Conductor adicional: menor de 26 en la fecha de inicio (') and x[1].endswith(' años): excepción a la edad mínima') for x in r) and not any('no se puede alquilar' in x[1] for x in r),'Conductor adicional menor de 26: aviso en ámbar «excepción a la edad mínima» (#193), sin «no se puede alquilar»',r)
     J("closeSheet();openV('v5');_fxDeliver('dEx')");W(500);r=[[a,N(b_)] for a,b_,_ in rows()]
     exp=(H.HOY-datetime.timedelta(days=3)).strftime('%d/%m/%Y')
     chk(['e','Carnet caducado el '+exp] in r,'Carnet ya caducado: «Carnet caducado el …»',r)

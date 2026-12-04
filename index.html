@@ -2357,7 +2357,7 @@ function _clUpsert(d,opt){
   return cl;
 }
 // Cambio de DNI: nunca dos fichas con el mismo DNI. {ok:true,other:null} sin conflicto; {ok:true,other:ficha} aceptó usar la otra
-// (enlazada con linkOnly si hay opt.bId); {ok:false} canceló o la ficha destino es menor de 26 (opt.startDate): no se escribe nada.
+// (enlazada con linkOnly si hay opt.bId); {ok:false} canceló, a la ficha destino le falta el nacimiento o es menor de 26 y no se confirmó (opt.startDate): no se escribe nada.
 function _clOtherByDni(dni,exceptId){
   const k=_clKey(dni);if(!k)return null;
   return CL.find(x=>x.id!==exceptId&&_clKey(x.dni)===k)||null;
@@ -2371,18 +2371,28 @@ function _clDniChange(curId,nuevoDni,opt){
   if(opt.startDate){
     const e=_clAge(other.birthdate,opt.startDate);
     if(e==null&&opt.requireBirth!==false){alert('La ficha elegida no tiene fecha de nacimiento: es obligatoria para comprobar la edad mínima (26 años). Complétala en la ficha del cliente.');return {ok:false};}
-    if(e!=null&&e<26){alert('La ficha elegida es menor de 26 en la fecha de inicio: no se puede alquilar.');return {ok:false};}
+    if(!_clAgeAsk(other.birthdate,opt.startDate,'La ficha elegida («'+(other.name||'sin nombre')+'»)'))return {ok:false}; // #193: menor de 26 = aviso con confirmación
   }
   if(opt.bId)_clUpsert({id:other.id},{bId:opt.bId,linkOnly:true});
   return {ok:true,other};
 }
 // Avisos (no bloquean): 26 años cumplidos el día de inicio; carnet en vigor hasta la devolución
-// Puerta al guardar un alquiler: devuelve el texto de error o '' si tiene 26 cumplidos el día de inicio
-function _clAgeGate(nac,sd,extra){const e=_clAge(nac,sd);if(e==null)return extra?'Conductor adicional: falta la fecha de nacimiento (obligatoria para comprobar la edad mínima).':'Falta la fecha de nacimiento del cliente: es obligatoria para comprobar la edad mínima (26 años).';if(e<26)return (extra?'Conductor adicional: menor':'Menor')+' de 26 en la fecha de inicio: no se puede alquilar';return '';}
+// Sin fecha de nacimiento: texto de error (bloquea el alta). Menor de 26: texto informativo («Antes de entregar»); al guardar se pregunta con _clAgeAsk (#193). '' si tiene 26 cumplidos
+function _clAgeGate(nac,sd,extra){const e=_clAge(nac,sd);if(e==null)return extra?'Conductor adicional: falta la fecha de nacimiento (obligatoria para comprobar la edad mínima).':'Falta la fecha de nacimiento del cliente: es obligatoria para comprobar la edad mínima (26 años).';if(e<26)return (extra?'Conductor adicional: menor':'Menor')+' de 26 en la fecha de inicio ('+e+' años): excepción a la edad mínima';return '';}
+// #193 (Rafael, 04/12/2026): menor de 26 (titular o conductor adicional) = aviso con confirmación, no bloqueo. true = seguir (26 o más, sin fecha válida o confirmado).
+// Lo confirmado vale solo en memoria hasta que se abre otro formulario (_clAgeOkReset): no se pregunta dos veces en el mismo flujo y no se guarda nada.
+const _clAgeOk=new Set();
+function _clAgeOkReset(){_clAgeOk.clear();}
+function _clAgeAsk(nac,sd,quien,acc){
+  const e=_clAge(nac,sd);if(e==null||e>=26)return true;
+  const k=String(nac).slice(0,10)+'|'+String(sd).slice(0,10);if(_clAgeOk.has(k))return true;
+  if(!confirm((quien||'El conductor')+' tiene '+e+' años en la fecha de inicio (menos de 26).\n\n¿Continuar igualmente?\n\n'+(acc||'Aceptar: continuar. Cancelar: volver.')))return false;
+  _clAgeOk.add(k);return true;
+}
 function _clAge(nac,dia){const a=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(nac||'')),b=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(dia||''));if(!a||!b)return null;let e=+b[1]-+a[1];if(b[2]+b[3]<a[2]+a[3])e--;return e;}
 function _clWarn(d,sd,ed){
   const w=[];const e=_clAge(d.birthdate,sd);
-  if(e!=null&&e<26)w.push('Menor de 26 en la fecha de inicio: no se puede alquilar');
+  if(e!=null&&e<26)w.push('Menor de 26 en la fecha de inicio ('+e+' años): necesitas confirmar para alquilar');
   const c=String(d.licenseExp||'').slice(0,10);
   if(/^\d{4}-\d{2}-\d{2}$/.test(c)&&ed&&c<String(ed).slice(0,10))w.push('El carnet caduca antes de la devolución');
   return w;
@@ -2392,7 +2402,7 @@ function _clStatusHtml(d,sd,ed,warnOnly){
   const row=(c,i,t)=>'<div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;line-height:1.4;margin-top:4px;color:'+c+'">'+ico(i)+'<span>'+esc(t)+'</span></div>';
   let h='';
   if(!warnOnly){const miss=_CL_NEED.filter(x=>!String(d[x[0]]||'').trim()).map(x=>x[1]);h+=miss.length?row('var(--amber)','id-card','Faltan: '+miss.join(', ')):row('var(--green)','id-card','Ficha completa');}
-  _clWarn(d,sd,ed).forEach(t=>{h+=row('var(--red)','alert',(warnOnly||'')+(warnOnly?t.replace(/^Menor/,'menor'):t));});
+  _clWarn(d,sd,ed).forEach(t=>{h+=row(/^Menor de 26/.test(t)?'var(--amber)':'var(--red)','alert',(warnOnly||'')+(warnOnly?t.replace(/^Menor/,'menor'):t));}); // #193: menor de 26 en ámbar (avisa, no bloquea)
   return h;
 }
 // Formularios con buscador de clientes: campo de cada dato (f), copias ocultas (mirror) y línea de estado (st)
@@ -3770,7 +3780,7 @@ function _confirmReturn(){
   if(_kmEndBelowStart(window._retKmStart||'',kmEnd)){alert('Los km de fin no pueden ser menores que los de inicio');return;}
   if(!retFuel){alert('Selecciona el nivel de combustible.');return;}
   const _fzR=_retFzCalc(); // #138 fianza: mismas comprobaciones que setBookingFianzaStatus, antes de guardar nada
-  if(_fzR&&_fzR.m==='ret'){if(!(_fzR.R>0)||_fzR.R>_fzR.fz){alert('El importe retenido debe ser mayor que 0 y no superar la fianza ('+fmtF(_fzR.fz)+')');return;}if(!_fzR.why){alert('Indica el motivo de la retención');return;}}
+  if(_fzR&&_fzR.m==='ret'){if(!(_fzR.R>0)||_fzR.R>_fzR.fz){alert('El importe retenido debe ser mayor que 0 y no superar la fianza ('+fmtF(_fzR.fz)+')');return;}if(!_fzR.why&&!_fzSinMotivoOk()){const w=document.getElementById('retFzRsn');if(w)w.focus();return;}} // #193
   V.forEach(v=>{(v.bookings||[]).forEach(b=>{if(b.id===bookingId){
     b.returned=true;b.returnedAt=new Date().toISOString();
     b.kmEnd=kmEnd;b.returnedFuelLevel=retFuel;
@@ -3861,7 +3871,7 @@ function _retFzApply(bid,r){
   const vb=_fxVB(bid);if(!vb||!vb.b.returned||_fianzaStatus(vb.b)!=='pending')return;
   if(r.rec!=null&&_bkSetRec(bid,r.rec))renderDetail(document.getElementById('PC')); // si se cancela su confirmación, lo recibido no cambia y la fianza se cierra igual
   if(r.m==='dev')setBookingFianzaStatus(bid,'returned');
-  else setBookingFianzaStatus(bid,r.R>=r.fz?'retained':'partial',r.R,r.why);
+  else setBookingFianzaStatus(bid,r.R>=r.fz?'retained':'partial',r.R,r.why,true); // true: el motivo vacío ya se confirmó en _confirmReturn (#193)
 }
 
 
@@ -3979,7 +3989,10 @@ function _fianzaStatus(b){
   const s=b.fianzaStatus;
   return (s==='returned'||s==='retained'||s==='partial')?s:'pending';
 }
-function setBookingFianzaStatus(bookingId,status,amount,reason){
+// #193 (Rafael, 04/12/2026): el motivo de la retención ya no es obligatorio. Si falta, se avisa y se puede seguir: se guarda vacío
+// (fianzaRetainedReason = '') y la ficha, el recibo, el WhatsApp «Fianza devuelta» y el acta de devolución omiten la línea del motivo.
+function _fzSinMotivoOk(){return confirm('No has escrito el motivo de la retención. ¿Continuar sin motivo?\n\nAceptar: guardar sin motivo (el recibo, el WhatsApp y el acta no dirán por qué se retiene). Cancelar: volver para escribirlo.');}
+function setBookingFianzaStatus(bookingId,status,amount,reason,sinMotivoOk){
   let _bb=null;
   V.forEach(v=>{(v.bookings||[]).forEach(b=>{if(b.id===bookingId)_bb=b;});});
   if(!_bb)return;
@@ -3992,7 +4005,7 @@ function setBookingFianzaStatus(bookingId,status,amount,reason){
     amount=Number(amount);
     if(!(amount>0)||amount>fz){alert('El importe retenido debe ser mayor que 0 y no superar la fianza ('+fmtF(fz)+')');return;}
   }
-  if((status==='retained'||status==='partial')&&!reason){alert('Indica el motivo de la retención');return;}
+  if((status==='retained'||status==='partial')&&!reason&&!sinMotivoOk&&!_fzSinMotivoOk())return; // #193: aviso, no bloqueo
   _bb.fianzaStatus=status;
   if(status==='retained'||status==='partial'){_bb.fianzaRetainedAmount=amount;_bb.fianzaRetainedReason=reason;}
   else{delete _bb.fianzaRetainedAmount;delete _bb.fianzaRetainedReason;}
@@ -4748,6 +4761,7 @@ function _calcExtrasTotal(dur,isFurg){
 }
 
 function openContractForm(vId,bookingId){
+  _clAgeOkReset(); // #193: confirmaciones de edad nuevas en cada contrato
   const v=V.find(x=>x.id===vId);if(!v)return;
   const b=(v.bookings||[]).find(x=>x.id===bookingId);if(!b)return;
   if(b.cancelled){alert('Este alquiler está cancelado: no se puede generar el contrato. Si lo necesitas, descarga el recibo de cancelación.');return;}
@@ -5003,7 +5017,9 @@ function _ctFold(k){
   if(btn)btn.textContent=open?'Confirmar':'Editar';
   if(!open)_ctSumUpd(k);
 }
-function _ctAgeCheck(sd){const v=id=>(document.getElementById(id)?.value||'').trim();const nac=v('ctClNac');if(!nac)return 'Falta la fecha de nacimiento del cliente: es obligatoria para comprobar la edad mínima (26 años).';let e=_clAge(nac,sd);if(e!=null&&e<26)return _clWarn({birthdate:nac},sd,'')[0];if(document.getElementById('ctHasExtra')?.checked){const n1=v('ctEx2Nombre'),f1=v('ctEx2Nif');if(!n1&&!f1)return 'Conductor adicional: faltan el nombre y el NIF/DNI.';if(!n1)return 'Conductor adicional: falta el nombre.';if(!f1)return _clIsAnonName(n1)?'Conductor adicional: falta el NIF/DNI (el conductor adicional fue borrado).':'Conductor adicional: falta el NIF/DNI.';const n2=v('ctEx2Birth');if(!n2)return 'Conductor adicional: falta la fecha de nacimiento (obligatoria para comprobar la edad mínima).';e=_clAge(n2,sd);if(e!=null&&e<26)return 'Conductor adicional: '+_clWarn({birthdate:n2},sd,'')[0].replace(/^Menor/,'menor');}return '';}
+// Bloqueos del paso 2 y del PDF: datos que faltan (titular y conductor adicional). La edad (menor de 26) no bloquea: la pregunta _ctAgeAsk (#193)
+function _ctAgeCheck(sd){const v=id=>(document.getElementById(id)?.value||'').trim();const nac=v('ctClNac');if(!nac)return 'Falta la fecha de nacimiento del cliente: es obligatoria para comprobar la edad mínima (26 años).';if(document.getElementById('ctHasExtra')?.checked){const n1=v('ctEx2Nombre'),f1=v('ctEx2Nif');if(!n1&&!f1)return 'Conductor adicional: faltan el nombre y el NIF/DNI.';if(!n1)return 'Conductor adicional: falta el nombre.';if(!f1)return _clIsAnonName(n1)?'Conductor adicional: falta el NIF/DNI (el conductor adicional fue borrado).':'Conductor adicional: falta el NIF/DNI.';const n2=v('ctEx2Birth');if(!n2)return 'Conductor adicional: falta la fecha de nacimiento (obligatoria para comprobar la edad mínima).';}return '';}
+function _ctAgeAsk(sd){const v=id=>(document.getElementById(id)?.value||'').trim();if(!_clAgeAsk(v('ctClNac'),sd,'El cliente'))return false;return !document.getElementById('ctHasExtra')?.checked||_clAgeAsk(v('ctEx2Birth'),sd,'El conductor adicional');}
 function _ctValidate(cur){
   if(cur===2){const _am=_ctAgeCheck(document.getElementById('ctClStatus')?.dataset?.sd||'');if(_am){alert(_am);return false;}}
   const need=cur===1?[['ctArNombre','ctFldAr','Ar'],['ctArNif','ctFldAr','Ar'],['ctArDir','ctFldAr','Ar']]
@@ -5011,7 +5027,7 @@ function _ctValidate(cur){
   if(!need.length)return true;
   need.forEach(x=>_rwMark(x[0],false));
   const miss=need.filter(x=>!_ctVal(x[0]));
-  if(!miss.length)return true;
+  if(!miss.length)return cur!==2||_ctAgeAsk(document.getElementById('ctClStatus')?.dataset?.sd||''); // #193: datos completos → aviso de edad (menor de 26)
   miss.forEach(x=>_rwMark(x[0],true));
   // si el grupo está plegado, lo desplegamos para que se vean los campos marcados
   miss.forEach(x=>{if(x[1]){const f=document.getElementById(x[1]);if(f&&f.style.display==='none')_ctFold(x[2]);}});
@@ -5584,7 +5600,7 @@ async function generateContractPDF(vId,bookingId){
   const g=id=>document.getElementById(id)?.value||'';
   if(b.cancelled){alert('Este alquiler está cancelado: no se puede generar el contrato.');return;}
   if(!g('ctClNombre').trim()||!g('ctClNif').trim()){alert('Faltan el nombre y el NIF/DNI del cliente. Complétalos en el paso 2 antes de generar el contrato.');if(typeof _ctGo==='function')_ctGo(2);return;}
-  {const _am=_ctAgeCheck(b.startDate);if(_am){alert(_am);if(typeof _ctGo==='function')_ctGo(2);return;}}
+  {const _am=_ctAgeCheck(b.startDate);if(_am){alert(_am);if(typeof _ctGo==='function')_ctGo(2);return;}if(!_ctAgeAsk(b.startDate)){if(typeof _ctGo==='function')_ctGo(2);return;}} // #193
   const _faltan=[['ctClDir','domicilio'],['ctClTel','teléfono'],['ctClNac','fecha de nacimiento'],['ctClLic','permiso de conducir'],['ctClLicExp','caducidad del permiso']].filter(x=>!g(x[0]).trim()).map(x=>x[1]);
   if(_faltan.length&&!confirm('Faltan datos del cliente: '+_faltan.join(', ')+'.\n\nSi continúas, el contrato indicará «[dato no informado]». ¿Generarlo igualmente?')){if(typeof _ctGo==='function')_ctGo(2);return;}
   const dur=daysBetween(b.startDate,b.endDate);
@@ -8340,6 +8356,7 @@ function restoreBooking(bookingId){
 }
 
 function editBooking(id){
+  _clAgeOkReset(); // #193
   const v=gV();if(!v)return;
   const b=(v.bookings||[]).find(b=>b.id===id);if(!b)return;
   _plat=_platK(b.platform||'amovens');
@@ -8553,8 +8570,9 @@ function submitEditBooking(id){
   const _clD=_clFormVals('rClientPicker');_clD.dni=(_clD.dni||'').toUpperCase();
   const _pkE=document.getElementById('rClientPicker')?.dataset?.clId||'';
   const _curE=(_pkE&&CL.find(x=>x.id===_pkE))||CL.find(x=>Array.isArray(x.bookingIds)&&x.bookingIds.includes(id))||null;
-  {const _eg=_clAge(String(_clD.birthdate||'').trim()||(_curE&&_curE.birthdate)||'',sd);if(_eg!=null&&_eg<26){alert('Menor de 26 en la fecha de inicio: no se puede alquilar');return;}
-   if(b.hasExtraDriver||b.extraDriverName){const _xf=b.extraDriverId&&CL.find(x=>x.id===b.extraDriverId);const _xg=_clAge(b.extraDriverBirth||(_xf&&_xf.birthdate)||'',sd);if(_xg!=null&&_xg<26){alert('Conductor adicional: menor de 26 en la fecha de inicio: no se puede alquilar');return;}}}
+  // #193: menor de 26 (titular o conductor adicional guardado) = aviso con confirmación; sin fecha deja guardar, como antes
+  {if(!_clAgeAsk(String(_clD.birthdate||'').trim()||(_curE&&_curE.birthdate)||'',sd,'El cliente'))return;
+   if(b.hasExtraDriver||b.extraDriverName){const _xf=b.extraDriverId&&CL.find(x=>x.id===b.extraDriverId);if(!_clAgeAsk(b.extraDriverBirth||(_xf&&_xf.birthdate)||'',sd,'El conductor adicional'))return;}}
 
   const newVehicleId=document.getElementById('rNewVehicle')?.value||v.id;
   const targetV=V.find(x=>x.id===newVehicleId)||v;
@@ -8733,6 +8751,7 @@ function _newRentalFor(id,clId){closeSheet();_fabLabel('Nuevo');_nrFromRentals=f
 })();
 
 function openNewRental(){
+  _clAgeOkReset(); // #193
   _plat='amovens';
   const today=todayStr();
   const hh=String(new Date().getHours()).padStart(2,'0')+':00';
@@ -8943,7 +8962,7 @@ function submitRental(){
   if(isNaN(amt)||amt<0){alert('Introduce un importe válido');return;}
   const conflict=_findBookingConflict(v,sd,st,ed,et);
   if(conflict){alert('Conflicto:\n'+_conflictText(conflict));return;}
-  {const _eg=_clAgeGate(_clD.birthdate,sd,false);if(_eg){alert(_eg+(_clAge(_clD.birthdate,sd)==null?' La fecha está en el paso 1, dentro de «Más datos (para el contrato)».':''));return;}}
+  {if(_clAge(_clD.birthdate,sd)==null){alert(_clAgeGate(_clD.birthdate,sd,false)+' La fecha está en el paso 1, dentro de «Más datos (para el contrato)».');return;}if(!_clAgeAsk(_clD.birthdate,sd,'El cliente'))return;} // #193: sin fecha bloquea; menor de 26 avisa
   const bId=uid();
   // Ficha única (antes de crear nada): DNI de otra ficha → confirma y enlaza; si se cancela algo, no se crea el alquiler
   {
@@ -12677,7 +12696,7 @@ function _fxPreHtml(bid){
   }
   const P=(pre,t)=>pre?pre+t.charAt(0).toLowerCase()+t.slice(1):t;
   const chk=(nac,exp,pre)=>{const n0=R.length;
-    const ag=_clAgeGate(nac,b.startDate,!!pre);if(ag)row(/menor/i.test(ag)?'e':'w','alert',esc(ag));
+    const ag=_clAgeGate(nac,b.startDate,!!pre);if(ag)row('w','alert',esc(ag)); // #193: menor de 26 en ámbar (aviso)
     const x=String(exp||'').slice(0,10);
     if(!/^\d{4}-\d{2}-\d{2}$/.test(x))row('w','id-card',esc(P(pre,'Falta la caducidad del carnet')));
     else{const lw=_clWarn({licenseExp:x},b.startDate,b.endDate);if(lw.length)row('e','id-card',esc(P(pre,x<todayStr()?'Carnet caducado el '+fmtDMY(x):lw[0]+' ('+fmtDMY(x)+')')));}
@@ -15364,11 +15383,11 @@ function _qtConvApply(id){
   if(!nac){show('La fecha de nacimiento es obligatoria para comprobar la edad mínima (26 años).');return;}
   const age=_clAge(nac,q.startDate);
   if(age==null){show('La fecha de nacimiento no es válida.');return;}
-  if(age<26){show('Menor de 26 en la fecha de inicio: no se puede alquilar.');return;}
   const dni=(val('dni')||(found.cl&&found.cl.dni)||'').trim();
   if(!dni){show('El DNI/NIE es obligatorio.');return;}
   const name=val('name')||(found.cl&&found.cl.name)||q.clientName||'';
   if(!name){show('Indica el nombre del cliente.');return;}
+  if(!_clAgeAsk(nac,q.startDate,'El cliente','Aceptar: convertir el presupuesto en un alquiler. Cancelar: volver al diálogo.'))return; // #193: menor de 26 = aviso
   const d={id:found.cl?found.cl.id:'',name:name,birthdate:nac,dni:dni};
   ['phone','address','license','licenseExp'].forEach(k=>{const n=val(k);if(n)d[k]=n;});
   const cl=_clUpsert(d);
@@ -15378,6 +15397,7 @@ function _qtConvApply(id){
   _convertQuoteToBookingDo(id);
 }
 function convertQuoteToBooking(id){
+  _clAgeOkReset(); // #193: confirmaciones de edad nuevas en cada conversión
   const q=QT.find(q=>q.id===id);if(!q)return;
   if(_qtBooking(q)){alert('Este presupuesto ya está convertido en alquiler: no se crea otro.');return;}
   const v=V.find(v=>v.id===q.vehicleId);if(!v)return;
@@ -15388,8 +15408,8 @@ function convertQuoteToBooking(id){
   const miss=_qtConvMissing(found.cl,q);
   if(miss.need.length){_qtConvAsk(id,q,found.cl,miss);return;}
   const age=_clAge(found.cl&&found.cl.birthdate,q.startDate);
-  if(age!=null&&age<26){_qtConvMsg('La ficha elegida es menor de 26 en la fecha de inicio: no se puede alquilar.');return;}
-  if(!confirm('¿Convertir este presupuesto en un alquiler?\nSe creará el alquiler con los datos del presupuesto.'))return;
+  if(age!=null&&age<26){if(!_clAgeAsk(found.cl.birthdate,q.startDate,'La ficha elegida («'+(found.cl.name||'sin nombre')+'»)','Aceptar: convertir el presupuesto en un alquiler. Cancelar: no se crea.'))return;} // #193: este aviso sustituye al «¿Convertir…?»
+  else if(!confirm('¿Convertir este presupuesto en un alquiler?\nSe creará el alquiler con los datos del presupuesto.'))return;
   _convertQuoteToBookingDo(id);
 }
 function _convertQuoteToBookingDo(id){
@@ -15404,7 +15424,7 @@ function _convertQuoteToBookingDo(id){
   const _fq=_qCl||_clFind({id:'',name:q.clientName||'',dni:'',phone:''},null);
   if(!_fq){_qtConvMsg('No se ha creado el alquiler: hace falta la fecha de nacimiento del cliente para comprobar la edad mínima (26 años). Crea el cliente con esa fecha y vuelve a convertir.');return;}
   if(_clAge(_fq.birthdate,q.startDate)==null){_qtConvMsg('No se ha creado el alquiler: falta la fecha de nacimiento del cliente (obligatoria para comprobar la edad mínima de 26 años). Complétala en la ficha del cliente y vuelve a convertir.');return;}
-  if(_clAge(_fq.birthdate,q.startDate)<26){_qtConvMsg('La ficha elegida es menor de 26 en la fecha de inicio: no se puede alquilar.');return;}
+  if(!_clAgeAsk(_fq.birthdate,q.startDate,'La ficha elegida («'+(_fq.name||'sin nombre')+'»)','Aceptar: convertir el presupuesto en un alquiler. Cancelar: no se crea.'))return; // #193 (si ya se aceptó en esta conversión, no pregunta)
   const b={
     id:bId,
     startDate:q.startDate,endDate:q.endDate,

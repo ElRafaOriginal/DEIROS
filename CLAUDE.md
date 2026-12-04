@@ -26,7 +26,9 @@ Rafael la usa sobre todo **en el móvil y en modo oscuro**.
 - Borrar un cliente es una supresión real: se quita la ficha y se anonimizan los datos personales copiados en sus alquileres y presupuestos (`clientName` y, si corresponde, el conductor adicional → «Cliente anonimizado», sin DNI ni teléfono). Los importes, fechas y el resto de la contabilidad no se tocan. `_clientsMergeBookings` y `_clUpsert` no recrean una ficha a partir de un alquiler ya anonimizado. **No** se añaden campos ni se cambia la copia v4.
 - Combustible faltante: **precio medio de mercado en el municipio donde se devuelve el coche + 2 €/litro**. Los litros se calculan con la capacidad del depósito del coche y la diferencia entre el nivel de entrega y el de devolución.
 - Km extra contratados al reservar: 0,15 €/km. Km excedidos a la devolución: **0,19 €/km para todos los vehículos** (también furgonetas).
-- Edad mínima del conductor: **26 años cumplidos** (con 25 cumplidos no se alquila). No es configurable. Fianza por defecto: **200 €** (contrato y presupuesto).
+- Edad mínima del conductor (titular y conductor adicional): **26 años cumplidos** como condición general, no configurable; con menos, la app avisa y Rafael puede continuar (#193). Se bloquea si falta la fecha de nacimiento (alta, contrato y convertir un presupuesto). Los textos del contrato (cláusula 4.1) y del presupuesto siguen diciendo 26 años cumplidos. Fianza por defecto: **200 €** (contrato y presupuesto).
+- Convertir un presupuesto en alquiler exige la fecha de nacimiento y el **DNI/NIE** del cliente: sin ellos no se crea el alquiler (#192; confirmado por Rafael, 04/12/2026).
+- Motivo de la retención de la fianza: recomendado, no obligatorio; si falta, la app avisa y deja continuar (#193).
 
 ## Autorizaciones expresas de Rafael (15/11/2026)
 
