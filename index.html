@@ -3307,7 +3307,7 @@ function toggleReturn(bookingId){
   if(!_bv||!_bb)return;
   if(_bb.returned){const _rc=(Array.isArray(_bb.finance)?_bb.finance:[]).filter(f=>f&&f._returnCharge&&Number(f.amount)>0); // #136: confirmar antes de deshacer; dice qué cargos se borran
     if(!confirm('¿Deshacer «Devuelto»?\n\n'+(_rc.length?'Se borrarán los cargos de la devolución: '+_rc.map(f=>(f.concept||'Cargo')+' '+fmtF(f.amount)).join(' y ')+(_rc.length>1?' (total '+fmtF(_rc.reduce((s,f)=>s+Number(f.amount),0))+')':'')+'. Si vuelves a registrar la devolución, se calculan de nuevo.':'No hay cargos de km ni de combustible que borrar.')+'\n\nEl alquiler volverá a estar sin devolver. Los km y el combustible anotados y las fotos se conservan.'))return;}
-  if(_bb.returned){_bb.returned=false;delete _bb.returnedAt;if(Array.isArray(_bb.finance))_bb.finance=_bb.finance.filter(f=>!f._returnCharge);save();closeSheet();renderDetail(document.getElementById('PC'));return;}
+  if(_bb.returned){_bb.returned=false;delete _bb.returnedAt;if(Array.isArray(_bb.finance))_bb.finance=_bb.finance.filter(f=>!f._returnCharge);_fzRetSync(_bb);save();closeSheet();renderDetail(document.getElementById('PC'));return;}
   closeSheet();
   setTimeout(function(){openReturnModal(bookingId);},200);
 }
@@ -3796,6 +3796,7 @@ function _confirmReturn(){
     if(kmAmt>0)b.finance.push({id:uid(),type:'income',concept:'Exceso de km',amount:kmAmt,date:todayStr(),notes:kmEx+' km extra en devolución',_returnCharge:true});
     if(fuAmt>0)b.finance.push({id:uid(),type:'income',concept:'Combustible faltante',amount:fuAmt,date:todayStr(),notes:(fuL>0?'Faltan '+fuL+' L ('+(b.deliveredFuelLevel||'?')+' → '+retFuel+')'+(fuP>0?' · '+fuP+' €/L + '+(window._retRecargo??2)+' €/L de recargo':''):'Combustible en devolución: '+retFuel),_returnCharge:true});
     if(kmEnd>Number(v.km||0))v.km=String(kmEnd);
+    _fzRetSync(b); // #195: si la fianza ya estaba retenida, los cargos nuevos cambian «Fianza retenida»
     _fxOnReturn(b.id,kmEnd,retFuel);
     save();closeSheet();renderDetail(document.getElementById('PC'));
   }});});
@@ -3806,8 +3807,8 @@ function _confirmReturn(){
 // Cierra con setBookingFianzaStatus (los mismos campos que la ficha: fianzaStatus, fianzaRetainedAmount, fianzaRetainedReason). Sin datos nuevos.
 // Cobro: los cargos de km y combustible ya son ingresos del alquiler (_returnCharge) y salen en «Por cobrar» si falta cobro. Si la fianza los paga
 // y no estaba en lo recibido, o se devuelve la que sí estaba y quedan cargos, la cantidad recibida se ajusta con _bkSetRec (lo pagado del alquiler
-// + lo que la fianza paga de km y combustible), para que «Por cobrar» diga lo que de verdad falta. «Daños u otros» solo cuenta para la retención
-// y el motivo (no es ingreso). Amovens/Getaround: la fianza la gestiona la plataforma (sin «Retener» ni ajuste de cobro).
+// + lo que la fianza paga de km y combustible), para que «Por cobrar» diga lo que de verdad falta. «Daños u otros» no se apunta
+// por sí solo: lo que la fianza retiene de más sobre km y combustible es el ingreso «Fianza retenida» (#195). Amovens/Getaround: la fianza la gestiona la plataforma (sin «Retener» ni ajuste de cobro).
 function _retFzWhy(km,fu,dn){return [km>0?'Exceso de km '+fmtF(km):'',fu>0?'Combustible faltante '+fmtF(fu):'',dn>0?'Daños u otros '+fmtF(dn):''].filter(Boolean).join(' · ').replace(/\u00a0/g,' ');} // espacios normales: el motivo sale en la ficha, el recibo y el WhatsApp
 function _retFzHtml(b){
   window._retFz=null;
@@ -3932,7 +3933,7 @@ function delBookingFinance(bookingId,fid){
 // st: cob (cobrado), par (parcial), pen (pendiente), nada (sin importe que cobrar). Solo lee: no cambia datos.
 function _bkCobro(b){
   const canc=!!(b.cancelled||b.cancellation);
-  const alq=Math.max(0,Math.round((Number(_bookingClientTotal(b))||0)*100)/100);
+  const alq=Math.max(0,Math.round(((Number(_bookingClientTotal(b))||0)-_fzRetInc(b))*100)/100); // #195: «Fianza retenida» la paga la fianza: ni «Por cobrar» ni «Cobrado»
   const fz=canc?0:Math.max(0,Number(b.fianza)||0);
   const rec=Math.max(0,Number(b.abonoReserva)||0);
   const old=!!(b.cobrado||b.paid)&&!(rec>0);
@@ -3991,6 +3992,64 @@ function _fianzaStatus(b){
 }
 // #193 (Rafael, 04/12/2026): el motivo de la retención ya no es obligatorio. Si falta, se avisa y se puede seguir: se guarda vacío
 // (fianzaRetainedReason = '') y la ficha, el recibo, el WhatsApp «Fianza devuelta» y el acta de devolución omiten la línea del motivo.
+// #195 (Rafael, 04/12/2026): lo retenido de la fianza es ingreso del alquiler, «Fianza retenida».
+// Un solo movimiento de ingreso en b.finance con la estructura de siempre (id, type, concept, amount, date, notes; sin campos nuevos), reconocido por el concepto;
+// id fijo 'fzr_' + id del alquiler (el mismo en todos los móviles). Importe = retenido − cargos de la devolución ya apuntados como ingreso
+// (_returnCharge: la fianza los paga primero), nunca negativo; 0 = sin movimiento. Se rehace al cambiar la fianza (estado, importe retenido, fianza
+// del alquiler) o la devolución (registrar, deshacer). Fecha: hoy al crearlo o al cambiar su importe (la migración usa la de la retención).
+// No cuenta en «Por cobrar» ni para «Cobrado» (_bkCobro): lo paga la fianza. Coches en gestión: ver _fzCompFins.
+function _isFzRetInc(f){return !!f&&f.type==='income'&&_catKey(f.concept)==='fianza retenida';}
+function _fzRetInc(b){if(!b||b.cancelled||!Array.isArray(b.finance))return 0;return Math.round(b.finance.filter(_isFzRetInc).reduce((s,f)=>s+(Number(f.amount)||0),0)*100)/100;}
+function _fzRetSync(b,fecha){ // true si ha cambiado algo
+  if(!b)return false;
+  const r2=x=>Math.round(x*100)/100,fz=Math.max(0,Number(b.fianza)||0),st=_fianzaStatus(b),fin=Array.isArray(b.finance)?b.finance:[];
+  const R=b.cancelled?0:st==='retained'?r2(fz):st==='partial'?r2(Math.min(fz,Math.max(0,Number(b.fianzaRetainedAmount)||0))):0;
+  const C=r2(fin.filter(f=>f&&f._returnCharge&&f.type==='income').reduce((s,f)=>s+(Number(f.amount)||0),0));
+  const D=r2(Math.max(0,R-C)),m=fin.find(_isFzRetInc);
+  if(!(D>0)){if(m){b.finance=fin.filter(f=>!_isFzRetInc(f));return true;}return false;}
+  const notes=('Retenido '+fmtF(R)+' de la fianza'+(C>0?' menos '+fmtF(C)+' de cargos de la devolución':'')).replace(/[\u00a0\u202f]/g,' '),dt=safeDate(fecha)||todayStr();
+  if(!m){b.finance=fin.concat([{id:'fzr_'+b.id,type:'income',concept:'Fianza retenida',amount:D,date:dt,notes:notes}]);return true;}
+  const n0=fin.length;b.finance=fin.filter(f=>f===m||!_isFzRetInc(f)); // un solo movimiento
+  let ch=b.finance.length!==n0;
+  if(r2(Number(m.amount)||0)!==D){m.amount=D;m.date=dt;m.notes=notes;ch=true;}
+  return ch;
+}
+// Fecha de una retención ya hecha (migración): el día en Madrid de fianzaReturnedAt (se escribe al cerrar la fianza); si falta, el de la devolución
+// (returnedAt) y, si tampoco, el fin del alquiler.
+function _fzRetFecha(b){
+  for(const t of [b&&b.fianzaReturnedAt,b&&b.returnedAt]){const d=t?new Date(t):null;if(!d||isNaN(d))continue;
+    try{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(d),g=k=>(p.find(x=>x.type===k)||{}).value,s=g('year')+'-'+g('month')+'-'+g('day');if(safeDate(s)===s)return s;}catch(e){}}
+  return safeDate(b&&b.endDate)||todayStr();
+}
+// Migración (Rafael, 04/12/2026): las fianzas retenidas antes de #195 reciben su «Fianza retenida» con la fecha de la retención (cambia meses ya
+// liquidados, también octubre: aceptado). Sin marcas: solo los alquileres retenidos SIN ese movimiento (la marca es el propio movimiento, con id fijo).
+// Devuelve cuántos alquileres ha cambiado. Al abrir la app va en el mismo guardado que el rechazo de presupuestos (_qtAutoRejectBoot) y al restaurar una copia.
+function _fzRetMigrate(){
+  let n=0;
+  (V||[]).forEach(v=>(v.bookings||[]).forEach(b=>{
+    if(!b||b.cancelled)return;const st=_fianzaStatus(b);if(st!=='retained'&&st!=='partial')return;
+    if(Array.isArray(b.finance)&&b.finance.some(_isFzRetInc))return;
+    if(_fzRetSync(b,_fzRetFecha(b)))n++;
+  }));
+  if(n){try{_invalidateRsCache();}catch(e){}}
+  return n;
+}
+// Coches en gestión con propietario (Rafael, 04/12/2026): el daño lo paga el cliente. La parte de «Fianza retenida» que cubre gastos «Daño cliente» o
+// «Franquicia» apuntados en ESE alquiler (b.finance) se compensa con ellos: no es facturado del propietario ni lleva comisión. El resto de lo retenido
+// cuenta como cualquier ingreso. Solo para la liquidación: devuelve copias en memoria (_fzComp evita compensar dos veces); los datos no cambian.
+function _fzCompFins(v,fins){
+  if(!(v&&v.vtype==='managed'&&v.ownerId)||!Array.isArray(fins))return fins;
+  const bk={};(v.bookings||[]).forEach(b=>{if(b&&b.id)bk[b.id]=b;});
+  const out=[];
+  fins.forEach(e=>{
+    const b=e&&!e._fzComp&&e.type==='income'&&_isFzRetInc({type:'income',concept:e.category||e.concept})?bk[e.bookingId||e._bookingId]:null;
+    if(!b){out.push(e);return;}
+    const dmg=(b.finance||[]).filter(f=>f&&f.type==='expense'&&['dano cliente','franquicia'].includes(_catKey(f.concept))).reduce((s,f)=>s+(Number(f.amount)||0),0);
+    const a=Math.round(Math.max(0,(Number(e.amount)||0)-dmg)*100)/100;
+    if(a>0)out.push(Object.assign({},e,{amount:a,_fzComp:true}));
+  });
+  return out;
+}
 function _fzSinMotivoOk(){return confirm('No has escrito el motivo de la retención. ¿Continuar sin motivo?\n\nAceptar: guardar sin motivo (el recibo, el WhatsApp y el acta no dirán por qué se retiene). Cancelar: volver para escribirlo.');}
 function setBookingFianzaStatus(bookingId,status,amount,reason,sinMotivoOk){
   let _bb=null;
@@ -4011,6 +4070,7 @@ function setBookingFianzaStatus(bookingId,status,amount,reason,sinMotivoOk){
   else{delete _bb.fianzaRetainedAmount;delete _bb.fianzaRetainedReason;}
   if(status==='pending')delete _bb.fianzaReturnedAt;
   else _bb.fianzaReturnedAt=new Date().toISOString();
+  _fzRetSync(_bb); // #195
   save();showBookingById(bookingId);
 }
 function retainFianzaFull(bookingId){
@@ -5292,7 +5352,7 @@ async function generateReceiptPDF(bookingId){
   const abono=_cb.rec;
   const dur=daysBetween(b.startDate,b.endDate);
   const receiptNum='REC-'+new Date().getFullYear()+'-'+((b.id||'').replace(/[^A-Za-z0-9]/g,'').slice(-6).toUpperCase()||'000000');
-  const alqPagado=_cb.old?totAlq:Math.min(abono,totAlq); // antiguo marcado cobrado (o paid) sin cantidad: cobrado
+  const alqPagado=_cb.old?totAlq:Math.min(abono+_fzRetInc(b),totAlq); // antiguo marcado cobrado (o paid) sin cantidad: cobrado. #195: + lo que paga la fianza retenida («Fianza retenida»)
   const alqPendiente=_cb.falta;
   const fianzaPagada=fianza>0?(_fzCerrada?fianza:Math.max(0,Math.min(abono-alqPagado,fianza))):0;
   const fianzaPendiente=Math.max(0,fianza-fianzaPagada);
@@ -5448,7 +5508,7 @@ const _plCob=(!_isCanc&&_cb.plat&&_cb.st==='pen')?'LO COBRA '+_cb.plat.toUpperCa
     doc.text('ESTADO DE LA FIANZA: '+_fzEst,L,y);
     doc.setFont('jbm','normal');doc.setTextColor(...SOFT);doc.text('NO SE SUMA AL ALQUILER',R,y,{align:'right'});
     y+=4.5;
-    // Detalle: devuelta / retenida (importe y motivo) o, si sigue abierta, la nota de reembolso. Lo retenido no es ingreso del alquiler.
+    // Detalle: devuelta / retenida (importe y motivo) o, si sigue abierta, la nota de reembolso. Lo retenido sale arriba como ingreso «Fianza retenida» (#195), menos lo que paga de km y combustible.
     const _fzTxt=_fzSt==='returned'?'Devuelta al cliente: '+fmtM(fianza)+(b.fianzaReturnedAt?' el '+fmtDate(String(b.fianzaReturnedAt).slice(0,10)):'')+'. No hay importe pendiente.'
       :(_fzSt==='retained'||_fzSt==='partial')?'Retenido: '+fmtM(_fzRet)+(fianza-_fzRet>0?' · Devuelto: '+fmtM(fianza-_fzRet):'')+(b.fianzaRetainedReason?' · Motivo: '+b.fianzaRetainedReason:'')
       :'* La fianza de '+fmtM(fianza)+' es reembolsable al finalizar el alquiler, previa comprobación del estado del vehículo.';
@@ -5625,7 +5685,7 @@ async function generateContractPDF(vId,bookingId){
   if(document.getElementById('ctSaveDefaults')?.checked)saveCompanyData(Object.assign({},co,b.fianza!=null&&b.fianza!==''?{fianza:getCompanyData().fianza}:{},String(b.deliveryPlace||'').trim()?{ciudadEntrega:getCompanyData().ciudadEntrega}:{}));
   if(co.fuelLevel){b.deliveredFuelLevel=co.fuelLevel;save();} // nivel de entrega real: lo usa la devolución
   // Fianza del contrato: queda registrada en el alquiler (control de fianzas, recibo)
-  {const _fz=parseFloat(String(co.fianza||'').replace(',','.'));b.fianza=Number.isFinite(_fz)&&_fz>0?Math.round(_fz*100)/100:0;if(Number(b.fianzaRetainedAmount)>b.fianza)b.fianzaRetainedAmount=Math.min(Number(b.fianzaRetainedAmount),b.fianza);save();}
+  {const _fz=parseFloat(String(co.fianza||'').replace(',','.'));b.fianza=Number.isFinite(_fz)&&_fz>0?Math.round(_fz*100)/100:0;if(Number(b.fianzaRetainedAmount)>b.fianza)b.fianzaRetainedAmount=Math.min(Number(b.fianzaRetainedAmount),b.fianza);_fzRetSync(b);save();} // #195
   // Mismo precio del km excedido en la Tercera y en la Sexta; recargo de combustible por litro (4.4)
   const _kmXR=(String(co.kmExtra||'').trim()||'0.19').replace('.',',');
   const _recN=parseFloat(String(co.recargoCombL||'').replace(',','.'));
@@ -7119,6 +7179,7 @@ function _isOwnerDeduct(v,e){if(!e||e.type!=='expense')return false;if(v&&v.vtyp
 // Comisión: con propietario y ym >= COMM_RULE_FROM (#90), max(0, facturado − gastos 5.3) × %; antes (o sin propietario), facturado × %.
 // toOwner = max(0, facturado − comisión − gastos 5.3); si saldría negativo, el déficit lo asume el gestor: mgr = comisión − déficit.
 function _ownerSettle(v,fins,ym){
+  fins=_fzCompFins(v,fins); // #195: «Fianza retenida» que cubre «Daño cliente»/«Franquicia» del mismo alquiler: ni facturado ni comisión
   const sum=a=>a.reduce((s,e)=>s+(Number(e.amount)||0),0);
   const tI=sum(fins.filter(e=>e.type==='income'&&!_isDepositInc(e)));
   const paid=sum(fins.filter(e=>_isOwnerPaid(v,e)));
@@ -7989,7 +8050,7 @@ function renderCal(v){
           const _ab=Number(b.abonoReserva||0);
           const _fi=Number(b.fianza||0);
           if(!_ab&&!_fi)return '';
-          const _tt=_bookingClientTotal(b)+_fi;
+          const _tt=_bookingClientTotal(b)-_fzRetInc(b)+_fi; // #195: lo retenido ya está en la fianza
           const _pd=_cb.falta; // #137: lo que falta del alquiler (la fianza va aparte), como la ficha y «Por cobrar»
           let row='';
           if(_fi>0)row+='<div class="fl-bl">'
@@ -8609,7 +8670,7 @@ function submitEditBooking(id){
   }
   b.notes=(document.getElementById('rNotes')?.value||'').trim();
   b.deliveryPlace=(document.getElementById('rDelP')?.value||'').trim();b.returnPlace=(document.getElementById('rRetP')?.value||'').trim()||b.deliveryPlace;
-  b.fianza=parseFloat(document.getElementById('rFianza')?.value||'0')||0;
+  {const _fz0=Number(b.fianza)||0;b.fianza=parseFloat(document.getElementById('rFianza')?.value||'0')||0;if(b.fianza!==_fz0)_fzRetSync(b);} // #195
   b.kmStart=kmStart;b.kmEnd=kmEnd;
   const _pdEdit=parseFloat(document.getElementById('rPriceDay')?.value);if(!isNaN(_pdEdit)&&_pdEdit>0)b.priceDay=_pdEdit;
 
@@ -10552,7 +10613,7 @@ function genOwnerReport(ownerId){
 
   // Calculate per-vehicle figures — incluye extras b.finance
   const vData=vehicles.map(v=>{
-    const fins=_getVehicleAllFinancesDisplay(v).filter(e=>!e._bfEntry&&typeof e.date==='string'&&e.date.slice(0,7)===month);
+    const fins=_fzCompFins(v,_getVehicleAllFinancesDisplay(v).filter(e=>!e._bfEntry&&typeof e.date==='string'&&e.date.slice(0,7)===month)); // #195
     return{v,fins,..._ownerSettle(v,fins,month)}; // cláusula Quinta: gastos 5.3 y comisión según la regla del mes (COMM_RULE_FROM), mínimo 0
   });
 
@@ -10630,7 +10691,7 @@ async function dlOwnerReport(ownerId,month){
   const mLabel=MON_ES[parseInt(mo)-1]+' '+yr;
   const fmtE=n=>new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(n||0);
   const vData=vehicles.map(v=>{
-    const fins=_getVehicleAllFinancesDisplay(v).filter(e=>!e._bfEntry&&typeof e.date==='string'&&e.date.slice(0,7)===month);
+    const fins=_fzCompFins(v,_getVehicleAllFinancesDisplay(v).filter(e=>!e._bfEntry&&typeof e.date==='string'&&e.date.slice(0,7)===month)); // #195
     return{v,fins,..._ownerSettle(v,fins,month)}; // cláusula Quinta: gastos 5.3 y comisión según la regla del mes (COMM_RULE_FROM), mínimo 0
   });
   const totOwner=vData.reduce((s,d)=>s+d.toOwner,0);
@@ -14249,6 +14310,7 @@ function importData(event){
       _normalizeState();
       _holdCloudWrite=false;
       _qtAutoReject(); // presupuestos pendientes con el inicio ya pasado → «Rechazado» (se sube con la copia restaurada)
+      _fzRetMigrate(); // #195: fianzas retenidas sin su «Fianza retenida» (con la fecha de la retención)
       if(_normFixes)_showNormNotice(_normFixes,'import');
       _invalidateRsCache();
       await _saveToCloud({skipDropCheck:true,force:true});
@@ -14759,16 +14821,17 @@ function _qtAutoReject(){
   return n;
 }
 // Al arrancar (antes de quitar la pantalla de carga): si hay algo que rechazar se guarda por el camino de siempre (rev + transacción); si no, no se escribe nada.
+// #195: en el mismo guardado, la migración de las fianzas ya retenidas (_fzRetMigrate; tras recargar la nube ya no encuentra nada que hacer).
 // Si otro móvil guardó a la vez (normalmente el mismo rechazo), no sale el aviso de conflicto: se recarga la nube en silencio y se repite (máximo 2 intentos).
 // Sin red, la carga ya falla antes y no se llega aquí. La espera del guardado se corta a los 6 s (el guardado sigue solo y la app se abre).
 async function _qtAutoRejectBoot(){
   let r='ok';
-  for(let i=0;i<2&&_qtAutoReject()&&!_holdCloudWrite;i++){
+  for(let i=0;i<2&&(_qtAutoReject()+_fzRetMigrate())&&!_holdCloudWrite;i++){
     const s=await Promise.race([_saveToCloud({auto:true}),new Promise(ok=>setTimeout(()=>ok('timeout'),6000))]);
     if(s!=='conflict')break;
     r=await _loadFromCloud();if(r!=='ok')break;
   }
-  if(r==='ok')_qtAutoReject(); // tras la última recarga, también en pantalla (se sube con el próximo guardado)
+  if(r==='ok'){_qtAutoReject();_fzRetMigrate();} // tras la última recarga, también en pantalla (se sube con el próximo guardado)
   return r;
 }
 // Fila de presupuesto: punto del coche · coche y matrícula / cliente / número y fechas · total y estado. onclick: el de siempre (lista o Contratos)
