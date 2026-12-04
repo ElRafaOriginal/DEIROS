@@ -1,5 +1,6 @@
-# Edad mínima del conductor: 26 años cumplidos (con 25 no se alquila), fija y no configurable: contrato (formulario y PDF),
-# presupuesto (PDF), alta del alquiler (bloquea), edición del cliente, «Antes de entregar» y conductor adicional.
+# Edad mínima del conductor: 26 años cumplidos como condición general, fija y no configurable: contrato (formulario y PDF),
+# presupuesto (PDF), alta del alquiler (con menos de 26 avisa y deja continuar, #193), edición del cliente, «Antes de entregar» y conductor adicional.
+# Los avisos con confirmación (Cancelar/Continuar, sin doble pregunta) se prueban a fondo en test_avisos_edad.py.
 # Origen: specs/edad25/test_edad25.js (era en node con funciones extraídas; ahora con la app real en el navegador).
 # Uso: python3 tests/test_edad.py
 import sys,os,json,re
@@ -16,8 +17,8 @@ with H.playwright() as p:
     # ── Reglas: _clAge y _clAgeGate (26 cumplidos el día de inicio) ──
     chk(J("_clAge('2000-11-20','2026-11-20')")==26 and J("_clAge('2000-11-21','2026-11-20')")==25,'Edad en la fecha de inicio: 26 el día del cumpleaños, 25 el día antes')
     chk(J("_clAgeGate('2000-11-20','2026-11-20',false)")=='','26 años cumplidos: se puede alquilar')
-    chk(J("_clAgeGate('2000-11-21','2026-11-20',false)")=='Menor de 26 en la fecha de inicio: no se puede alquilar','25 años (cumple 26 al día siguiente): no se puede alquilar',J("_clAgeGate('2000-11-21','2026-11-20',false)"))
-    chk(J("_clAgeGate('2006-01-01','2026-11-20',true)")=='Conductor adicional: menor de 26 en la fecha de inicio: no se puede alquilar','Conductor adicional de 20 años: tampoco')
+    chk(J("_clAgeGate('2000-11-21','2026-11-20',false)")=='Menor de 26 en la fecha de inicio (25 años): excepción a la edad mínima','25 años (cumple 26 al día siguiente): aviso de excepción, sin «no se puede alquilar» (#193)',J("_clAgeGate('2000-11-21','2026-11-20',false)"))
+    chk(J("_clAgeGate('2006-01-01','2026-11-20',true)")=='Conductor adicional: menor de 26 en la fecha de inicio (20 años): excepción a la edad mínima','Conductor adicional de 20 años: el mismo aviso')
     chk('obligatoria' in J("_clAgeGate('','2026-11-20',false)"),'Sin fecha de nacimiento: es obligatoria')
     # ── Contrato: formulario con la edad fija y PDF ──
     J("openContractForm('v3','b3')");W(500)
@@ -36,18 +37,20 @@ with H.playwright() as p:
     t=' '.join(J("__pdfText(()=>generateQuotePDF('q1'),true)"))
     chk('Conductor con 26 años cumplidos' in t,'Presupuesto (PDF): «Conductor con 26 años cumplidos»')
     chk(not re.search(r'\b(18|21|23|25)\s*años',t),'Presupuesto (PDF): sin otras edades')
-    # ── Alta: con 25 años no se guarda; con 26 sí ──
-    def alta(nac,dias):
-        J("window.__AL=[];closeSheet();openV('v4');openNewRental()");W(500)
+    # ── Alta: con 25 años avisa; «Cancelar» no guarda y «Aceptar» (continuar) sí (#193); con 26 se guarda sin preguntar ──
+    def alta(nac,dias,resp=True):
+        J("r=>{window.__AL=[];window.__CF=[];window.confirm=m=>{window.__CF.push(String(m));return r;};closeSheet();openV('v4');openNewRental()}",resp);W(500)
         J("([s,e,n])=>{const g=id=>document.getElementById(id);g('rSD').value=s;g('rED').value=e;g('rAmt').value='90';g('rClientPicker').value='Edad Prueba';g('rCN').value='Edad Prueba';g('rClBirth').value=n;}",[H.d(dias),H.d(dias+2),nac])
         n0=J("V.find(v=>v.id==='v4').bookings.length");J("submitRental()");W(500)
-        return J("V.find(v=>v.id==='v4').bookings.length")-n0,J("window.__AL")
+        return J("V.find(v=>v.id==='v4').bookings.length")-n0,J("window.__AL")+J("window.__CF")
     sd=H.HOY+__import__('datetime').timedelta(days=30)
     n25=sd.replace(year=sd.year-26)+__import__('datetime').timedelta(days=1)   # cumple 26 el día después del inicio
-    n,al=alta(n25.isoformat(),30)
-    chk(n==0 and any('Menor de 26' in a for a in al),'Alta con 25 años cumplidos el día de inicio: aviso «Menor de 26» y no se guarda',al)
+    n,al=alta(n25.isoformat(),30,False)
+    chk(n==0 and any('tiene 25 años' in a and '(menos de 26)' in a and '¿Continuar igualmente?' in a for a in al),'Alta con 25 años cumplidos el día de inicio: aviso «tiene 25 años (menos de 26). ¿Continuar igualmente?»; con Cancelar no se guarda',al)
+    n,al=alta(n25.isoformat(),30,True)
+    chk(n==1 and len(al)==1,'Con «Aceptar» (continuar) sí se guarda, con una sola pregunta',al)
     n,al=alta(sd.replace(year=sd.year-26).isoformat(),40)
-    chk(n==1 and not al,'Alta con 26 años cumplidos: se guarda',al)
+    chk(n==1 and not any('menos de 26' in a or 'Menor' in a for a in al),'Alta con 26 años cumplidos: se guarda sin aviso de edad',al)
     J("closeSheet()")
     # ── Ficha del cliente: el texto de ayuda ──
     J("nav('clients');openEditClient('c1')");W(400)
