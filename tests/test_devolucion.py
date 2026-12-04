@@ -120,7 +120,9 @@ def run():
     ret('rDm',20,0);pg.fill('#retFzDn','230');W(200)
     chk(N(J("document.getElementById('retFzRB').textContent"))==N(F(200)) and N(F(50)) in cob() and 'no se apuntan solos' in cob(),'Km 20 + daños 230: retener 200; avisa de que 50 € de daños no se apuntan solos',cob())
     confirm();W(600);s=S('rDm')
-    chk(s['st']=='retained' and s['rec']==320 and s['falta']==0 and 'Daños u otros' in N(s['why']),'rDm: «Retenida», recibido 320 (el km lo paga la fianza), sin «Por cobrar»; los daños no son ingreso',s)
+    chk(s['st']=='retained' and s['rec']==320 and s['falta']==0 and 'Daños u otros' in N(s['why']),'rDm: «Retenida», recibido 320 (el km lo paga la fianza), sin «Por cobrar»; los daños, ingreso «Fianza retenida» (#195)',s)
+    fr=J("(()=>{for(const v of V){const b=(v.bookings||[]).find(x=>x.id==='rDm');if(b)return b.finance.filter(f=>f.concept==='Fianza retenida').map(f=>f.amount);}})()")
+    chk(fr==[180],'rDm: ingreso «Fianza retenida» 180 = 200 retenidos − 20 de km ya apuntado (#195)',fr)
     J("closeSheet()")
     # ── 4. Fianza de plataforma ──
     ret('rP',30,0)
@@ -201,9 +203,9 @@ def run():
     # ── 10. Importes fijos ──
     r=pg.evaluate(H.MONEY)
     chk(r['settle']=={'v2':[924.6,0,277.38,647.22,0,277.38]},'Liquidación de v2 en gestión (alquileres + cargo de km): 924,60, comisión 277,38, al propietario 647,22',r['settle'])
-    chk(r['tIncExp']=={'v1':[900,0],'v2':[924.6,0],'v3':[1814.99,607.7],'v4':[1030,0],'v5':[944.6,0],'v6':[0,0]},'Ingresos y gastos por coche (los cargos de la devolución suman; la fianza y los daños no son ingreso)',r['tIncExp'])
-    chk(r['biz']=={'2026-11 income':6386.97,'2026-11 expense':805.09,'2026-10 income':1270,'2026-10 expense':609},'Negocio por mes',r['biz'])
-    chk(r['dash']==['INGRESOS MES 7034,19 €','GASTOS MES 805,09 €','BENEFICIO 2026 6890,10 €','BENEFICIO 6109,10 €'],'KPI del Resumen',r['dash'])
+    chk(r['tIncExp']=={'v1':[950,0],'v2':[924.6,0],'v3':[1814.99,607.7],'v4':[1030,0],'v5':[1124.6,0],'v6':[0,0]},'Ingresos y gastos por coche (los cargos de la devolución suman; lo retenido de más es «Fianza retenida» (#195): rL 50 en v1, rDm 180 en v5)',r['tIncExp'])
+    chk(r['biz']=={'2026-11 income':6616.97,'2026-11 expense':805.09,'2026-10 income':1270,'2026-10 expense':609},'Negocio por mes (+230 de «Fianza retenida», #195)',r['biz'])
+    chk(r['dash']==['INGRESOS MES 7264,19 €','GASTOS MES 805,09 €','BENEFICIO 2026 7120,10 €','BENEFICIO 6339,10 €'],'KPI del Resumen (+230 de «Fianza retenida», #195)',r['dash'])
     # ── 11. Km y combustible en la devolución (de specs/tests/test_bloque2.js, ahora con la app real) ──
     J("""(()=>{const v=V.find(x=>x.id==='v1');v.tankL=50;v.fuel='Gasolina';
       v.bookings.push({id:'kF',startDate:addDays(todayStr(),-4),startTime:'10:00',endDate:todayStr(),endTime:'10:00',platform:'sinapp',amount:200,clientName:'Km Fuel',finance:[],fianza:0,
