@@ -3492,6 +3492,7 @@ function _confirmExtend(){
   if(!_bv||!_bb)return;
 
   const curTotal=_bookingClientTotal(_bb);
+  const _c0=_bkCobro(_bb); // cobro antes de ampliar: si lo recibido ya incluía fianza, la diferencia queda sin cobrar (_AMP_SC)
   const extraPrice=newTotalRaw>0?Math.round((newTotalRaw-curTotal)*100)/100:0;
   if(newTotalRaw>0&&extraPrice<=0){
     alert('El nuevo total ('+new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(newTotalRaw)+') debe ser mayor que el total actual ('+new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(curTotal)+').');
@@ -3523,7 +3524,7 @@ function _confirmExtend(){
       id:uid(),type:'income',
       concept:'Ampliación alquiler ('+origEnd+' → '+newEnd+')',
       amount:extraPrice,date:today,
-      notes:'Total anterior: '+curTotal+'€ · Nuevo total: '+newTotalRaw+'€'
+      notes:'Total anterior: '+curTotal+'€ · Nuevo total: '+newTotalRaw+'€'+(_c0.fz>0&&_c0.rec>_c0.cub?_AMP_SC:'')
     });
   }
 
@@ -3815,7 +3816,7 @@ function _retFzHtml(b){
   const fz=b.cancelled?0:Math.max(0,Number(b.fianza)||0);if(!(fz>0))return '';
   const st=_fianzaStatus(b),c=_bkCobro(b);
   const rc=(Array.isArray(b.finance)?b.finance:[]).filter(f=>f&&f._returnCharge&&f.type==='income').reduce((s,f)=>s+(Number(f.amount)||0),0);
-  window._retFz={bid:b.id,fz:fz,plat:c.plat,old:c.old,rec:c.rec,alq0:Math.max(0,Math.round((c.alq-rc)*100)/100),m:st==='pending'?'':'none',mU:0,aU:0,rU:0};
+  window._retFz={bid:b.id,fz:fz,plat:c.plat,old:c.old,rec:c.rec,ep:c.ep,alq0:Math.max(0,Math.round((c.alq-rc)*100)/100),m:st==='pending'?'':'none',mU:0,aU:0,rU:0};
   const L={pending:['Pendiente','chip-amber','hourglass'],returned:['Devuelta','chip-green','check-circle'],retained:['Retenida','chip-red','lock'],partial:['Retenida en parte','chip-amber','lock']}[st];
   let h='<div class="al-h"><span class="q ac">05</span><h3>Fianza</h3><span class="chip '+L[1]+'">'+ico(L[2])+' '+L[0]+'</span></div>';
   if(st!=='pending')return h+'<p class="rf-n">Ya está cerrada'+(st==='partial'||st==='retained'?' (retenido '+fmtF(b.fianzaRetainedAmount)+')':'')+'. Si hay que cambiarla, se hace en la ficha del alquiler.</p>';
@@ -3839,8 +3840,8 @@ function _retFzCalc(){
   const m=s.mU?s.m:(T>0?(s.plat?'tarde':'ret'):'dev');
   const auto=r2(Math.min(T,s.fz)),R=m==='ret'?(s.aU?r2(n('retFzAmt')):auto):0;
   const why=m==='ret'?(s.rU?String(document.getElementById('retFzRsn')?.value||'').trim():_retFzWhy(km,fu,dn)):'';
-  const Rk=Math.min(C,R),rp=Math.min(s.rec,s.alq0),nada=s.plat||s.old;
-  const fA=nada?0:Math.max(0,r2(s.alq0+C-s.rec)),fT=(nada||m==='tarde')?fA:Math.max(0,r2(s.alq0+C-rp-Rk));
+  const Rk=Math.min(C,R),rp=_bkCub(s.rec,s.alq0,s.ep,s.fz),nada=s.plat||s.old;
+  const fA=nada?0:Math.max(0,r2(s.alq0+C-_bkCub(s.rec,s.alq0+C,s.ep,s.fz))),fT=(nada||m==='tarde')?fA:Math.max(0,r2(s.alq0+C-rp-Rk));
   return {m:m,km:km,fu:fu,dn:dn,C:C,T:T,auto:auto,R:R,why:why,fz:s.fz,plat:s.plat,dev:m==='ret'?Math.max(0,r2(s.fz-R)):m==='dev'?s.fz:null,
     fT:fT,rec:(nada||m==='tarde'||fT===fA)?null:r2(rp+Rk),kfP:r2(Math.max(0,C-Rk)),dnP:r2(Math.max(0,dn-Math.max(0,R-Rk))),rec0:s.rec};
 }
@@ -3931,16 +3932,25 @@ function delBookingFinance(bookingId,fid){
 // cancelado: su penalización neta, si es a favor). «Cobrado» = lo recibido cubre el alquiler; la fianza va aparte (no cuenta para «Cobrado» ni para «Por cobrar»).
 // Antiguo marcado cobrado (o paid) sin cantidad: sigue cobrado. plat: Amovens/Getaround (cobra la plataforma; no entra en «Por cobrar»).
 // st: cob (cobrado), par (parcial), pen (pendiente), nada (sin importe que cobrar). Solo lee: no cambia datos.
+// Ampliación con la diferencia sin cobrar (fallo 04/12/2026): si al ampliar lo recibido ya incluía fianza, la nota de la ampliación lleva _AMP_SC
+// (texto de la nota de siempre; sin campos nuevos) hasta que se vuelve a apuntar lo recibido (_bkSetRec). Mientras, la fianza incluida no paga esa diferencia.
+const _AMP_SC=' · Diferencia sin cobrar';
+function _bkAmpSC(b){return Math.round((Array.isArray(b&&b.finance)?b.finance:[]).filter(f=>f&&f.type==='income'&&String(f.concept||'').startsWith('Ampliaci')&&String(f.notes||'').indexOf(_AMP_SC)>=0).reduce((s,f)=>s+(Number(f.amount)||0),0)*100)/100;}
+// Lo recibido que cubre el alquiler: primero el alquiler y luego la fianza (#137), salvo las ampliaciones sin cobrar (ep); como fianza nunca más que la fianza (fz).
+// Sin ampliaciones sin cobrar (ep = 0) es min(rec, alq), lo de siempre.
+function _bkCub(rec,alq,ep,fz){return Math.max(0,Math.round(Math.min(rec,alq,Math.max(alq-ep,rec-fz))*100)/100);}
 function _bkCobro(b){
   const canc=!!(b.cancelled||b.cancellation);
   const alq=Math.max(0,Math.round(((Number(_bookingClientTotal(b))||0)-_fzRetInc(b))*100)/100); // #195: «Fianza retenida» la paga la fianza: ni «Por cobrar» ni «Cobrado»
   const fz=canc?0:Math.max(0,Number(b.fianza)||0);
   const rec=Math.max(0,Number(b.abonoReserva)||0);
   const old=!!(b.cobrado||b.paid)&&!(rec>0);
-  const falta=old?0:Math.max(0,Math.round((alq-rec)*100)/100);
+  const ep=canc||old?0:_bkAmpSC(b); // ampliaciones con la diferencia sin cobrar
+  const cub=old?alq:_bkCub(rec,alq,ep,fz); // lo recibido que cubre el alquiler
+  const falta=old?0:Math.max(0,Math.round((alq-cub)*100)/100);
   const pk=_platK(b.platform),plat=(pk==='amovens'||pk==='getaround')?PLATS[pk].label:'';
   const st=(old||(rec>0&&falta===0))?'cob':rec>0?'par':alq>0?'pen':'nada';
-  return {canc:canc,alq:alq,fz:fz,rec:rec,old:old,falta:falta,plat:plat,st:st};
+  return {canc:canc,alq:alq,fz:fz,rec:rec,old:old,falta:falta,plat:plat,st:st,ep:ep,cub:cub};
 }
 // Única escritura del cobro: la cantidad recibida, con cobrado y paid (campo antiguo) coherentes (cobrado = lo recibido cubre el alquiler) para todo lo que ya los lee.
 // Quitar «Cobrado» o poner a 0 lo recibido pide confirmación (como #136); si se cancela devuelve false y no cambia nada.
@@ -3955,13 +3965,14 @@ function _bkSetRec(bookingId,amt){
     if(!confirm(msg))return false;
   }
   b.abonoReserva=amt;b.cobrado=cob;b.paid=cob;
+  (Array.isArray(b.finance)?b.finance:[]).forEach(f=>{if(f&&String(f.concept||'').startsWith('Ampliaci')&&typeof f.notes==='string'&&f.notes.indexOf(_AMP_SC)>=0)f.notes=f.notes.split(_AMP_SC).join('');}); // manda lo apuntado
   save();return true;
 }
 // Botón «Cobrar / Cobrado» de la lista de alquileres del coche: también por la cantidad recibida (cobrar = cubrir lo que falta del alquiler; quitar pide confirmación)
 function togglePayStatus(bookingId){
   const _pb=_fxVB(bookingId);if(!_pb)return false;
   const c=_bkCobro(_pb.b);
-  return _bkSetRec(bookingId,c.st==='cob'?0:Math.max(c.rec,c.alq));
+  return _bkSetRec(bookingId,c.st==='cob'?0:Math.round((c.rec+c.falta)*100)/100); // cobrar = sumar lo que falta del alquiler
 }
 // Ficha del alquiler: «Todo» (alquiler + fianza), «Solo alquiler» y «Quitar cobro» guardan al momento y la ficha sigue abierta
 function _bkCobrar(bookingId,mode){
@@ -4137,7 +4148,7 @@ function openPorCobrar(vid){
   else{
     h+='<div class="d-tot al-pd"><span class="q">Total · '+P.rows.length+' alquiler'+(P.rows.length!==1?'es':'')+'</span><b style="color:var(--amber)">'+fmtF(P.tot)+'</b></div><div class="d-list fz-l">';
     P.rows.forEach(({v,b,c})=>{
-      const lb=c.canc?'Cancelado · penalización':c.st==='par'?'Parcial · recibido '+fmtF(c.rec):b.returned?'Devuelto sin cobrar':'Sin cobrar';
+      const lb=c.canc?'Cancelado · penalización':c.st==='par'?'Parcial · recibido '+fmtF(c.cub):b.returned?'Devuelto sin cobrar':'Sin cobrar';
       h+='<div class="fz-r">'
         +'<i class="dh-dot"'+(v.color?' style="background:'+safeColor(v.color)+'"':'')+'></i>'
         +'<div class="al-b"><div class="t ell">'+esc(b.clientName||'Sin cliente')+'</div>'
@@ -5352,7 +5363,7 @@ async function generateReceiptPDF(bookingId){
   const abono=_cb.rec;
   const dur=daysBetween(b.startDate,b.endDate);
   const receiptNum='REC-'+new Date().getFullYear()+'-'+((b.id||'').replace(/[^A-Za-z0-9]/g,'').slice(-6).toUpperCase()||'000000');
-  const alqPagado=_cb.old?totAlq:Math.min(abono+_fzRetInc(b),totAlq); // antiguo marcado cobrado (o paid) sin cantidad: cobrado. #195: + lo que paga la fianza retenida («Fianza retenida»)
+  const alqPagado=_cb.old?totAlq:Math.round((totAlq-_cb.falta)*100)/100; // antiguo marcado cobrado (o paid) sin cantidad: cobrado. Pagado = total − lo que falta (ficha): una ampliación sin cobrar no la paga la fianza; #195: «Fianza retenida» no está en lo que falta (la paga la fianza)
   const alqPendiente=_cb.falta;
   const fianzaPagada=fianza>0?(_fzCerrada?fianza:Math.max(0,Math.min(abono-alqPagado,fianza))):0;
   const fianzaPendiente=Math.max(0,fianza-fianzaPagada);
@@ -8188,7 +8199,7 @@ function showBooking(k,_overrideId){
         ${_hasAbono?`${(()=>{
           // Distribución: primero cubre el alquiler y luego la fianza; la fianza no cuenta para «Cobrado» ni para «Por cobrar»
           const _alqPend=_c.falta;
-          const _fiaPag=_hasFianza?Math.max(0,Math.min(_abono-Math.min(_abono,_totAlq),_fianza)):0;
+          const _fiaPag=_hasFianza?Math.max(0,Math.min(_abono-_c.cub,_fianza)):0;
           const _fiaPend=Math.max(0,_fianza-_fiaPag);
           const _plat0=!!_c.plat&&_c.st==='pen';
           return `<div class="spec al-sp">
@@ -12751,7 +12762,7 @@ function _fxPreHtml(bid){
   else if(c.falta>0)row('w','coins','Falta cobrar <b>'+fmtF(c.falta)+'</b> del alquiler',bt('alq','Cobrar'));
   else if(c.st==='cob')row('ok','check-circle','Alquiler cobrado');
   if(c.fz>0&&!c.plat&&!c.old&&_fianzaStatus(b)==='pending'){
-    const fp=Math.max(0,Math.min(c.rec-Math.min(c.rec,c.alq),c.fz)),fq=Math.round((c.fz-fp)*100)/100;
+    const fp=Math.max(0,Math.min(c.rec-c.cub,c.fz)),fq=Math.round((c.fz-fp)*100)/100;
     if(fq>0)row('w','lock','Fianza: faltan <b>'+fmtF(fq)+'</b> en lo recibido',bt('todo','Todo <b>'+fmtF(c.alq+c.fz)+'</b>'));
     else row('ok','lock','Fianza cobrada · '+fmtF(c.fz));
   }
@@ -12773,7 +12784,7 @@ function _fxPreHtml(bid){
 }
 function _fxPreCob(bid,mode){
   const vb=_fxVB(bid);if(!vb)return;const c=_bkCobro(vb.b);
-  if(!_bkSetRec(bid,mode==='todo'?c.alq+c.fz:c.alq))return;
+  if(!_bkSetRec(bid,mode==='todo'?c.alq+c.fz:Math.round((c.rec+c.falta)*100)/100))return; // «Cobrar»: sumar lo que falta del alquiler
   const pc=document.getElementById('PC');if(pc&&pc.querySelector('.fl-tabs'))renderDetail(pc);else if(pc&&CV==='dashboard')renderDash(pc);
   const e=document.getElementById('fxPre');if(e)e.outerHTML=_fxPreHtml(bid);
 }
