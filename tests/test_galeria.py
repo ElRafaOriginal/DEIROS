@@ -199,8 +199,8 @@ with sync_playwright() as p:
     if SHOTS:pg.screenshot(path=os.path.join(TMP,'flota-arranque.png'))
     pg.evaluate("openV('v3');toggleDelivery('b31')");wait(pg,1500)
     I6=pg.evaluate("[...document.querySelectorAll('#fxGrid .ph-g .ph-t')].map(t=>(t.querySelector('svg.vx')||{}).innerHTML||'')")
-    ok('#105 «Entregar coche»: 6 huecos con icono de posición (6 distintos)',len(I6)==6 and all(I6) and len(set(I6))==6)
-    ok('#105 laterales con el mismo dibujo que la galería y el cuadro con el cuentakilómetros',I6[1]==pg.evaluate("(()=>{const d=document.createElement('div');d.innerHTML=ico('vx-ld');return d.firstChild.innerHTML})()") and I6[3]==pg.evaluate("(()=>{const d=document.createElement('div');d.innerHTML=ico('vx-li');return d.firstChild.innerHTML})()") and I6[5]==pg.evaluate("(()=>{const d=document.createElement('div');d.innerHTML=ico('odometer');return d.firstChild.innerHTML})()"))
+    ok('#105 «Entregar coche»: 7 huecos con icono de posición (7 distintos)',len(I6)==7 and all(I6) and len(set(I6))==7)
+    ok('#105 laterales con el mismo dibujo que la galería, Kilómetros con el cuentakilómetros y Combustible con el surtidor',I6[6]==pg.evaluate("(()=>{const d=document.createElement('div');d.innerHTML=ico('fuel');return d.firstChild.innerHTML})()") and I6[1]==pg.evaluate("(()=>{const d=document.createElement('div');d.innerHTML=ico('vx-ld');return d.firstChild.innerHTML})()") and I6[3]==pg.evaluate("(()=>{const d=document.createElement('div');d.innerHTML=ico('vx-li');return d.firstChild.innerHTML})()") and I6[5]==pg.evaluate("(()=>{const d=document.createElement('div');d.innerHTML=ico('odometer');return d.firstChild.innerHTML})()"))
     if SHOTS:pg.screenshot(path=os.path.join(TMP,'entregar.png'))
     # Iconos en grande para revisarlos
     if SHOTS:

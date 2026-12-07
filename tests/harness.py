@@ -311,6 +311,6 @@ def fotos_prueba():
     img(4032,3024,1,'big',noise=40).save(os.path.join(out,'big.jpg'),'JPEG',quality=92)
     n=2
     for fase in ('entrega','devolucion'):
-        for t in ('frontal','lat_der','trasera','lat_izq','interior','cuadro','dano1','dano2'):
+        for t in ('frontal','lat_der','trasera','lat_izq','interior','cuadro','dano1','dano2','km','combustible'):
             img(1280,960,n,fase+' '+t,noise=8).save(os.path.join(out,'%s_%s.jpg'%(fase,t)),'JPEG',quality=80);n+=1
     _FOTOS[0]=out;return out

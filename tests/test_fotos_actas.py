@@ -67,7 +67,7 @@ with sync_playwright() as p:
     pg.locator('.dh-sec.hoy .dh-row',has_text='Lucía Prueba').locator('button.hoy-b').click();wait(pg,700)
     ok('Hoy «Entregar» abre la hoja «Entregar coche»',pg.evaluate("document.getElementById('SH').classList.contains('open')&&/Entregar coche/.test(document.getElementById('SC').textContent)"))
     ok('Km propuestos = km del coche',pg.evaluate("document.getElementById('fxKm').value")=='98000',pg.evaluate("document.getElementById('fxKm').value"))
-    ok('Barra del pulgar: «Foto 1 de 6 · Frontal»',pg.evaluate("document.querySelector('#fxBar .btn-pri').textContent.trim()")=='Foto 1 de 6 · Frontal')
+    ok('Barra del pulgar: «Foto 1 de 7 · Frontal»',pg.evaluate("document.querySelector('#fxBar .btn-pri').textContent.trim()")=='Foto 1 de 7 · Frontal')
     pg.locator('#fxBar .btn-txt',has_text='Confirmar entrega ya').click();wait(pg,1800)
     a,bm=bk(main_doc(pg),'b7'),b7_0
     ok('Sin fotos: queda entregado con deliveredAt',a.get('delivered') is True and a.get('deliveredAt'))
@@ -88,7 +88,7 @@ with sync_playwright() as p:
     shoot(pg,pg.locator('.ph-add',has_text='Foto de un daño'),M+'entrega_dano1.jpg','b12__entrega')
     ok('Foto de daño abre el visor con la nota',pg.evaluate("!!document.getElementById('fxVNota')"))
     pg.locator('.fx-qn button',has_text='Roce').click();pg.fill('#fxVNota','Roce · puerta trasera derecha');pg.locator('#fxV .btn-pri',has_text='Hecho').click();wait(pg,600)
-    ok('Barra: «Foto 5 de 6 · Interior»',pg.evaluate("document.querySelector('#fxBar .btn-pri').textContent.trim()")=='Foto 5 de 6 · Interior')
+    ok('Barra: «Foto 5 de 7 · Interior»',pg.evaluate("document.querySelector('#fxBar .btn-pri').textContent.trim()")=='Foto 5 de 7 · Interior')
     wait(pg,1500)
     if SHOTS:
         pg.evaluate("const s=document.getElementById('SH');const h=[...s.querySelectorAll('.al-h')][1];s.scrollTop=h.offsetTop-150");wait(pg,500)
@@ -127,22 +127,25 @@ with sync_playwright() as p:
     ok('Al volver la red se sube sola',len(fs_keys(pg,'users/demo/actas/b12__entrega/fotos/'))==6 and pg.evaluate("_fxAll('q').then(L=>L.length)")==0)
     ok('El aviso de pendientes desaparece',not pg.evaluate("!!document.getElementById('fxStat')"))
     pg.evaluate("showBookingById('b12')");wait(pg,1000);pg.locator('#fxSec .btn-sec',has_text='Ver y añadir fotos').first.click();wait(pg,800)
-    ok('Con red, la barra sigue por la que falta: «Foto 6 de 6 · Cuadro»',pg.evaluate("document.querySelector('#fxBar .btn-pri').textContent.trim()")=='Foto 6 de 6 · Cuadro')
-    shoot(pg,pg.locator('#fxBar .btn-pri'),M+'entrega_cuadro.jpg','b12__entrega');wait(pg,1200)
-    ok('Con las 6 hechas, la barra dice «Listo»',pg.evaluate("document.querySelector('#fxBar .btn-pri').textContent.trim()")=='Listo')
+    ok('Con red, la barra sigue por la que falta: «Foto 6 de 7 · Kilómetros»',pg.evaluate("document.querySelector('#fxBar .btn-pri').textContent.trim()")=='Foto 6 de 7 · Kilómetros')
+    shoot(pg,pg.locator('#fxBar .btn-pri'),M+'entrega_km.jpg','b12__entrega');wait(pg,800)
+    ok('Después: «Foto 7 de 7 · Combustible»',pg.evaluate("document.querySelector('#fxBar .btn-pri').textContent.trim()")=='Foto 7 de 7 · Combustible')
+    shoot(pg,pg.locator('#fxBar .btn-pri'),M+'entrega_combustible.jpg','b12__entrega');wait(pg,1200)
+    ok('Contador «7 de 7»',pg.evaluate("document.querySelector('#fxGrid .ph-pr span').textContent").startswith('7 de 7'),pg.evaluate("document.querySelector('#fxGrid .ph-pr span').textContent"))
+    ok('Con las 7 hechas, la barra dice «Listo»',pg.evaluate("document.querySelector('#fxBar .btn-pri').textContent.trim()")=='Listo')
     pg.evaluate("closeSheet()");wait(pg,400)
     # ───────────── 4 · Fotos de devolución con la guía y los daños
     pg.evaluate("openV('v5')");wait(pg,700);pg.evaluate("openReturnModal('b12')");wait(pg,1200)
     hs=pg.evaluate("[...document.querySelectorAll('#SC .al-h')].map(h=>h.querySelector('.q').textContent+' '+h.querySelector('h3').textContent)")
     ok('Devolución: 01 Fotos · 02 Kilómetros · 03 Combustible · 04 Cargos · 05 Fianza',hs==['01 Fotos de devolución','02 Kilómetros','03 Combustible','04 Cargos','05 Fianza'],hs)
-    ok('La foto de la entrega sale en gris como guía (6 guías)',pg.evaluate("document.querySelectorAll('#fxGrid img.gh').length")==6)
+    ok('La foto de la entrega sale en gris como guía (7 guías)',pg.evaluate("document.querySelectorAll('#fxGrid img.gh').length")==7)
     for f in ('frontal','lat_der','trasera'):pg.locator('#fxGrid .ph-t.nx').click();wait(pg,300);shoot(pg,pg.locator('#fxPick .btn-pri',has_text='Cámara'),M+'devolucion_'+f+'.jpg','b12__devolucion')  # tocar un hueco: «Cámara» o «Galería»
     shoot(pg,pg.locator('.ph-add',has_text='Daño nuevo'),M+'devolucion_dano1.jpg','b12__devolucion')
     ok('Daño de devolución: «Nuevo» por defecto',pg.evaluate("document.querySelector('#fxV .d-seg button[aria-pressed=true]').textContent.trim()")=='Nuevo')
     pg.fill('#fxVNota','Arañazo de 8 cm en el paragolpes trasero');pg.locator('#fxV .btn-pri',has_text='Hecho').click();wait(pg,500)
     shoot(pg,pg.locator('.ph-add',has_text='Daño nuevo'),M+'devolucion_dano2.jpg','b12__devolucion')
     pg.locator('#fxV .d-seg button',has_text='Ya existía').click();wait(pg,300);pg.fill('#fxVNota','Roce puerta trasera derecha');pg.locator('#fxV .btn-pri',has_text='Hecho').click();wait(pg,1500)
-    ok('Aviso dorado «Faltan 3 fotos»',pg.evaluate("/Faltan 3 fotos/.test(document.getElementById('fxGrid').textContent)"))
+    ok('Aviso dorado «Faltan 4 fotos»',pg.evaluate("/Faltan 4 fotos/.test(document.getElementById('fxGrid').textContent)"))
     ok('Daños con palabra: «Nuevo» y «Ya existía»',pg.evaluate("[...document.querySelectorAll('#fxGrid .ph-t.dn .l,#fxGrid .ph-t.dm .l')].map(e=>e.textContent)")==['D1Nuevo','D2Ya existía'])
     if SHOTS:
         pg.evaluate("const s=document.getElementById('SH');s.scrollTop=document.getElementById('fxGrid').offsetTop-150");wait(pg,500)
@@ -155,7 +158,7 @@ with sync_playwright() as p:
     # ───────────── 5 · Ficha y comparación
     pg.evaluate("showBookingById('b12')");wait(pg,1500)
     sec=pg.evaluate("document.getElementById('fxSec').textContent")
-    ok('Ficha: entrega «7 fotos» y devolución «Faltan 3»','7 fotos' in sec and 'Faltan 3' in sec,sec[:200])
+    ok('Ficha: entrega «8 fotos» y devolución «Faltan 4»','8 fotos' in sec and 'Faltan 4' in sec,sec[:200])
     if SHOTS:
         pg.evaluate("const s=document.getElementById('SH');s.scrollTop=document.getElementById('fxSec').offsetTop-60");wait(pg,500);pg.screenshot(path=os.path.join(SHOTS,'ficha.png'))
     pg.locator('#fxSec .btn-pri',has_text='Comparar').click();wait(pg,2500)
@@ -163,7 +166,9 @@ with sync_playwright() as p:
     ok('Comparar: arriba el daño nuevo, luego «Ya existía», luego las guiadas',rows[0].startswith('D1') and 'Nuevo' in rows[0] and rows[1].startswith('D2') and 'Ya existía' in rows[1] and rows[2].startswith('01'),rows[:4])
     ok('Comparar: lado a lado (entrega | devolución) en Frontal',pg.evaluate("document.querySelectorAll('#fxC .cp-row')[2].querySelectorAll('img').length")==2)
     ok('Comparar: se cargan las fotos grandes',pg.evaluate("[...document.querySelectorAll('#fxC img[data-f]')].every(i=>{const a=_fx.A[i.dataset.a],f=a&&a.fotos.find(x=>x.id===i.dataset.f);return f&&i.src.length>3*f.th.length})"))
-    ok('Cuadro: km y combustible al pie',pg.evaluate("/77\\.000 km · Lleno/.test(document.getElementById('fxC').textContent)"))
+    ok('Comparar: «06 Kilómetros» y «07 Combustible» (sin «Cuadro»)',[r[:2] for r in rows if r[:2] in ('06','07')]==['06','07'] and 'Kilómetros' in ' '.join(rows) and 'Combustible' in ' '.join(rows) and 'Cuadro' not in ' '.join(rows),rows)
+    cap=pg.evaluate("[...document.querySelectorAll('#fxC .cp-row')].filter(r=>/^0[67]/.test(r.querySelector('.cp-h').textContent.trim())).map(r=>[...r.querySelectorAll('figcaption')].map(c=>c.textContent))")
+    ok('Kilómetros y Combustible: km y nivel al pie (77.000 km · Lleno; devolución 78.400 km · ½)',cap==[['77.000 km','78.400 km'],['Lleno','½']],cap)
     if SHOTS:
         pg.screenshot(path=os.path.join(SHOTS,'comp.png'))
         a_,c_=Image.open(os.path.join(SHOTS,'ficha.png')),Image.open(os.path.join(SHOTS,'comp.png'))
@@ -174,7 +179,7 @@ with sync_playwright() as p:
     # ───────────── 6 · Borrar el alquiler borra sus fotos
     pg.evaluate("window.__CF=[];showBookingById('b12')");wait(pg,1200)
     pg.locator('#SC .al-dz .btn-txt',has_text='Eliminar').click();wait(pg,2500)
-    ok('Pregunta antes: «Se borrarán también las 12 fotos…»',any('12 fotos' in m for m in pg.evaluate("window.__CF")),pg.evaluate("window.__CF"))
+    ok('Pregunta antes: «Se borrarán también las 13 fotos…»',any('13 fotos' in m for m in pg.evaluate("window.__CF")),pg.evaluate("window.__CF"))
     ok('Alquiler borrado de data/main',bk(main_doc(pg),'b12') is None)
     ok('Actas y fotos de b12 borradas de Firestore',fs_keys(pg,'users/demo/actas/b12')==[],fs_keys(pg,'users/demo/actas/b12'))
     # ───────────── 7 · Limpieza a 6 meses: aviso, «Conservar» y borrado

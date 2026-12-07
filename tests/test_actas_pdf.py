@@ -24,7 +24,7 @@ def foto(i,portrait=False,label=''):
     b=io.BytesIO();c.save(b,'JPEG',quality=65);big='data:image/jpeg;base64,'+base64.b64encode(b.getvalue()).decode()
     t=c.copy();t.thumbnail((240,240));b2=io.BytesIO();t.save(b2,'JPEG',quality=60);th='data:image/jpeg;base64,'+base64.b64encode(b2.getvalue()).decode()
     return big,th,len(b.getvalue())//1024
-GUIA=['frontal','lat_der','trasera','lat_izq','interior','cuadro']
+GUIA=['frontal','lat_der','trasera','lat_izq','interior','km','combustible']
 ACTAS={};KB=[]
 def acta(bid,fase,fotos,km,comb,at,lugar='',nota='',vid='',borradas=None):
     F=[];k=0
@@ -39,7 +39,7 @@ def acta(bid,fase,fotos,km,comb,at,lugar='',nota='',vid='',borradas=None):
     if borradas:ACTAS[f'users/demo/actas/{bid}__{fase}']['borradas']=borradas
 VV={v['id']:v for v in D['vehicles']}
 VV['v5']['tankL']=45
-# b22: 8 + 8 fotos (6 guiadas + 2 daños), conductor adicional, cargos de la devolución y fianza retenida en parte
+# b22: 9 + 9 fotos (7 guiadas + 2 daños), conductor adicional, cargos de la devolución y fianza retenida en parte
 VV['v5']['bookings'].append({'id':'bk22ZZ8Q7','startDate':d(-5),'startTime':'09:30','endDate':d(-1),'endTime':'19:00','platform':'sinapp','amount':180,
   'clientName':'Lucía Herrera Gómez','clientDni':'00000009Y','clientPhone':'600 000 009','extraDriverName':'Pablo Herrera Ruiz','extraDriverDni':'00000010F','hasExtraDriver':True,
   'fianza':200,'fianzaStatus':'partial','fianzaRetainedAmount':60,'fianzaRetainedReason':'Arañazo paragolpes trasero','deliveryPlace':'Estación de Pinto','returnPlace':'C/ Real 12, Pinto',
@@ -93,7 +93,7 @@ with sync_playwright() as p:
     ctx,pg=new_page(br,NEW,share=True)
     # ───────────── 1 · Las dos actas con 0, 3 y 8 fotos (fotos leídas de la subcolección: nada en el móvil)
     ok('Al empezar no hay fotos en este móvil (caché «img» vacía)',pg.evaluate("_fxAll('img').then(L=>L.length)")==0)
-    casos=[('b20',0,1,0),('b21',3,2,3),('bk22ZZ8Q7',8,2,8)]
+    casos=[('b20',0,1,0),('b21',3,2,3),('bk22ZZ8Q7',9,2,9)]
     M0=pg.evaluate("JSON.stringify(window.__FS['users/demo/data/main'])")
     for bid,n,pgs,ni in casos:
         for fase in ('entrega','devolucion'):
@@ -109,8 +109,8 @@ with sync_playwright() as p:
             falta=[s for s in need if s not in t]
             ok(f'{bid} {fase}: textos del acta',not falta,falta)
             if bid=='bk22ZZ8Q7':
-                ok(f'{bid} {fase}: < 1 MB con 8 fotos ({kb} KB)',kb<1024,kb)
-                extra=['Conductor adicional'.upper(),'Pablo Herrera Ruiz','00000010F','Lucía Herrera Gómez','00000009Y','Citroën C3','01 FRONTAL','06 CUADRO']
+                ok(f'{bid} {fase}: < 1 MB con 9 fotos ({kb} KB)',kb<1024,kb)
+                extra=['Conductor adicional'.upper(),'Pablo Herrera Ruiz','00000010F','Lucía Herrera Gómez','00000009Y','Citroën C3','01 FRONTAL','06 KILÓMETROS','07 COMBUSTIBLE']
                 if dev:extra+=['SIN DAÑOS NUEVOS'] if False else ['DAÑOS NUEVOS: 1','NUEVO Arañazo de 8 cm en el paragolpes trasero (foto D1)','YA EXISTÍA Roce puerta trasera derecha (foto D2)','(anotado en la entrega, D1)','77.350 km','1.350 km recorridos','-50 %','faltan 22,5 L','Exceso de km','45,60 €','Combustible faltante','58,28 €','103,88 €','DETALLE EN EL RECIBO','RETENIDOS 60,00 €, SE DEVUELVEN 140,00 €','Motivo: Arañazo paragolpes trasero','C/ REAL 12, PINTO','D1 DAÑO NUEVO','D2 YA EXISTÍA','DEVUELTO EL '+datetime.date.fromisoformat(d(-1)).strftime('%d/%m/%Y')+' A LAS 19:12']
                 else:extra+=['ESTADO DE SALIDA','76.000 km','DAÑO Roce · puerta trasera derecha (foto D1)','Notas: Cliente avisado del roce trasero','ESTACIÓN DE PINTO','05 INTERIOR '+datetime.date.fromisoformat(d(-6)).strftime('%d/%m')+' 18:05','01 FRONTAL 09:30','ENTREGADO EL '+datetime.date.fromisoformat(d(-5)).strftime('%d/%m/%Y')+' A LAS 09:41']
                 falta=[s for s in extra if s not in t]
@@ -157,7 +157,7 @@ with sync_playwright() as p:
     fc.value.set_files(os.path.join(H.fotos_prueba(),'devolucion_lat_izq.jpg'));pg.wait_for_function("_fx.A['b21__devolucion'].fotos.length===4",timeout=15000);wait(pg,800)
     q=pg.evaluate("_fxAll('q').then(L=>L.filter(i=>i.t==='f').length)")
     ok('Sin red: la foto nueva está en la cola, sin subir',q==1 and len(fs_keys(pg,'users/demo/actas/b21__devolucion/fotos/'))==3,q)
-    pg.evaluate("_fx.A['b21__devolucion'].fotos.push({id:'zzSinFoto',tipo:'cuadro',n:6,at:new Date().toISOString(),nota:'',kb:0})") # foto sin imagen ni miniatura
+    pg.evaluate("_fx.A['b21__devolucion'].fotos.push({id:'zzSinFoto',tipo:'km',n:6,at:new Date().toISOString(),nota:'',kb:0})") # foto sin imagen ni miniatura
     pg.evaluate("_fxAll('img').then(L=>null)");pg.evaluate("_fxTx('img','readwrite',s=>s.clear())");wait(pg,300)
     path,r=pdf_of(pg,'b21','devolucion');t=flat(pdftext(path))
     ok('Sin red: el acta sale con 5 fotos (la de la cola con su imagen)',r['n']==5 and 'LATERAL IZQUIERDO' in t,r['n'])
@@ -182,8 +182,8 @@ with sync_playwright() as p:
     # ───────────── 5 · Borrar un alquiler: avisa de las fotos aunque no se hayan cargado en la sesión
     ctx,pg=new_page(br,NEW)
     pg.evaluate("window.__CFR=false;window.__CF=[];AV='v5';deleteBooking('bk22ZZ8Q7')");wait(pg,1500)
-    ok('Sin abrir la ficha: «Se borrarán también las 16 fotos…» (nube)',any('16 fotos' in m for m in pg.evaluate("window.__CF")),pg.evaluate("window.__CF"))
-    ok('Si se cancela, no se borra nada',bk(pg,'bk22ZZ8Q7') is not None and len(fs_keys(pg,'users/demo/actas/bk22ZZ8Q7'))==18)
+    ok('Sin abrir la ficha: «Se borrarán también las 18 fotos…» (nube)',any('18 fotos' in m for m in pg.evaluate("window.__CF")),pg.evaluate("window.__CF"))
+    ok('Si se cancela, no se borra nada',bk(pg,'bk22ZZ8Q7') is not None and len(fs_keys(pg,'users/demo/actas/bk22ZZ8Q7'))==20)
     pg.evaluate("window.__CFR=true;window.__CF=[];showBookingById('b21')");wait(pg,1500)
     # el rótulo «Comprobando fotos…» dura un instante: se anotan todos los rótulos que va teniendo la zona de borrar
     pg.evaluate("window.__LBL=[];window.__MO=new MutationObserver(()=>{window.__LBL.push([...document.querySelectorAll('#SC .al-dz .btn-txt')].map(b=>b.textContent.trim()).join('|'))});__MO.observe(document.getElementById('SC'),{subtree:true,childList:true,characterData:true})")
@@ -207,7 +207,7 @@ with sync_playwright() as p:
     # ───────────── 6 · Borrar un coche: el aviso dice cuántas fotos se borrarán
     pg.evaluate("deleteV('v5')");wait(pg,1500)
     t=pg.evaluate("document.getElementById('fxDelV').textContent")
-    ok('Coche Citroën C3: «Se borrarán también 16 fotos de entrega y devolución (1 alquiler).»',t=='Se borrarán también 16 fotos de entrega y devolución (1 alquiler).',t)
+    ok('Coche Citroën C3: «Se borrarán también 18 fotos de entrega y devolución (1 alquiler).»',t=='Se borrarán también 18 fotos de entrega y devolución (1 alquiler).',t)
     if SHOTS:pg.screenshot(path=os.path.join(TMP,'borrar-coche.png'))
     pg.evaluate("closeSheet();deleteV('v2')");wait(pg,1200)
     ok('Coche sin fotos: «No tiene fotos de entrega ni de devolución.»',pg.evaluate("document.getElementById('fxDelV').textContent")=='No tiene fotos de entrega ni de devolución.')
@@ -215,7 +215,7 @@ with sync_playwright() as p:
     ok('Sin red: «No se ha podido comprobar si tiene fotos (sin conexión)…»',pg.evaluate("document.getElementById('fxDelV').textContent").startswith('No se ha podido comprobar si tiene fotos'))
     pg.evaluate("closeSheet()");ctx.set_offline(False);wait(pg,500)
     pg.evaluate("deleteV('v5')");wait(pg,1200);pg.locator('#SC .btn-dang',has_text='Eliminar definitivamente').click();wait(pg,3000)
-    ok('Eliminar definitivamente: coche y sus 16 fotos borrados',pg.evaluate("!V.some(v=>v.id==='v5')") and fs_keys(pg,'users/demo/actas/bk22ZZ8Q7')==[])
+    ok('Eliminar definitivamente: coche y sus 18 fotos borrados',pg.evaluate("!V.some(v=>v.id==='v5')") and fs_keys(pg,'users/demo/actas/bk22ZZ8Q7')==[])
     ctx.close()
     br.close()
 H.fin()
