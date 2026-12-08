@@ -2900,7 +2900,7 @@ function renderAnalytics(el){
     </div>`).join('')}</div>`:'<p class="d-hint">Sin clientes en el período</p>'}`);
   // Duración de los alquileres: filas con barra fina y km medios
   const _dur={short:[],med:[],long:[]};
-  _allBks.forEach(b=>{const d=daysBetween(b.startDate,b.endDate);if(d<=3)_dur.short.push(b);else if(d<=7)_dur.med.push(b);else _dur.long.push(b);});
+  _allBks.forEach(b=>{const d=_rentDays(b.startDate,b.startTime,b.endDate,b.endTime).dias;if(d<=3)_dur.short.push(b);else if(d<=7)_dur.med.push(b);else _dur.long.push(b);});
   const _durAvg=g=>g.length?Math.round(g.reduce((s,b)=>s+(Number(b.amount)||0),0)/g.length):0;
   const _bksKm=_allBks.filter(b=>b.kmStart&&b.kmEnd&&b.kmEnd>b.kmStart);
   const _avgKm=_bksKm.length?Math.round(_bksKm.reduce((s,b)=>s+(b.kmEnd-b.kmStart),0)/_bksKm.length):null;
@@ -3138,7 +3138,7 @@ async function generateAnalyticsPDF(fromMonth,toMonth){
   y+=8;
   // Duración de los alquileres
   need(50);sec('Duración de los alquileres');
-  {const g={c:[],m:[],l:[]};bks.forEach(b=>{const d=daysBetween(b.startDate,b.endDate);(d<=3?g.c:d<=7?g.m:g.l).push(b);});
+  {const g={c:[],m:[],l:[]};bks.forEach(b=>{const d=_rentDays(b.startDate,b.startTime,b.endDate,b.endTime).dias;(d<=3?g.c:d<=7?g.m:g.l).push(b);});
    _pdfTh(doc,y,[['',m,'left'],['ALQ.',m+100,'right'],['%',m+130,'right'],['IMPORTE MEDIO',W-m,'right']]);y+=7;
    [['Corto (1-3 días)',g.c],['Medio (4-7 días)',g.m],['Largo (8 días o más)',g.l]].forEach(([l,a])=>{
      row([[l,m,'left',PDFS.T2],[String(a.length),m+100,'right',PDFS.T,'jbm'],[pct(a.length,bks.length)+'%',m+130,'right',PDFS.T,'jbm'],
@@ -3450,8 +3450,7 @@ function _extUpdateCalc(){
     dBox.innerHTML='<b>+0 días</b><span>'+(early?ico('alert'):'')+'Elige una fecha posterior al '+esc(fmtDMY(c.origEnd))+'</span>';
   } else {
     const x=_extUnits(c.origEnd,c.oT,nE,et);u=x.u;
-    const hm=Math.round(x.h*60),hs=Math.floor(hm/60)+' h'+(hm%60?' '+(hm%60)+' min':'');
-    const big='+'+(x.full||!hm?dd(x.full)+(hm?' y '+hs:''):hs);
+    const big='+'+_rentDaysTxt(_rentDays(c.origEnd,c.oT,nE,et)); // mismo criterio que la ficha (cobro: x.u, sin cambios)
     const sub='Hasta el '+fmtDMY(nE)+(et?' a las '+et:''); // #153: limpio, sin explicar el cálculo
     dBox.className='ex-dias';dBox.innerHTML='<b>'+esc(big)+'</b><span>'+esc(sub)+'</span>';
   }
@@ -3623,7 +3622,6 @@ function openReturnModal(bookingId){
   window._retBookingId=bookingId;
   const isFurg=(_bv.vehicle_type||'turismo').startsWith('l');
   const kmRate=(isFurg?KM_RATE_CFG.furgoneta:KM_RATE_CFG.turismo).kmExtra;
-  const dur=Math.max(1,Math.round((new Date(_bb.endDate)-new Date(_bb.startDate))/864e5));
   const kmStart=Number(_bb.kmStart)||0;
   const exArr=(_bb.extras||[]);
   const isIlim=!!(_bb.kmIlimitados)||exArr.some(e=>e.id==='exKmIlimitados');
@@ -3632,7 +3630,7 @@ function openReturnModal(bookingId){
     +(exArr.some(e=>e.id==='exBolsa500')?500:0)
     +(exArr.some(e=>e.id==='exBolsa200')?200:0)
     +_kmPrepagoOf(_bb); // km sueltos prepagados
-  const _kmBase=calcKmInc(dur,isFurg);
+  const _kmBase=calcKmIncExacto(_bb.startDate,safeTime(_bb.startTime),_bb.endDate,safeTime(_bb.endTime),isFurg); // = contrato y presupuesto (08/12/2026)
   const kmLimit=isIlim?9999999:(_kmBase+extKm);
   const delivFuel=_bb.deliveredFuelLevel||''; // sin dato: se propone Lleno en el selector
   const fuelOpts=['Lleno (100%)','3/4','1/2','1/4','Reserva'];
@@ -4791,12 +4789,12 @@ function _kmToggle(id,dur){
 function _entregaAmt(s){const n=parseFloat(String(s==null?'':s).trim().replace(',','.'));return Number.isFinite(n)&&n>0?Math.round(n*100)/100:50;}
 function _entregaVal(a){const n=Number(a);return Number.isFinite(n)&&n>0?String(n).replace('.',','):'';}
 function _exEntregaRow(dur,isFurg){return '<div class="_exrow al-ex" data-exid="exEntregaDomicilio" data-dur="'+dur+'" id="row_ex_exEntregaDomicilio"><span class="i">'+ico('home')+'</span><span class="t">Entrega<small>domicilio o lugar acordado</small></span><input id="exEntregaImp" class="al-kmn" type="text" inputmode="decimal" autocomplete="off" placeholder="50 €" aria-label="Importe de la entrega en euros" onclick="event.stopPropagation()" oninput="_exEntregaInp(this,'+(isFurg?'true':'false')+')"/><div id="chk_ex_exEntregaDomicilio" class="al-ck">&nbsp;</div><input type="checkbox" id="ex_exEntregaDomicilio" style="display:none"/></div>';}
-function _exEntregaInp(inp,isFurg){const row=inp.closest('._exrow');const dur=parseInt(row&&row.getAttribute('data-dur'))||1;const cb=document.getElementById('ex_exEntregaDomicilio');if(cb&&!cb.checked&&String(inp.value).trim()!=='')_toggleExtra('exEntregaDomicilio',dur,isFurg);else _calcExtrasTotal(dur,isFurg);}
+function _exEntregaInp(inp,isFurg){const row=inp.closest('._exrow');const dur=parseFloat(row&&row.getAttribute('data-dur'))||1;const cb=document.getElementById('ex_exEntregaDomicilio');if(cb&&!cb.checked&&String(inp.value).trim()!=='')_toggleExtra('exEntregaDomicilio',dur,isFurg);else _calcExtrasTotal(dur,isFurg);}
 function _exEntregaFill(ex){const i=document.getElementById('exEntregaImp');if(i&&ex){i.value=_entregaVal(ex.amount);if(ex.label)i.dataset.lbl=ex.label;}}
 function _qEntregaInp(inp){const row=inp.closest('._qex');if(row&&row.dataset.active!=='1'&&String(inp.value).trim()!=='')_toggleQExtra(row);else _calcQuoteTotal();}
 function _calcExtrasTotal(dur,isFurg){
   const chk=id=>document.getElementById('ex_'+id)?.checked||false;
-  const e={};let total=0;
+  const e={};let total=0;const _dl=String(Math.round(dur*100)/100).replace('.',','); // días de los extras en el texto («×3,67d»; enteros como siempre)
   const scale=(base,d)=>Math.round(base*Math.min(2,1+Math.max(0,(d-1)/14))*100)/100;
   const fixedPlus=(base,d)=>d<=30?base:Math.round((base+base/30*(d-30))*100)/100;
   if(chk('exConductorAdicional')){const a=Math.round(scale(14.99,dur)*dur*100)/100;e.exConductorAdicional={label:'Conductor adicional',amt:a};total+=a;}
@@ -4813,7 +4811,7 @@ function _calcExtrasTotal(dur,isFurg){
   if(chk('exPackBebe')){const a=fixedPlus(34.99,dur);e.exPackBebe={label:'Pack Bebé',amt:a};total+=a;}
   if(chk('exPackVerano')){const a=fixedPlus(44.99,dur);e.exPackVerano={label:'Pack Verano',amt:a};total+=a;}
   if(chk('exPackInvierno')){const a=fixedPlus(24.99,dur);e.exPackInvierno={label:'Pack Invierno',amt:a};total+=a;}
-  if(chk('exPackOcio')){const a=Math.round(4.99*dur*100)/100;e.exPackOcio={label:'Pack Ocio ×'+dur+'d',amt:a};total+=a;}
+  if(chk('exPackOcio')){const a=Math.round(4.99*dur*100)/100;e.exPackOcio={label:'Pack Ocio ×'+_dl+'d',amt:a};total+=a;}
   if(chk('exPackCamping')){const a=fixedPlus(49.99,dur);e.exPackCamping={label:'Pack Camping',amt:a};total+=a;}
   if(chk('exPackMascota')){const a=fixedPlus(19.99,dur);e.exPackMascota={label:'Pack Mascota',amt:a};total+=a;}
   if(chk('exPackConfort')){const a=fixedPlus(174.99,dur);e.exPackConfort={label:'Pack Confort',amt:a};total+=a;}
@@ -4825,8 +4823,9 @@ function _calcExtrasTotal(dur,isFurg){
   const nkm=_parseKm(document.getElementById('exKmPrepagoN')?.value)||0;
   if(chk('exKmPrepago')&&nkm>0){const a=Math.round(nkm*0.15*100)/100;e.exKmPrepago={label:'Km sueltos ('+nkm+' km × 0,15€)',amt:a};total+=a;}
   if(isFurg){
-    [['exSeparadorCarga','Separador carga',14.99],['exRevestimientoSuelo','Revestimiento suelo',9.99],['exCorreasCinchas','Correas y cinchas',4.99],['exRampaCarga','Rampa de carga',9.99],['exFajaGuantes','Faja+guantes',4.99],['exCajaHerramientas','Caja herramientas',4.99],['exCarretillaPlegable','Carretilla plegable',4.99],['exEstantesInteriores','Estantes modulares',14.99],['exSeguroMercancias','Seguro mercancías',9.99],['exRotulacionFurg','Rotulación empresa',49],['exFacturacionMensual','Facturación mensual',9.99]].forEach(([id,label,rate])=>{if(chk(id)){const fixed=(id==='exRotulacionFurg'||id==='exFacturacionMensual');const a=fixed?rate:Math.round(rate*dur*100)/100;e[id]={label:label+(fixed?'':' ×'+dur+'d'),amt:a};total+=a;}});
+    [['exSeparadorCarga','Separador carga',14.99],['exRevestimientoSuelo','Revestimiento suelo',9.99],['exCorreasCinchas','Correas y cinchas',4.99],['exRampaCarga','Rampa de carga',9.99],['exFajaGuantes','Faja+guantes',4.99],['exCajaHerramientas','Caja herramientas',4.99],['exCarretillaPlegable','Carretilla plegable',4.99],['exEstantesInteriores','Estantes modulares',14.99],['exSeguroMercancias','Seguro mercancías',9.99],['exRotulacionFurg','Rotulación empresa',49],['exFacturacionMensual','Facturación mensual',9.99]].forEach(([id,label,rate])=>{if(chk(id)){const fixed=(id==='exRotulacionFurg'||id==='exFacturacionMensual');const a=fixed?rate:Math.round(rate*dur*100)/100;e[id]={label:label+(fixed?'':' ×'+_dl+'d'),amt:a};total+=a;}});
   }
+  {const K=window._exKeep&&window._exKeep.a;if(K)Object.keys(e).forEach(id=>{if(K[id]){total+=K[id].amt-e[id].amt;e[id]={label:K[id].label||e[id].label,amt:K[id].amt};}});} // alquiler guardado sin cambiar fechas/horas: importe guardado
   const fmtE=n=>new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(n||0);
   const el=document.getElementById('exTotalAmt');if(el)el.textContent=fmtE(total);
   return{items:e,total:Math.round(total*100)/100};
@@ -4840,7 +4839,8 @@ function openContractForm(vId,bookingId){
   const co=getCompanyData();
   const cl=_clFind({name:b.clientName,dni:b.clientDni,phone:b.clientPhone},b.id);
   const today=new Date().toLocaleDateString('es-ES');
-  const dur=daysBetween(b.startDate,b.endDate);
+  const _dCt=_rentDays(b.startDate,b.startTime,b.endDate,b.endTime),dur=_rentDaysU(_dCt); // días de los extras (regla de días)
+  _exKeepSet(b);
   const fuelLevels=['Lleno (100%)','3/4','1/2','1/4','Reserva'];
 
   const isFurgoneta=(v.vehicle_type||'turismo').startsWith('l');
@@ -4979,7 +4979,7 @@ function openContractForm(vId,bookingId){
   </div>
   <div class="d-kv ct-kt"><span>Km totales contratados</span><b id="ctKmTotalBadge">${_kmBase} km</b></div>
 
-  <div class="al-h"><span class="q ac">04</span><h3>Extras</h3><span class="mono2">(${dur} día${dur!==1?'s':''})</span></div>
+  <div class="al-h"><span class="q ac">04</span><h3>Extras</h3><span class="mono2">(${esc(_rentDaysTxt(_dCt))})</span></div>
   <span class="q al-q">Por día</span>
   <div class="al-exl">
     ${[
@@ -5235,9 +5235,9 @@ function _waTxGr(b,v){
     'Aquí nos tienes para la próxima.','',_WA_FIRMA]);
 }
 function _waTxQt(q,v){
-  const i=_waCu(q.startDate,q.startTime),f=_waCu(q.endDate,q.endTime),d=Number(q.dur)||0,fz=Number(q.fianza)||0;
+  const i=_waCu(q.startDate,q.startTime),f=_waCu(q.endDate,q.endTime),d=_rentDaysTxt(_rentDays(q.startDate,q.startTime,q.endDate,q.endTime)),fz=Number(q.fianza)||0;
   return _waJ([_waHola(q.clientName)+' aquí tienes tu presupuesto de Deiros'+(q.num?' ('+q.num+')':'')+':','',
-    v&&'Coche: '+v.name,i&&'Recogida: '+i,f&&'Devolución: '+f+(d?' ('+d+' día'+(d!==1?'s':'')+')':''),
+    v&&'Coche: '+v.name,i&&'Recogida: '+i,f&&'Devolución: '+f+(d?' ('+d+')':''),
     'Total: '+fmtF(Number(q.totalAmount)||0)+' (IVA incluido)',fz>0&&'Fianza: '+fmtF(fz)+', reembolsable.',
     '','Si te encaja, contéstame por aquí y te lo reservo.','',_WA_FIRMA]);
 }
@@ -5362,7 +5362,7 @@ async function generateReceiptPDF(bookingId){
   const totTotal=totAlq+fianza;
   const _cb=_bkCobro(b); // #137: el mismo cobro que la ficha (Cobrado / Parcial / Pendiente y lo que falta del alquiler); la fianza va aparte
   const abono=_cb.rec;
-  const dur=daysBetween(b.startDate,b.endDate);
+  const dur=_rentDaysTxt(_rentDays(b.startDate,b.startTime,b.endDate,b.endTime));
   const receiptNum='REC-'+new Date().getFullYear()+'-'+((b.id||'').replace(/[^A-Za-z0-9]/g,'').slice(-6).toUpperCase()||'000000');
   const alqPagado=_cb.old?totAlq:Math.round((totAlq-_cb.falta)*100)/100; // antiguo marcado cobrado (o paid) sin cantidad: cobrado. Pagado = total − lo que falta (ficha): una ampliación sin cobrar no la paga la fianza; #195: «Fianza retenida» no está en lo que falta (la paga la fianza)
   const alqPendiente=_cb.falta;
@@ -5431,7 +5431,7 @@ const _plCob=(!_isCanc&&_cb.plat&&_cb.st==='pen')?'LO COBRA '+_cb.plat.toUpperCa
   if(b.endTime)doc.text(b.endTime,R,y+12,{align:'right'});
   {const ax1=L+42,ax2=R-42;
    doc.setDrawColor(...PDFS.P);doc.setLineWidth(0.3);doc.line(ax1,y+5,ax2,y+5);doc.line(ax2-2,y+3.8,ax2,y+5);doc.line(ax2-2,y+6.2,ax2,y+5);doc.setLineWidth(0.2);
-   doc.setFont('jbm','bold');doc.setFontSize(7.5);doc.setTextColor(...PDFS.P);doc.text(dur+' DÍA'+(dur!==1?'S':''),(ax1+ax2)/2,y+3,{align:'center'});}
+   doc.setFont('jbm','bold');doc.setFontSize(7.5);doc.setTextColor(...PDFS.P);doc.text(dur.toUpperCase(),(ax1+ax2)/2,y+3,{align:'center'});}
   y+=22;
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -5464,15 +5464,15 @@ const _plCob=(!_isCanc&&_cb.plat&&_cb.st==='pen')?'LO COBRA '+_cb.plat.toUpperCa
   const _pdfOtherInc=(b.finance||[]).filter(f=>f.type==='income'&&!f._autoExtra&&!f._returnCharge&&!f._cancellation&&!String(f.concept||'').startsWith('Ampliaci')).map(f=>({label:f.concept,amount:f.amount}));
   const _pdfExtras=_isCanc?[]:_pdfExtrasBase.concat(_pdfReturnCharges,_pdfOtherInc); // cancelado: sin extras
   const _pdfExts=_isCanc?[]:(b.finance||[]).filter(f=>f.type==='income'&&f.concept&&f.concept.startsWith('Ampliaci'));
-  const _extDays=_pdfExts.reduce((s,ex)=>{const m=/(\d{4}-\d{2}-\d{2})\s*[→\-]\s*(\d{4}-\d{2}-\d{2})/.exec(ex.concept||'');return s+(m?daysBetween(m[1],m[2]):0);},0);
-  const durBase=Math.max(1,dur-_extDays);
+  const _ext0=_pdfExts.map(ex=>/(\d{4}-\d{2}-\d{2})\s*[→\-]\s*(\d{4}-\d{2}-\d{2})/.exec(ex.concept||'')).find(Boolean); // primera ampliación: su fecha de origen es el fin del periodo base
+  const durBase=_rentDaysTxt(_rentDays(b.startDate,b.startTime,_ext0?_ext0[1]:b.endDate,b.endTime));
 
   const _hasExtras=_pdfExtras.length>0;
   const _hasExt=_pdfExts.length>0;
   const _hasLines=_hasExtras||_hasExt;
 
   // ── Fila base alquiler ───────────────────────────────────────────────────
-  const _baseLbl=_isCanc?'Penalización por cancelación'+(b.cancellation&&b.cancellation.by!=='client'&&totAlq!==0?' (a favor del cliente)':''):'Base alquiler ('+durBase+' día'+(durBase!==1?'s':'')+')';
+  const _baseLbl=_isCanc?'Penalización por cancelación'+(b.cancellation&&b.cancellation.by!=='client'&&totAlq!==0?' (a favor del cliente)':''):'Base alquiler ('+durBase+')';
   // El estado de pago del alquiler (recibido / pendiente) va siempre en la fila TOTAL ALQUILER
   row(_baseLbl,fmtM(_isCanc?totAlq:b.amount),'—','—');
 
@@ -5570,15 +5570,16 @@ async function generateExtensionPDF(bookingId){
   const arNif=co.nif||'';
   const _vDesc=_bv.make?((_bv.make+' '+(_bv.model||'')).trim()||_bv.name||'—'):(_bv.name||_bv.model||'—');
   const annexNum='ANEX-'+new Date().getFullYear()+'-'+((d.bookingId||'').replace(/[^A-Za-z0-9]/g,'').slice(-6).toUpperCase()||'000000');
-  const durOrig=daysBetween(_bb.startDate,d.origEnd);
-  const durNew=daysBetween(_bb.startDate,d.newEnd);
-  const durExt=daysBetween(d.origEnd,d.newEnd);
+  const _nT=d.newTime||_bb.endTime,_dE=_rentDays(d.origEnd,_bb.endTime,d.newEnd,_nT); // hora de fin anterior: la de la fila «Hora devolución»
+  const durOrig=_rentDaysTxt(_rentDays(_bb.startDate,_bb.startTime,d.origEnd,_bb.endTime));
+  const durNew=_rentDaysTxt(_rentDays(_bb.startDate,_bb.startTime,d.newEnd,_nT));
+  const durExt=_rentDaysTxt(_dE);
 
   // ── Estilo «Ficha suiza»: rótulos en la columna izquierda (mg) y contenido desde L ──
   const L=mg+34,R=mg+cW,L2=L+(R-L)/2+4,INK=PDFS.T,MID=PDFS.T2,SOFT=PDFS.T2,HAIR=PDFS.LN;
 let y=_pdfTitle(doc,PDFS.TOP,'Anexo','AMPLIACIÓN');
   doc.setFont('jbm','normal');doc.setFontSize(6.8);doc.setTextColor(...MID);
-  doc.text(_pdfFit(doc,'Modificación de contrato por ampliación del periodo de alquiler — Ampliación '+durExt+' día'+(durExt!==1?'s':'')+' adicional'+(durExt!==1?'es':''),cW),mg,y);
+  doc.text(_pdfFit(doc,'Modificación de contrato por ampliación del periodo de alquiler — Ampliación '+durExt+' adicional'+(_dE.dias===1&&!_dE.horas?'':'es'),cW),mg,y);
   y+=12;
 
   // ── 01 Partes ─────────────────────────────────────────────────────────────
@@ -5624,7 +5625,7 @@ let y=_pdfTitle(doc,PDFS.TOP,'Anexo','AMPLIACIÓN');
   tableRow('Fecha inicio',fmtDate(_bb.startDate),fmtDate(_bb.startDate),false);
   tableRow('Fecha fin',fmtDate(d.origEnd),fmtDate(d.newEnd),true);
   if(_bb.endTime||d.newTime){tableRow('Hora devolución',_bb.endTime||'—',d.newTime||_bb.endTime||'—',false);}
-  tableRow('Duración total',durOrig+' días',durNew+' días (+'+(durNew-durOrig)+')',true);
+  tableRow('Duración total',durOrig,durNew+' (+'+durExt+')',true);
   if(d.curTotal>0||d.newTotal>0){
     tableRow('Importe alquiler',fE(d.curTotal),fE(d.newTotal),true);
     tableRow('Ampliación (adicional)','—',fE(d.extraPrice),false);
@@ -5635,7 +5636,7 @@ let y=_pdfTitle(doc,PDFS.TOP,'Anexo','AMPLIACIÓN');
   doc.setDrawColor(...PDFS.K);doc.setLineWidth(0.5);doc.line(L,y,R,y);doc.setLineWidth(0.2);doc.line(L,y+0.9,R,y+0.9);
   y+=8;
   doc.setFontSize(8);doc.setFont('helvetica','normal');doc.setTextColor(...MID);
-  doc.text('Importe por ampliación ('+durExt+' días adicionales)',L,y);
+  doc.text('Importe por ampliación ('+durExt+' adicional'+(_dE.dias===1&&!_dE.horas?'':'es')+')',L,y);
   doc.setFontSize(7.5);doc.text('Nuevo total del alquiler',L,y+7);
   doc.setFont('syne','bold');doc.setFontSize(20);doc.setTextColor(...PDFS.P);doc.text(fE(d.extraPrice),R,y+1,{align:'right'});
   doc.setFont('jbm','bold');doc.setFontSize(10);doc.setTextColor(...INK);doc.text(fE(d.newTotal),R,y+8,{align:'right'});
@@ -5644,7 +5645,7 @@ let y=_pdfTitle(doc,PDFS.TOP,'Anexo','AMPLIACIÓN');
   // ── 04 Cláusula ───────────────────────────────────────────────────────────
   _pdfLbl(doc,y,4,'Cláusula');
   const clauses=[
-    'Las partes acuerdan ampliar el periodo de alquiler establecido en el contrato original referenciado por el vehículo '+_vDesc+' (matrícula '+(_bv.plate||'—')+'), extendiéndose la fecha de devolución hasta el '+fmtDate(d.newEnd)+(d.newTime?' a las '+d.newTime:'')+', siendo la nueva duración total de '+durNew+' días.',
+    'Las partes acuerdan ampliar el periodo de alquiler establecido en el contrato original referenciado por el vehículo '+_vDesc+' (matrícula '+(_bv.plate||'—')+'), extendiéndose la fecha de devolución hasta el '+fmtDate(d.newEnd)+(d.newTime?' a las '+d.newTime:'')+', siendo la nueva duración total de '+durNew+'.',
     d.extraPrice>0?'El arrendatario abonará en concepto de ampliación la cantidad de '+fE(d.extraPrice)+', quedando el importe total del alquiler en '+fE(d.newTotal)+'. El pago se realizará en las mismas condiciones pactadas en el contrato original.':'La ampliación del periodo no conlleva coste económico adicional.',
     'Todas las demás condiciones del contrato original (franquicia, kilómetros incluidos, seguros, garantías y penalizaciones) permanecen vigentes e inalteradas durante el periodo ampliado.',
   ];
@@ -5675,7 +5676,7 @@ async function generateContractPDF(vId,bookingId){
   {const _am=_ctAgeCheck(b.startDate);if(_am){alert(_am);if(typeof _ctGo==='function')_ctGo(2);return;}if(!_ctAgeAsk(b.startDate)){if(typeof _ctGo==='function')_ctGo(2);return;}} // #193
   const _faltan=[['ctClDir','domicilio'],['ctClTel','teléfono'],['ctClNac','fecha de nacimiento'],['ctClLic','permiso de conducir'],['ctClLicExp','caducidad del permiso']].filter(x=>!g(x[0]).trim()).map(x=>x[1]);
   if(_faltan.length&&!confirm('Faltan datos del cliente: '+_faltan.join(', ')+'.\n\nSi continúas, el contrato indicará «[dato no informado]». ¿Generarlo igualmente?')){if(typeof _ctGo==='function')_ctGo(2);return;}
-  const dur=daysBetween(b.startDate,b.endDate);
+  const _dR=_rentDays(b.startDate,b.startTime,b.endDate,b.endTime),dur=_rentDaysU(_dR); // _dR: duración que se muestra; dur: días de los extras
   const _isFurgPDF=(v.vehicle_type||'turismo').startsWith('l');
   if((g('ctKmInc').trim()&&!_kmOrAlert(_parseKm(g('ctKmInc'))))||(g('ctVKm').trim()&&!_kmOrAlert(_parseKm(g('ctVKm'))))||(document.getElementById('ex_exKmPrepago')?.checked&&String(document.getElementById('exKmPrepagoN')?.value||'').trim()&&!_kmOrAlert(_parseKm(document.getElementById('exKmPrepagoN')?.value))))return;
   const _kmCalc=_parseKm(g('ctKmInc'))||calcKmIncExacto(b.startDate,b.startTime||'',b.endDate,b.endTime||'',_isFurgPDF);
@@ -5882,7 +5883,7 @@ async function generateContractPDF(vId,bookingId){
 
   if(y+34>272)addPage(); // cabecera (17) + primera fila de datos (16); el resto se reparte solo
   clauseHeader('Segunda','Duración');
-  dataRow([['FECHA/HORA ENTREGA',fmtDate(b.startDate)+(b.startTime?' '+b.startTime:'')],['FECHA/HORA DEVOLUCIÓN',fmtDate(b.endDate)+(b.endTime?' '+b.endTime:'')],['DÍAS',dur+'']]);
+  dataRow([['FECHA/HORA ENTREGA',fmtDate(b.startDate)+(b.startTime?' '+b.startTime:'')],['FECHA/HORA DEVOLUCIÓN',fmtDate(b.endDate)+(b.endTime?' '+b.endTime:'')],['DÍAS',_rentDaysTxt(_dR,'n')]]);
   dataRow([['LUGAR DE ENTREGA',g('ctEntLugar')],['LUGAR DE DEVOLUCIÓN',g('ctDevLugar')]]);
   para('El alquiler se considerará finalizado cuando el vehículo y sus llaves sean entregados al ARRENDADOR. Cualquier prórroga requerirá autorización expresa y escrita.');
 
@@ -5890,7 +5891,7 @@ async function generateContractPDF(vId,bookingId){
   clauseHeader('Tercera','Precio, extras, fianza y forma de pago');
   // Duración en días para etiqueta de precio base
   const _rentDur=(function(){
-    if(b.startDate&&b.endDate){const d=daysBetween(b.startDate,b.endDate);return d>0?d+' día'+(d!==1?'s':''):null;}return null;
+    if(b.startDate&&b.endDate)return _rentDaysTxt(_dR)||null;return null;
   })();
   const _precioBaseLabel='PRECIO BASE'+(_rentDur?' ('+_rentDur+')'  :'');
   dataRow([[_precioBaseLabel,fmtE(Number(g('ctPrecioBase'))||b.amount)],['FORMA DE PAGO',co.formaPago],['FIANZA / DEPÓSITO',fmtE(Number(co.fianza)||0)]]);
@@ -5915,7 +5916,7 @@ async function generateContractPDF(vId,bookingId){
   clauseHeader('Sexta','Limpieza, estado del vehículo y penalizaciones');
   para('El ARRENDATARIO se compromete a devolver el vehículo en las mismas condiciones de limpieza y estado en que lo recibió. Con independencia de los extras contratados, serán de aplicación las siguientes penalizaciones:');
   const _hasIlim=extrasItems.some(e=>e.label&&e.label.toLowerCase().includes('ilimitados'));
-  const _kmBase=_hasIlim?'km ilimitados contratados':_kmCalc+' km incluidos para '+dur+' día'+(dur!==1?'s':'')+' (progresión logarítmica: 200 km día 1)';
+  const _kmBase=_hasIlim?'km ilimitados contratados':_kmCalc+' km incluidos para '+_rentDaysTxt(_dR)+' (progresión logarítmica: 200 km día 1)';
   const _kmExtraRate=_kmXR;
   para('• Devolución con suciedad extraordinaria (interior o exterior): 49,00 €\n• Exceso de kilómetros sobre la base contratada ('+_kmBase+'): '+_kmExtraRate+' €/km\n• Devolución fuera del horario acordado sin suplemento previo contratado: 37,99 €',{indent:5,size:8.5});
 
@@ -5946,7 +5947,7 @@ async function generateContractPDF(vId,bookingId){
   dataRow([['MARCA',veh.make||'—'],['MODELO',veh.model||'—'],['MATRÍCULA',veh.plate]]);
 
   sectionHead('Datos del alquiler');
-  dataRow([['ENTREGA',fmtDate(b.startDate)+(b.startTime?' '+b.startTime:'')],['DEVOLUCIÓN',fmtDate(b.endDate)+(b.endTime?' '+b.endTime:'')],['DÍAS',dur+'']]);
+  dataRow([['ENTREGA',fmtDate(b.startDate)+(b.startTime?' '+b.startTime:'')],['DEVOLUCIÓN',fmtDate(b.endDate)+(b.endTime?' '+b.endTime:'')],['DÍAS',_rentDaysTxt(_dR,'n')]]);
   dataRow([['LUGAR ENTREGA',g('ctEntLugar')],['LUGAR DEVOLUCIÓN',g('ctDevLugar')]]);
   dataRow([['NIVEL COMBUSTIBLE ENTREGA',co.fuelLevel],['KM EN ENTREGA',veh.km?Number(veh.km).toLocaleString('es-ES')+' km':'—'],['KM INCLUIDOS',_kmFinal]]);
   dataRow([['PRECIO BASE',fmtE(b.amount)],['EXTRAS',fmtE(extrasData.total)],['PRECIO FINAL',fmtE(precioFinal)]]);
@@ -7628,12 +7629,12 @@ function renderDash(el){
         ${upcoming2.slice(0,8).map((b,i)=>{
           const p=PLATS[b.platform];
           const daysUntil=Math.ceil((new Date(b.startDate)-new Date(nowStr))/864e5);
-          const dur=daysBetween(b.startDate,b.endDate);
+          const dur=_rentDaysTxt(_rentDays(b.startDate,b.startTime,b.endDate,b.endTime),'c');
           return '<div onclick="openV(\''+escJs(b.vid)+'\');setTimeout(()=>showBooking(\''+escJs(b.startDate)+'\'),200)" style="display:flex;align-items:center;gap:12px;padding:11px 14px;cursor:pointer;border-bottom:'+(i<upcoming2.slice(0,8).length-1?'1px solid var(--border)':'none')+'" onmouseover="this.style.background=\'var(--bg3)\'" onmouseout="this.style.background=\'\'">'
             +'<div style="width:4px;height:36px;border-radius:2px;background:'+safeColor(b.vcolor)+';flex-shrink:0"></div>'
             +'<div style="flex:1;min-width:0">'
             +'<div style="font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(b.vname)+(b.clientName?' · '+esc(b.clientName):'')+'</div>'
-            +'<div style="font-size:10px;color:var(--text3);margin-top:2px">'+esc(fmtDMY(b.startDate))+' → '+esc(fmtDMY(b.endDate))+' · '+dur+'d'+(p?' · '+esc(p.label):'')+'</div>'
+            +'<div style="font-size:10px;color:var(--text3);margin-top:2px">'+esc(fmtDMY(b.startDate))+' → '+esc(fmtDMY(b.endDate))+' · '+dur+(p?' · '+esc(p.label):'')+'</div>'
             +'</div>'
             +'<div style="text-align:right;flex-shrink:0">'
             +'<div style="font-family:var(--mono);font-size:13px;font-weight:700;color:var(--green)">'+fmtF(b.amount)+'</div>'
@@ -7686,12 +7687,12 @@ function renderDash(el){
         ${upcoming2.slice(0,8).map((b,i)=>{
           const p=PLATS[b.platform];
           const daysUntil=Math.ceil((new Date(b.startDate)-new Date(nowStr))/864e5);
-          const dur=daysBetween(b.startDate,b.endDate);
+          const dur=_rentDaysTxt(_rentDays(b.startDate,b.startTime,b.endDate,b.endTime),'c');
           return '<div class="dh-row" onclick="openV(\''+escJs(b.vid)+'\');setTimeout(()=>showBooking(\''+escJs(b.startDate)+'\'),200)">'
             +'<i class="dh-dot"'+(b.vcolor?' style="background:'+safeColor(b.vcolor)+'"':'')+'></i>'
             +'<div style="min-width:0">'
             +'<div class="t ell">'+esc(b.vname)+(b.clientName?' · '+esc(b.clientName):'')+'</div>'
-            +'<div class="s">'+esc(fmtDMY(b.startDate))+' → '+esc(fmtDMY(b.endDate))+' · '+dur+'d'+(p?' · '+esc(p.label):'')+'</div>'
+            +'<div class="s">'+esc(fmtDMY(b.startDate))+' → '+esc(fmtDMY(b.endDate))+' · '+dur+(p?' · '+esc(p.label):'')+'</div>'
             +'</div>'
             +'<div class="r"><b>'+fmtF(b.amount)+'</b><span class="chip '+(daysUntil<=3?'chip-amber':'chip-gray')+'">En '+daysUntil+'d</span></div>'
             +'</div>';
@@ -8016,7 +8017,7 @@ function renderCal(v){
     listHtml=('<div class="d-empty fl-em">'+ico('calendar')+'<h3>Sin alquileres este mes</h3><p>Pulsa «Nuevo alquiler» o cambia de mes.</p></div>');
   } else {
     allBk.forEach(b=>{
-      const dur=daysBetween(b.startDate,b.endDate);
+      const dur=_rentDaysTxt(_rentDays(b.startDate,b.startTime,b.endDate,b.endTime),'c');
       if(b.paid&&!b.cobrado)b.cobrado=true; // normalize legacy field
       const _cb=_bkCobro(b); // #137: estado del cobro (cantidad recibida frente al total), el mismo de la ficha y de «Por cobrar»
       const p=PLATS[b.platform]||{label:b.platform||'Sin app',icon:ico('handshake')};
@@ -8045,7 +8046,7 @@ function renderCal(v){
         '<div class="fl-bk" onclick="showBookingById(\''+escJs(bId)+'\')">'+
         // Fila fina: cliente e importe · fechas y horas con la duración, estado (chip con icono) · teléfono o plataforma
         '<div class="fl-bh"><span class="t">'+esc(b.clientName||'Sin nombre')+'</span><b>'+fmtF(total)+'</b></div>'+
-        '<div class="fl-bs"><span>'+esc(fmtDMY(b.startDate).slice(0,5))+(b.startTime?' '+esc(b.startTime):'')+' → '+esc(fmtDMY(b.endDate).slice(0,5))+(b.endTime?' '+esc(b.endTime):'')+' · '+dur+'d</span><span class="chip" style="color:'+safeColor(col)+'">'+lbl+'</span></div>'+
+        '<div class="fl-bs"><span>'+esc(fmtDMY(b.startDate).slice(0,5))+(b.startTime?' '+esc(b.startTime):'')+' → '+esc(fmtDMY(b.endDate).slice(0,5))+(b.endTime?' '+esc(b.endTime):'')+' · '+dur+'</span><span class="chip" style="color:'+safeColor(col)+'">'+lbl+'</span></div>'+
         '<div class="fl-bm">'+esc(b.clientPhone||p.label)+(b.clientPhone?' · '+esc(p.label):'')+(multiMonth?' · +2 meses':'')+(total>Number(b.amount||0)?' · '+fmtF(b.amount)+' base':'')+'</div>'+
         // Action buttons
         '<div class="g8 ck-a">'+
@@ -8130,7 +8131,7 @@ function showBooking(k,_overrideId){
          ||(v.bookings||[]).find(b=>!b.returned&&k>=b.startDate&&k<=b.endDate)
          ||(v.bookings||[]).find(b=>k>=b.startDate&&k<=b.endDate);
   if(!b)return;
-  const p=PLATS[b.platform];const dur=daysBetween(b.startDate,b.endDate);
+  const p=PLATS[b.platform];const dur=_rentDaysTxt(_rentDays(b.startDate,b.startTime,b.endDate,b.endTime));
   // Estado → chip y UN botón principal (D5). Solo presentación: los onclick son los mismos de los botones de siempre
   const _id=escJs(b.id),_hoy=todayStr();
   const _cb=_bkCobro(b); // #137: «Por cobrar» si falta cobro del alquiler (no en Amovens/Getaround, que cobra la plataforma)
@@ -8156,7 +8157,7 @@ function showBooking(k,_overrideId){
     </div>`:''}
     <div class="d-route al-rt">
       <div class="e"><span class="q">Inicio</span><b>${esc(b.startTime||'—')}</b><small>${esc(fmtDMY(b.startDate))}</small></div>
-      <div class="l"><span class="chip no-dot">${dur} día${dur!==1?'s':''}</span></div>
+      <div class="l"><span class="chip no-dot">${esc(dur)}</span></div>
       <div class="e"><span class="q">Fin</span><b>${esc(b.endTime||'—')}</b><small>${esc(fmtDMY(b.endDate))}</small></div>
     </div>
     <div class="spec al-sp">
@@ -8434,7 +8435,8 @@ function editBooking(id){
   const b=(v.bookings||[]).find(b=>b.id===id);if(!b)return;
   _plat=_platK(b.platform||'amovens');
   const activeV=V.filter(x=>!x.archived);
-  const dur=daysBetween(b.startDate,b.endDate);
+  const _dEd=_rentDays(b.startDate,b.startTime,b.endDate,b.endTime),dur=_rentDaysU(_dEd); // días de los extras (regla de días)
+  _exKeepSet(b);
   const isFurgEdit=(v.vehicle_type||'turismo').startsWith('l');
   const _clE=_clFind({name:b.clientName,dni:b.clientDni,phone:b.clientPhone},b.id);
   closeSheet();
@@ -8494,7 +8496,7 @@ function editBooking(id){
     ${_clMoreHtml(_clE)}
     </div>
     <div class="d-f"><label class="q" for="rNotes">Notas</label><input id="rNotes" placeholder="Notas..." type="text" autocomplete="off" value="${esc(b.notes||'')}"/></div>
-    <div class="al-h"><h3>Extras</h3><span class="mono2" id="rExDurLabel">(${dur} día${dur!==1?'s':''})</span></div>
+    <div class="al-h"><h3>Extras</h3><span class="mono2" id="rExDurLabel">(${esc(_rentDaysTxt(_dEd))})</span></div>
     <span class="q al-q">Por día</span>
     <div class="al-exl">
       ${[['exConductorAdicional','user','Conductor adicional','14,99€/día'],['exProteccionDeiros','shield','Protección Deiros','9,99€/día'],['exCargadorUniversal','plug','Cargador universal','2,99€/día']].map(([eid,icon,label,price])=>_exR(eid,icon,label,price)).join('')}
@@ -8507,7 +8509,7 @@ function editBooking(id){
     <div class="al-exl">
       ${[['exPackBebe','child-seat','Pack Bebé','34,99€'],['exPackVerano','sun','Pack Verano','44,99€'],['exPackInvierno','snow','Pack Invierno','24,99€'],['exPackOcio','racket','Pack Ocio','4,99€/día'],['exPackCamping','tent','Pack Camping','49,99€'],['exPackMascota','paw','Pack Mascota','19,99€'],['exPackConfort','sparkle','Pack Confort','174,99€']].map(([eid,icon,label,price])=>_exR(eid,icon,label,price)).join('')}
     </div>
-    <span class="q al-q" id="rExKmLbl">KM — ${calcKmInc(dur,isFurgEdit)} km incluidos (${dur} día${dur!==1?'s':''})</span>
+    <span class="q al-q" id="rExKmLbl">KM — ${calcKmIncExacto(b.startDate,safeTime(b.startTime),b.endDate,safeTime(b.endTime),isFurgEdit)} km incluidos (${esc(_rentDaysTxt(_rentDays(b.startDate,b.startTime,b.endDate,b.endTime)))})</span>
     <div class="al-exl">
       ${[['exBolsa200','road','Bolsa +200 km','24,99€'],['exBolsa500','road','Bolsa +500 km','39,99€'],['exBolsa1000','road','Bolsa +1.000 km','59,99€'],['exKmIlimitados','infinity','Km ilimitados','79,99€']].map(([eid,icon,label,price])=>_exR(eid,icon,label,price,1)).join('')}
       <div class="_exrow al-ex" data-exid="exKmPrepago" data-dur="${dur}" id="row_ex_exKmPrepago">
@@ -8687,7 +8689,8 @@ function submitEditBooking(id){
   const _pdEdit=parseFloat(document.getElementById('rPriceDay')?.value);if(!isNaN(_pdEdit)&&_pdEdit>0)b.priceDay=_pdEdit;
 
   // Read selected extras from the form
-  const _editDur=daysBetween(sd,ed);
+  if(window._exKeep&&window._exKeep.k!==[safeDate(sd),safeTime(st),safeDate(ed),safeTime(et)].join('|'))window._exKeep=null;
+  const _editDur=_rentDaysU(_rentDays(sd,st,ed,et));
   const _extDataEdit=_calcExtrasTotal(_editDur,(targetV.vehicle_type||'').startsWith('l'));
   const _extArrEdit=Object.entries(_extDataEdit.items).map(([eid,ex])=>({id:eid,label:ex.label,amount:ex.amt}));
   b.extras=_extArrEdit;
@@ -8829,6 +8832,7 @@ function openNewRental(){
   const today=todayStr();
   const hh=String(new Date().getHours()).padStart(2,'0')+':00';
   const h1=String((new Date().getHours()+1)%24).padStart(2,'0')+':00';
+  _exKeepSet(null);
   const _vNR=gV();const isFurgNR=(_vNR?.vehicle_type||'turismo').startsWith('l');const durNR=1;
   // Fila de extra (lista técnica): icono · nombre · precio · marca redonda. Mismos ids, clases _exrow/_kmrow y data-* que leen _toggleExtra/_kmToggleStyled
   const _exR=(id,icon,label,price,km)=>'<div class="_exrow'+(km?' _kmrow':'')+' al-ex" data-exid="'+id+'" data-dur="'+durNR+'" id="row_ex_'+id+'"><span class="i">'+ico(icon)+'</span><span class="t">'+label+'</span><span class="p">'+price+'</span><div id="chk_ex_'+id+'" class="al-ck">&nbsp;</div><input type="checkbox" id="ex_'+id+'" style="display:none"/></div>';
@@ -8944,13 +8948,14 @@ function _recalcRentalExtras(){
   const sd=document.getElementById('rSD')?.value;
   const ed=document.getElementById('rED')?.value;
   if(!sd||!ed)return;
-  const dur=daysBetween(sd,ed);
+  const _t1=safeTime(document.getElementById('rST')?.value),_t2=safeTime(document.getElementById('rET')?.value),_rr=_rentDays(sd,_t1,ed,_t2),dur=_rentDaysU(_rr);
+  if(window._exKeep&&window._exKeep.k!==[safeDate(sd),_t1,safeDate(ed),_t2].join('|'))window._exKeep=null; // fechas u horas cambiadas: los extras se recalculan
   document.querySelectorAll('#SC ._exrow[data-dur]').forEach(r=>r.setAttribute('data-dur',dur));
   const lbl=document.getElementById('rExDurLabel');
-  if(lbl)lbl.textContent='('+dur+' día'+(dur!==1?'s':'')+')'
+  if(lbl)lbl.textContent='('+_rentDaysTxt(_rr)+')';
   const kmLbl=document.getElementById('rExKmLbl');
   const v=gV();const isFurg=(v?.vehicle_type||'turismo').startsWith('l');
-  if(kmLbl)kmLbl.textContent='KM — '+calcKmInc(dur,isFurg)+' km incluidos ('+dur+' día'+(dur!==1?'s':'')+')'
+  if(kmLbl)kmLbl.textContent='KM — '+calcKmIncExacto(sd,_t1,ed,_t2,isFurg)+' km incluidos ('+_rentDaysTxt(_rr)+')';
   const kmIn=document.getElementById('exKmPrepagoN');
   if(kmIn)kmIn.setAttribute('oninput','_calcExtrasTotal('+dur+','+isFurg+')');
   _calcExtrasTotal(dur,isFurg);
@@ -9052,7 +9057,7 @@ function submitRental(){
   if(!v.finances)v.finances=[];
   if(!v.bookings)v.bookings=[];
   // Recoger extras seleccionados
-  const _durSR=daysBetween(sd,ed);
+  window._exKeep=null;const _durSR=_rentDaysU(_rentDays(sd,st,ed,et));
   const _isFurgSR=(v.vehicle_type||'').startsWith('l');
   const _extDataSR=_calcExtrasTotal(_durSR,_isFurgSR);
   const _extArrSR=Object.entries(_extDataSR.items).map(([id,ex])=>({id,label:ex.label,amount:ex.amt}));
@@ -9274,7 +9279,7 @@ function renderFin(v){
   const mBk=allBk.filter(b=>b.startDate.slice(0,7)===curM);
   const mDays=new Set(allBk.flatMap(_daysInBooking).filter(d=>d.slice(0,7)===curM)).size;
   const occ=Math.round(mDays/dimM*100);
-  const avgDur=allBk.length?Math.round(allBk.reduce((s,b)=>s+Math.max(1,Math.ceil((new Date(b.endDate)-new Date(b.startDate))/864e5)+1),0)/allBk.length*10)/10:0;
+  const avgDur=allBk.length?Math.round(allBk.reduce((s,b)=>s+_rentDaysNum(_rentDays(b.startDate,b.startTime,b.endDate,b.endTime)),0)/allBk.length*10)/10:0;
   const rpd=Math.round(tInc(v)/(tDays(v)||1));
   const isD=_isDesk();
   // Cifra Doto de la pantalla: el beneficio de los movimientos filtrados (mismo tP de siempre)
@@ -10205,7 +10210,7 @@ async function dlBizReport(fromMonth,toMonth,periodLabel){
     topBks.forEach((b,i)=>{
       if(y>272)y=newPage();
       doc.setDrawColor(...BORDER);doc.setLineWidth(0.15);doc.line(mg,y+3.5,mg+cW,y+3.5);
-      const vals=[b.vname.slice(0,12),fmtDMY(b.startDate).slice(0,5),fmtDMY(b.endDate).slice(0,5),PLATS[b.platform]?.label||b.platform,(b.clientName||'—').slice(0,16),fE(b.amount),daysBetween(b.startDate,b.endDate)+'d'];
+      const vals=[b.vname.slice(0,12),fmtDMY(b.startDate).slice(0,5),fmtDMY(b.endDate).slice(0,5),PLATS[b.platform]?.label||b.platform,(b.clientName||'—').slice(0,16),fE(b.amount),_rentDaysTxt(_rentDays(b.startDate,b.startTime,b.endDate,b.endTime),'c')];
       let bx=mg;
       vals.forEach((v2,j)=>{
         doc.setFontSize(7.5);doc.setFont(undefined,j===5?'bold':'normal');
@@ -11226,10 +11231,10 @@ function _renderWizardStep(){
     <div class="ssub">${esc(v.name)} · ${esc(v.plate)}</div>${bar}
     <div class="d-list ct-bl">`;
     bks.forEach((b,i)=>{
-      const dur=daysBetween(b.startDate,b.endDate);
+      const dur=_rentDaysTxt(_rentDays(b.startDate,b.startTime,b.endDate,b.endTime),'c');
       h+=`<div class="d-row ct-br" onclick="_ctWizBid='${escJs(b.id)}';_ctWizStep=3;_renderWizardStep()">
         <span class="q">${String(i+1).padStart(2,'0')}</span>
-        <div class="al-b"><div class="t ell">${esc(b.clientName||'Sin cliente')}</div><div class="s">${esc(fmtDMY(b.startDate))} → ${esc(fmtDMY(b.endDate))} · ${dur}d</div></div>
+        <div class="al-b"><div class="t ell">${esc(b.clientName||'Sin cliente')}</div><div class="s">${esc(fmtDMY(b.startDate))} → ${esc(fmtDMY(b.endDate))} · ${dur}</div></div>
         <div class="r"><b>${fmtF(b.amount||0)}</b>${b.cancelled?'<span class="chip chip-red">Cancelado</span>':''}</div>
       </div>`;
     });
@@ -11538,7 +11543,7 @@ async function exportGlobalExcel(){
   const allBk=[['Vehículo','Matrícula','Plataforma','Fecha inicio','Hora ini','Fecha fin','Hora fin','Días','Importe €','Cliente','Teléfono','DNI','Notas','Estado']];
   activeV.forEach(v=>{
     [...(v.bookings||[])].sort((a,b)=>a.startDate.localeCompare(b.startDate)).forEach(b=>{
-      const dur=daysBetween(b.startDate,b.endDate);
+      const dur=_rentDaysNum(_rentDays(b.startDate,b.startTime,b.endDate,b.endTime));
       allBk.push([v.name,v.plate,PLATS[b.platform]?.label||b.platform,fmtDMY(b.startDate),b.startTime,fmtDMY(b.endDate),b.endTime,dur,_bookingClientTotal(b),b.clientName||'',b.clientPhone||'',b.clientDni||'',b.notes||'',b.cancelled?'Cancelado':'']);
     });
   });
@@ -12484,7 +12489,7 @@ async function exportExcel(vId){
   const ws1=XLSX.utils.aoa_to_sheet(finRows);ws1['!cols']=[{wch:12},{wch:10},{wch:18},{wch:12},{wch:40}];
   XLSX.utils.book_append_sheet(wb,ws1,'Finanzas');
   const bkRows=[['Inicio','Hora ini','Fin','Hora fin','Días','Plataforma','Importe €','Cliente','Teléfono','DNI','Notas','Estado']];
-  [...(v.bookings||[])].sort((a,b)=>a.startDate.localeCompare(b.startDate)).forEach(b=>{bkRows.push([fmtDMY(b.startDate),b.startTime,fmtDMY(b.endDate),b.endTime,daysBetween(b.startDate,b.endDate),PLATS[b.platform]?.label||b.platform,_bookingClientTotal(b),b.clientName||'',b.clientPhone||'',b.clientDni||'',b.notes||'',b.cancelled?'Cancelado':'']);});
+  [...(v.bookings||[])].sort((a,b)=>a.startDate.localeCompare(b.startDate)).forEach(b=>{bkRows.push([fmtDMY(b.startDate),b.startTime,fmtDMY(b.endDate),b.endTime,_rentDaysNum(_rentDays(b.startDate,b.startTime,b.endDate,b.endTime)),PLATS[b.platform]?.label||b.platform,_bookingClientTotal(b),b.clientName||'',b.clientPhone||'',b.clientDni||'',b.notes||'',b.cancelled?'Cancelado':'']);});
   const ws2=XLSX.utils.aoa_to_sheet(bkRows);ws2['!cols']=[{wch:12},{wch:8},{wch:12},{wch:8},{wch:6},{wch:12},{wch:12},{wch:20},{wch:14},{wch:12},{wch:30},{wch:11}];
   XLSX.utils.book_append_sheet(wb,ws2,'Alquileres');
   const tI=_xlsFins.filter(e=>e.type==='income'&&!_isDepositInc(e)).reduce((s,e)=>s+(Number(e.amount)||0),0);
@@ -13760,8 +13765,7 @@ let _actaBusy=false;
 function _actaKmInc(v,b){
   const isF=(v.vehicle_type||'turismo').startsWith('l'),ex=b.extras||[];
   if(b.kmIlimitados||ex.some(e=>e.id==='exKmIlimitados'))return null;
-  const dur=Math.max(1,Math.round((new Date(b.endDate)-new Date(b.startDate))/864e5));
-  return calcKmInc(dur,isF)+(Number(b.kmContracted)||0)+(ex.some(e=>e.id==='exBolsa1000')?1000:0)+(ex.some(e=>e.id==='exBolsa500')?500:0)+(ex.some(e=>e.id==='exBolsa200')?200:0)+_kmPrepagoOf(b);
+  return calcKmIncExacto(b.startDate,safeTime(b.startTime),b.endDate,safeTime(b.endTime),isF)+(Number(b.kmContracted)||0)+(ex.some(e=>e.id==='exBolsa1000')?1000:0)+(ex.some(e=>e.id==='exBolsa500')?500:0)+(ex.some(e=>e.id==='exBolsa200')?200:0)+_kmPrepagoOf(b);
 }
 // Foto para el PDF: lado largo 1024 px y JPEG 0,6; si pasa del cupo por foto, 800 px / 0,5 y luego 640 px / 0,45 (8 fotos < 1 MB)
 function _actaJpg(src,L,q){return new Promise(ok=>{const i=new Image();i.onload=()=>{try{const c=_fxCanvas(i,i.naturalWidth,i.naturalHeight,L);ok({d:c.toDataURL('image/jpeg',q),w:c.width,h:c.height});}catch(e){ok(null);}};i.onerror=()=>ok(null);i.src=src;});}
@@ -13832,9 +13836,10 @@ async function _actaPDF(bid,fase){
     if(sub){doc.setFont('jbm','normal');doc.setFontSize(6.8);doc.setTextColor(...(sc||MID));doc.text(_pdfFit(doc,sub,cw-3),x,y+11);}};
   const inc=_actaKmInc(v,b),incS=inc===null?'Ilimitados':kmS(inc);
   if(dev){
-    const kmE=Number(b.kmStart)||Number(e&&e.km)||0,rec=kmE&&km?km-kmE:null,exc=rec!=null&&inc!==null?Math.max(0,rec-inc):0;
+    const kmE=Number(b.kmStart)||Number(e&&e.km)||0,rec=kmE&&km?km-kmE:null,kc=inc!==null?_actaKmCobrado(b):null,exc=kc?kc.km:(rec!=null&&inc!==null?Math.max(0,rec-inc):0);
     cell(L,'KM ENTREGA',kmS(kmE),'');cell(L+cw,'KM DEVOLUCIÓN',kmS(km),rec!=null?nm(rec)+' km recorridos':'');
-    cell(L+2*cw,'KM INCLUIDOS',incS,rec==null?'':exc>0?'exceso: '+nm(exc)+' km':'sin exceso',null,rec==null?null:exc>0?PDFS.KO:PDFS.OK);
+    const kq=!!(kc&&kc.amt>0); // devolución registrada con cobro de km: lo cobrado (km incluidos = recorridos − exceso cobrado; el importe sale en los cargos)
+    cell(L+2*cw,'KM INCLUIDOS',kq&&kc.km>0&&rec!=null&&rec>=kc.km?kmS(rec-kc.km):incS,kq?'exceso cobrado: '+(kc.km>0?nm(kc.km)+' km':fmtF(kc.amt)):rec==null?'':exc>0?'exceso: '+nm(exc)+' km':'sin exceso',null,kq?PDFS.KO:rec==null?null:exc>0?PDFS.KO:PDFS.OK);
     y+=17;
     const fD=b.returnedFuelLevel||(a&&a.combustible)||'',dif=fuE&&fD?Math.round((_fuelFrac(fuE)-_fuelFrac(fD))*100):null;
     const tk=Number(v.tankL)>0?Number(v.tankL):0,lt=dif>0&&tk?Math.round(tk*dif/10)/10:0,dc=dif==null?null:dif>0?PDFS.KO:PDFS.OK;
@@ -14801,7 +14806,7 @@ document.addEventListener('click',function(e){
   var exrow=e.target.closest('._exrow');
   if(exrow){
     var id=exrow.getAttribute('data-exid');
-    var dur=parseInt(exrow.getAttribute('data-dur'))||1;
+    var dur=parseFloat(exrow.getAttribute('data-dur'))||1;
     var isFurg=exrow.getAttribute('data-furg')==='1';
     if(!id)return;
     if(exrow.classList.contains('_kmrow'))_kmToggleStyled(id,dur);
@@ -14860,7 +14865,7 @@ function _qtRow(q,click){
   const _d=s=>esc((fmtDMY(s)||'—').slice(0,5));
   return `<div class="d-row qt-r" onclick="${click}">
       <i class="dh-dot"${v&&v.color?' style="background:'+safeColor(v.color)+'"':''}></i>
-      <div class="al-b"><div class="t ell">${v?esc(v.name)+' <span class="mono2">'+esc(v.plate)+'</span>':'Vehículo no encontrado'}</div><div class="al-c">${esc(q.clientName||'Sin cliente asignado')}</div><div class="s ell">${_d(q.startDate)} → ${_d(q.endDate)} · ${esc(q.dur||0)}d · ${esc(q.num||'—')}</div></div>
+      <div class="al-b"><div class="t ell">${v?esc(v.name)+' <span class="mono2">'+esc(v.plate)+'</span>':'Vehículo no encontrado'}</div><div class="al-c">${esc(q.clientName||'Sin cliente asignado')}</div><div class="s ell">${_d(q.startDate)} → ${_d(q.endDate)} · ${esc(_rentDaysTxt(_rentDays(q.startDate,q.startTime,q.endDate,q.endTime),'c'))} · ${esc(q.num||'—')}</div></div>
       <div class="r"><b>${fmtF(q.totalAmount||0)}</b>${_qtChip(q.status)}</div>
     </div>`;
 }
@@ -14894,7 +14899,7 @@ function showQuoteDetail(el){
     <div class="spec qt-sp">
       <div>Inicio<b>${esc(fmtDMY(q.startDate)||'—')}<span class="dh-sub">${esc(q.startTime||'')}</span></b></div>
       <div>Fin<b>${esc(fmtDMY(q.endDate)||'—')}<span class="dh-sub">${esc(q.endTime||'')}</span></b></div>
-      <div>Duración<b>${esc(q.dur||0)} días</b></div>
+      <div>Duración<b>${esc(_rentDaysTxt(_rentDays(q.startDate,q.startTime,q.endDate,q.endTime)))}</b></div>
       <div>Fianza<b>${q.fianza?fmtF(q.fianza):'—'}</b></div>
       ${q.clientName?'<div class="w2">Cliente<b>'+esc(q.clientName)+'</b></div>':''}
     </div>
@@ -14983,6 +14988,7 @@ function openEditQuote(id){
 }
 
 function _openQuoteForm(q){
+  window._qKeep=q?{k:[safeDate(q.startDate),safeTime(q.startTime||'09:00')||'09:00',safeDate(q.endDate),safeTime(q.endTime||'09:00')||'09:00'].join('|'),a:Object.fromEntries((Array.isArray(q.extras)?q.extras:[]).filter(x=>x&&x.id).map(x=>[x.id,Number(x.amount)||0]))}:null; // bloque 3
   const today=todayStr();
   const vOpts=V.filter(v=>v.active!==false).map(v=>`<option value="${esc(v.id)}" ${q&&q.vehicleId===v.id?'selected':''}>${esc(v.name)} · ${esc(v.plate)}</option>`).join('');
 
@@ -15165,6 +15171,23 @@ function calcRentalPrice(sd, st, ed, et, pricePerDay){
   return{total,fullDays,extraHours,chargeDays,breakdown};
 }
 
+// Duración de un alquiler o presupuesto (fallo 08/12/2026) con el criterio de calcRentalPrice: cada 24 h de reloj desde la recogida = 1 día;
+// si sobran 6 h o más, 1 día más; si sobran menos, esas horas van aparte (se cobran a precio/día ÷ 6). Sin horas válidas o fin no posterior: daysBetween.
+function _rentDays(sd,st,ed,et){st=safeTime(st);et=safeTime(et);const r=calcRentalPrice(sd,st&&et?st:'',ed,st&&et?et:'',0),h=r.extraHours<6?r.extraHours:0;return r.chargeDays>0||h>0?{dias:r.chargeDays,horas:h}:{dias:daysBetween(sd,ed),horas:0};}
+// Texto: «4 días», «1 día», «3 días + 4 h», «5 h» (horas con un decimal hacia abajo: 4 h 30 min → «4,5 h»). m='c' listas: «4d», «3d+4h»; m='n' casilla DÍAS: «4», «3 + 4 h»
+function _rentDaysTxt(r,m){if(!r||!Number.isFinite(r.dias))return '';const d=r.dias,h=r.horas>0?String(Math.floor(r.horas*10)/10).replace('.',','):'',hs=h?h+' h':'';
+  if(m==='c')return (d||!h?d+'d':'')+(h?(d?'+':'')+h+'h':'');
+  if(m==='n')return d||!h?d+(hs?' + '+hs:''):hs;
+  return d||!h?d+' día'+(d!==1?'s':'')+(hs?' + '+hs:''):hs;}
+// Días en número (Excel, medias): días cobrados + horas sueltas / 24, con 2 decimales («3 días + 4 h» → 3,17)
+function _rentDaysNum(r){return r&&Number.isFinite(r.dias)?Math.round((r.dias+r.horas/24)*100)/100:0;}
+// Días de los extras «por día» (bloque 3): días cobrados + horas sueltas / 6, como el precio (3 d 4 h → 3,67; 3 d 13,5 h → 4)
+function _rentDaysU(r){return r&&Number.isFinite(r.dias)?r.dias+r.horas/6:1;}
+// Alquiler ya guardado (editar, contrato): mientras no cambien sus fechas y horas, cada extra que depende de los días conserva su importe y su texto guardados,
+// así abrir y guardar sin tocar nada no cambia el precio. Entrega y km sueltos no (llevan importe o km escritos a mano). null = alquiler nuevo
+function _exKeepSet(b){window._exKeep=b?{k:[safeDate(b.startDate),safeTime(b.startTime),safeDate(b.endDate),safeTime(b.endTime)].join('|'),a:Object.fromEntries((Array.isArray(b.extras)?b.extras:[]).filter(x=>x&&x.id&&x.id!=='exEntregaDomicilio'&&x.id!=='exKmPrepago').map(x=>[x.id,{label:x.label,amt:Number(x.amount)||0}]))}:null;}
+// Acta de una devolución ya registrada (bloque 2): el exceso de km es el que se cobró (movimiento «Exceso de km» de la devolución), sin recalcular; sin ese movimiento no se cobró exceso
+function _actaKmCobrado(b){if(!b||!b.returned)return null;const f=(b.finance||[]).find(x=>x&&x._returnCharge&&x.type==='income'&&x.concept==='Exceso de km');if(!f)return {km:0,amt:0};const m=/(\d[\d.]*)\s*km/.exec(String(f.notes||''));return {km:m?Number(m[1].replace(/\./g,''))||0:0,amt:Number(f.amount)||0};}
 function calcKmInc(dur, isFurg){
   // km incluidos totales para un alquiler de 'dur' días (logarítmica decreciente)
   const cfg=isFurg?KM_RATE_CFG.furgoneta:KM_RATE_CFG.turismo;
@@ -15248,6 +15271,8 @@ function _calcQuoteTotal(){
   // Extras — same pricing logic as contract form
   const _qscale=(base,d)=>Math.round(base*Math.min(2,1+Math.max(0,(d-1)/14))*100)/100;
   const _qfixedPlus=(base,d)=>d<=30?base:Math.round((base+base/30*(d-30))*100)/100;
+  const _qu=_rentDaysU(_rentDays(start,startT,end,endT)); // días de los extras (regla de días); dur sigue para la base sin horas y q.dur
+  const _qk=window._qKeep&&window._qKeep.k===[start,startT,end,endT].join('|')?window._qKeep.a:null; // presupuesto guardado sin cambiar fechas/horas
   let extrasAmt=0;
   const extrasSelected=[];
   document.querySelectorAll('#qExtrasSection ._qex, #qTotalBox ~ * ._qex, ._qex').forEach(function(row){
@@ -15257,10 +15282,10 @@ function _calcQuoteTotal(){
     const price=parseFloat(row.dataset.price)||0;
     const type=row.dataset.type;
     let amt=0,km=0;
-    if(type==='day')amt=Math.round(price*dur*100)/100;
-    else if(type==='scale_dur')amt=Math.round(_qscale(price,dur)*dur*100)/100;
-    else if(type==='scale_fixed')amt=Math.round(_qscale(price,dur)*100)/100;
-    else if(type==='fixedPlus')amt=_qfixedPlus(price,dur);
+    if(type==='day')amt=Math.round(price*_qu*100)/100;
+    else if(type==='scale_dur')amt=Math.round(_qscale(price,_qu)*_qu*100)/100;
+    else if(type==='scale_fixed')amt=Math.round(_qscale(price,_qu)*100)/100;
+    else if(type==='fixedPlus')amt=_qfixedPlus(price,_qu);
     else if(type==='km'){km=_parseKm(document.getElementById('qkm_'+id)?.value)||0;amt=Math.round(km*price*100)/100;}
     else if(type==='fixed'||type==='fixed_cond'){const _ai=document.getElementById('qamt_'+id);amt=_ai?_entregaAmt(_ai.value):price;}
     else if(type==='fixed_km'){const parts=row.dataset.price.split('|');const tp=parts[0],fp=parts[1];amt=isFurg?parseFloat(fp||tp)||0:parseFloat(tp)||0;}
@@ -15268,6 +15293,7 @@ function _calcQuoteTotal(){
     else if(type==='free')return;
     else amt=price;
     if(isNaN(amt))amt=0;
+    if(_qk&&_qk[id]!=null&&(type==='day'||type==='scale_dur'||type==='scale_fixed'||type==='fixedPlus'))amt=_qk[id];
     extrasAmt+=amt;
     extrasSelected.push({id,label,amount:amt,type,km:km||undefined});
   });
@@ -15288,7 +15314,7 @@ function _calcQuoteTotal(){
   let kmIncTotal=0;
   try{kmIncTotal=calcKmIncExacto(start,startT,end,endT,isFurg)||0;}catch(e){console.warn('calcKmIncExacto error',e);}
 
-  if(durEl)durEl.textContent=dur+' día'+(dur!==1?'s':'')+(startT&&endT?' · '+startT+'→'+endT:'');
+  if(durEl)durEl.textContent=_rentDaysTxt(_rentDays(start,startT,end,endT))+(startT&&endT?' · '+startT+'→'+endT:'');
   if(kmEl)kmEl.textContent=(Number.isFinite(kmIncTotal)?kmIncTotal:0).toLocaleString('es-ES')+' km';
   if(baseEl)baseEl.textContent=fmtF(baseAmt)+(basePriceBreakdown?' — '+basePriceBreakdown:'');
   if(extEl)extEl.innerHTML=extrasSelected.map(e=>'<div class="al-li"><span>+ '+esc(e.label)+'</span><b>+'+fmtF(e.amount)+'</b></div>').join('');
@@ -15582,6 +15608,7 @@ async function generateQuotePDF(id){
   const kmTotalConExtras=_extrasKmBonus===Infinity?'Ilimitados':(kmTotal+_extrasKmBonus)+' km';
   const kmIncDia=q.dur>1?Math.round(kmTotal/q.dur):200;
   const kmIncMes=calcKmInc(30,isFurg);
+  const _qD=_rentDaysTxt(_rentDays(q.startDate,q.startTime,q.endDate,q.endTime)); // duración que se muestra (q.dur guardado: el multiplicador de los extras)
   const kmPreRate='0,15€/km';
   const kmExcRate='0,19€/km';
   const co=getCompanyData();
@@ -15600,7 +15627,7 @@ async function generateQuotePDF(id){
   // ── Datos del presupuesto: 4 columnas con filetes verticales ──
   const cols=[['FECHA EMISIÓN',fmtDMY(ymd(new Date(q.createdAt)))],
               ['VÁLIDO HASTA',(()=>{const d=new Date(q.createdAt);d.setDate(d.getDate()+15);return fmtDMY(ymd(d));})()],
-              ['DUR.',q.dur+' días'],
+              ['DUR.',_qD],
               ['REF.',q.num]];
   y+=3;
   doc.setDrawColor(...PDFS.K);doc.setLineWidth(0.35);doc.line(M,y-4.5,R,y-4.5);doc.setLineWidth(0.2);
@@ -15633,7 +15660,7 @@ async function generateQuotePDF(id){
   doc.setFontSize(11);doc.setFont('jbm','bold');doc.setTextColor(...INK);
   doc.text(kmTotal.toLocaleString('es-ES')+' km',R-50,y+5,{align:'left'});
   doc.setFontSize(7);doc.setFont('helvetica','normal');doc.setTextColor(...MID);
-  doc.text(_extrasKmBonus>0?kmTotalConExtras:'base '+q.dur+'d',R-50,y+9.5,{align:'left'});
+  doc.text(_extrasKmBonus>0?kmTotalConExtras:'base '+_qD,R-50,y+9.5,{align:'left'});
   doc.text('Exceso: '+kmExcRate+'  ·  Prepago: '+kmPreRate,R-50,y+13.5,{align:'left'});
   y+=22;
 
@@ -15646,7 +15673,7 @@ async function generateQuotePDF(id){
   doc.text(fmtDMY(q.endDate)+(q.endTime?' · '+q.endTime:''),R,y+6,{align:'right'});
   {const ax1=L+44,ax2=R-44;
    doc.setDrawColor(...PDFS.P);doc.setLineWidth(0.3);doc.line(ax1,y+4,ax2,y+4);doc.line(ax2-2,y+2.8,ax2,y+4);doc.line(ax2-2,y+5.2,ax2,y+4);doc.setLineWidth(0.2);
-   doc.setFontSize(6.5);doc.setFont('jbm','bold');doc.setTextColor(...PDFS.P);doc.text(_pdfFit(doc,q.dur+' días · '+kmTotalConExtras,ax2-ax1),(ax1+ax2)/2,y+2,{align:'center'});}
+   doc.setFontSize(6.5);doc.setFont('jbm','bold');doc.setTextColor(...PDFS.P);doc.text(_pdfFit(doc,_qD+' · '+kmTotalConExtras,ax2-ax1),(ax1+ax2)/2,y+2,{align:'center'});}
   y+=18;
 
   // ── Price breakdown ──
@@ -15656,7 +15683,7 @@ async function generateQuotePDF(id){
   doc.setFontSize(9.5);doc.setFont('helvetica','normal');doc.setTextColor(...PDFS.T);
   // Recalcular desglose si no est\u00e1 guardado (presupuestos anteriores)
   // Mostrar solo d\u00edas totales del alquiler, sin f\u00f3rmulas
-  const _qDurLabel=q.dur&&q.dur>0?q.dur+' d\u00eda'+(q.dur!==1?'s':''):'alquiler';
+  const _qDurLabel=_qD||'alquiler';
   const baseLabel='Alquiler base ('+_qDurLabel+')';
   doc.text(baseLabel,M+2,y);
   doc.setFont('helvetica','bold');doc.text(fmtF(q.baseAmount),W-M,y,{align:'right'});
@@ -15754,7 +15781,7 @@ async function generateQuotePDF(id){
   // ── Conditions ──
   const conds=[
     '\u2022 Seguro de responsabilidad civil obligatoria incluido en el precio.',
-    '\u2022 Km incluidos para '+q.dur+' d\u00eda'+(q.dur!==1?'s':'')+': '+kmTotalConExtras+' (progresi\u00f3n logar\u00edtmica: 200km d\u00eda 1, ~3.000km/30d). Km prepago (anticipo): '+kmPreRate+'  \u2022  Exceso al devolver: '+kmExcRate,
+    '\u2022 Km incluidos para '+_qD+': '+kmTotalConExtras+' (progresi\u00f3n logar\u00edtmica: 200km d\u00eda 1, ~3.000km/30d). Km prepago (anticipo): '+kmPreRate+'  \u2022  Exceso al devolver: '+kmExcRate,
     '\u2022 Combustible: pol\u00edtica full-to-full. Entrega y devoluci\u00f3n al mismo nivel.',
     '\u2022 Cancelaci\u00f3n gratuita hasta 24 h antes del inicio. Se\u00f1al del 30% no reembolsable si se cancela en menos de 24 h.',
     '\u2022 Conductor con 26 a\u00f1os cumplidos. Carnet de conducir en vigor + DNI o pasaporte obligatorio.',
