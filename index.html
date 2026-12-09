@@ -12645,32 +12645,77 @@ function _fxStamp(c,t){
   x.fillStyle='#FFD700';x.textBaseline='middle';x.fillText(t,c.width-w-p,c.height-(fs+p*1.6)/2);
 }
 function _fxStampTxt(d,fase,plate){return fmtDMY(ymd(d))+' '+_fxHM(d.toISOString())+' · '+(fase==='entrega'?'ENTREGA':'DEVOLUCIÓN')+(plate?' · '+String(plate).replace(/\s/g,'').toUpperCase():'');}
+// Memoria y pantalla (fallo del 09/12/2026): JPEG con toBlob (se codifica fuera del hilo principal; mismos bytes que toDataURL), la foto decodificada
+// (12 MP ≈ 48 MB) se cierra siempre, también si algo falla, y los lienzos se vacían al terminar
+function _fxJpg(c,q){return new Promise(function(ok,ko){c.toBlob(function(b){if(!b){ko(new Error('no se ha podido comprimir la foto'));return;}const r=new FileReader();r.onload=function(){ok(r.result);};r.onerror=function(){ko(r.error);};r.readAsDataURL(b);},'image/jpeg',q);});}
 async function _fxCompress(file,stamp){
-  const B=await _fxBitmap(file);
-  if(!(B.w>0&&B.h>0))throw new Error('imagen vacía');
-  let c=_fxCanvas(B.s,B.w,B.h,1280);_fxStamp(c,stamp);
-  let img=c.toDataURL('image/jpeg',0.65);
-  if(img.length>380000)img=c.toDataURL('image/jpeg',0.5);
-  if(img.length>380000){c=_fxCanvas(B.s,B.w,B.h,1024);_fxStamp(c,stamp);img=c.toDataURL('image/jpeg',0.5);}
-  if(B.s.close)B.s.close();
-  const th=_fxCanvas(c,c.width,c.height,240).toDataURL('image/jpeg',0.6);
-  return {img:img,th:th,kb:Math.round((img.length-23)*3/4/1024)};
+  const B=await _fxBitmap(file),C=[],cv=(x,w,h,L)=>{const c=_fxCanvas(x,w,h,L);C.push(c);return c;};
+  try{
+    if(!(B.w>0&&B.h>0))throw new Error('imagen vacía');
+    let c=cv(B.s,B.w,B.h,1280);_fxStamp(c,stamp);
+    let img=await _fxJpg(c,0.65);
+    if(img.length>380000)img=await _fxJpg(c,0.5);
+    if(img.length>380000){c=cv(B.s,B.w,B.h,1024);_fxStamp(c,stamp);img=await _fxJpg(c,0.5);}
+    if(B.s.close)B.s.close();
+    const th=await _fxJpg(cv(c,c.width,c.height,240),0.6);
+    return {img:img,th:th,kb:Math.round((img.length-23)*3/4/1024)};
+  }finally{if(B.s.close)B.s.close();C.forEach(c=>{c.width=0;c.height=0;});}
 }
 // ── Hacer una foto (con «capture», abre la cámara) o elegirla de la galería (gal=1, sin «capture»); el input vive fuera de la hoja (no marca «cambios sin guardar»)
 function _fxShoot(tipo,gal){
   _fx.tipo=tipo;
   let i=document.getElementById('fxFile');
   if(!i){i=document.createElement('input');i.type='file';i.accept='image/*';i.id='fxFile';i.style.display='none';
-    i.onchange=function(){const f=i.files&&i.files[0];i.value='';if(f)_fxAdd(f);};document.body.appendChild(i);}
+    i.onchange=function(){const f=i.files&&i.files[0];i.value='';if(f)_fxAdd(f).finally(_fxRsClear);else _fxRsClear();};i.addEventListener('cancel',_fxRsClear);document.body.appendChild(i);}
   if(gal)i.removeAttribute('capture');else i.setAttribute('capture','environment'); // botón principal: cámara; «Galería»: fotos ya hechas
+  _fxRsSave(tipo,gal); // fallo del 09/12/2026: si el móvil cierra la app con la cámara abierta o guardando la foto, al volver se reabre esta hoja
   i.click();
 }
-async function _fxAdd(file){
+// ── Fallo del 09/12/2026 («se me cerraba la app» haciendo las fotos de devolución): Android puede cerrar la app por falta de memoria con la cámara abierta
+// o mientras se comprime la foto, y al volver la recarga desde el principio. Las fotos ya hechas están a salvo (IndexedDB «deiros-fotos» y la nube); se perdían
+// la hoja abierta, lo escrito en ella y la foto en curso. Antes de abrir la cámara o la galería se apunta en este móvil (localStorage «deiros_fx_resume»: nunca
+// en la nube ni en la copia) qué hoja, qué alquiler y qué hueco, y lo escrito (km, combustible, lugar y nota); la foto recién llegada se guarda tal cual en
+// IndexedDB («img», clave «<uid>|raw») hasta que está comprimida. Al arrancar se reabre la hoja y, si la foto llegó, se vuelve a intentar una vez.
+const FX_RS='deiros_fx_resume',FX_RS_IDS=['retKm','retDeliv','retFuel','fxKm','fxPlace','fxFuel','fxNota'];
+function _fxRsClear(){try{localStorage.removeItem(FX_RS);}catch(e){}}
+function _fxRsSave(tipo,gal){
+  const bar=document.getElementById('fxBar'),m=bar?bar.dataset.mode:document.getElementById('retKm')?'ret':'',f={};
+  if(!m||!_uid||!_fx.bid||!_fx.fase){_fxRsClear();return;}
+  FX_RS_IDS.forEach(k=>{const e=document.getElementById(k);if(e&&e.value)f[k]=String(e.value).slice(0,300);});
+  try{localStorage.setItem(FX_RS,JSON.stringify({uid:_uid,bid:_fx.bid,fase:_fx.fase,tipo:String(tipo||''),gal:gal?1:0,m:m,f:f,ts:Date.now()}));}catch(e){}
+}
+function _fxResume(){
+  let r=null;try{r=JSON.parse(localStorage.getItem(FX_RS)||'null');}catch(e){}
+  _fxRsClear();
+  const rk=_uid+'|raw',drop=()=>_fxDel('img',rk).catch(()=>{});
+  if(!r||typeof r!=='object'||r.uid!==_uid||!(Date.now()-Number(r.ts)<18e5)){drop();return;} // la misma cuenta y en la última media hora
+  const vb=_fxVB(r.bid),sh=document.getElementById('SH');if(!vb||(sh&&sh.classList.contains('open'))){drop();return;} // otra hoja abierta (p. ej. «Hay cambios sin subir»): manda esa
+  const b=vb.b,m=r.m,F=r.f&&typeof r.f==='object'?r.f:{};
+  if(m==='ret'?(b.returned||b.cancelled||r.fase!=='devolucion'):m==='ent'?(b.delivered||b.cancelled||r.fase!=='entrega'):(m!=='fot'||(r.fase!=='entrega'&&r.fase!=='devolucion'))){drop();return;}
+  openV(vb.v.id); // como los botones de Hoy: el coche detrás de la hoja
+  if(m==='ret')openReturnModal(r.bid);else if(m==='ent')_fxDeliver(r.bid);else _fxPhotos(r.bid,r.fase);
+  FX_RS_IDS.forEach(k=>{const v=F[k],e=document.getElementById(k);if(typeof v!=='string'||!v||!e)return; // con los mismos manejadores que al tocar y escribir
+    const sg=document.querySelector('#SC [data-for="'+k+'"] button[data-v="'+CSS.escape(v)+'"]')||(k==='fxFuel'?document.querySelector('#SC .al-fu button[data-v="'+CSS.escape(v)+'"]'):null);
+    if(sg)sg.click();else if(e.type!=='hidden'){e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));}});
+  const t=_fxTipo(r.tipo),q=t?'la '+String(_fxPos(r.tipo)).padStart(2,'0')+' '+t[2]:r.tipo==='dano'?'la foto del daño':'la última foto',msg=x=>_saveToast(x,'w',{t:'Entendido',fn:function(){}});
+  _fxGet('img',rk).catch(()=>null).then(w=>{
+    const ok=w&&w.file&&w.bid===r.bid&&w.fase===r.fase;
+    if(ok&&!(w.n>=1)){ // la foto llegó y la app se cerró guardándola: un segundo intento (si vuelve a cerrarse, ya no se reintenta)
+      try{localStorage.setItem(FX_RS,JSON.stringify(Object.assign({},r,{ts:Date.now()})));}catch(e){}
+      msg('La app se cerró mientras guardaba '+q+'. Seguimos donde estabas y la guardamos ahora.');
+      _fx.tipo=w.tipo;_fx.rep=w.rep||null;return _fxAdd(w.file,1).finally(_fxRsClear);}
+    if(w)drop();
+    msg(ok?'La app se volvió a cerrar al guardar '+q+': la foto es demasiado grande para la memoria del móvil. Hazla otra vez; si sigue pasando, baja la resolución de la cámara.'
+      :'La app se cerró con la '+(r.gal?'galería':'cámara')+' abierta. Seguimos donde estabas: las fotos ya hechas están guardadas; repite '+q+'.'+(r.gal?'':' Si vuelve a pasar, hazla con la cámara del móvil y elígela con «Galería».'));
+  }).catch(e=>console.warn('[fotos]',e));
+}
+async function _fxAdd(file,rn){ // rn: 1 = segundo intento tras cerrarse la app (fallo del 09/12/2026)
   const bid=_fx.bid,fase=_fx.fase,tipo=_fx.tipo,rep=_fx.rep;_fx.rep=null;
   const vb=bid&&fase&&tipo?_fxVB(bid):null;if(!vb)return;
   try{
     const a=await _fxActa(bid,fase),aid=_fxAid(bid,fase),isD=tipo==='dano';
     if(isD&&!rep&&a.fotos.filter(f=>f.tipo==='dano').length>=FX_DMAX){_saveToast('Como máximo '+FX_DMAX+' fotos de daños por acta.','w');return;}
+    await _fxPut('img',{file:file,bid:bid,fase:fase,tipo:tipo,rep:rep||null,n:rn?1:0},_uid+'|raw').catch(()=>{}); // la original, en el móvil hasta que esté comprimida y guardada
     const lm=Number(file.lastModified)||0,now=(lm>0&&lm<=Date.now())?new Date(lm):new Date(),c=await _fxCompress(file,_fxStampTxt(now,fase,vb.v.plate)); // foto de la galería: fecha y hora en que se hizo
     const old=rep?a.fotos.find(f=>f.id===rep):(isD?null:a.fotos.find(f=>f.tipo===tipo));
     const f={id:uid(),tipo:tipo,n:isD?0:_fxPos(tipo),at:now.toISOString(),nota:old&&old.nota||'',kb:c.kb,th:c.th};
@@ -12683,6 +12728,7 @@ async function _fxAdd(file){
     _fxRepaint();_fxStat();_fxKick(true);
     if(isD&&!old)_fxViewAt(aid,f.id,1);
   }catch(e){_saveToast('No se ha podido guardar la foto: '+(e&&e.message?e.message:e));}
+  finally{await _fxDel('img',_uid+'|raw').catch(()=>{});}
 }
 async function _fxDropFoto(aid,fid){_fx.pend.delete(fid);await _fxDel('q',_uid+'|f:'+aid+'/'+fid);await _fxDel('img',fid);await _fxQ('x:'+aid+'/'+fid,{t:'x',id:aid,fid:fid});}
 // Foto grande: del móvil o, si no está, de la nube (y se guarda en el móvil)
@@ -13143,6 +13189,7 @@ function _fxBoot(){
   _fxPendRefresh().then(_fxFlush).catch(e=>console.warn('[fotos]',e));
   _gxBoot().catch(e=>console.warn('[galería]',e));
   setTimeout(function(){_fxDaily().catch(e=>console.warn('[fotos]',e));},6000);
+  try{_fxResume();}catch(e){console.warn('[fotos]',e);} // fallo del 09/12/2026
 }
 window.addEventListener('online',function(){_fx.stop=false;_fxFlush();});
 // ═══════════════════════════════════════════════════════════ GALERÍA DE FOTOS DEL COCHE (#123)
