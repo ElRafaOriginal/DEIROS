@@ -1315,6 +1315,17 @@ input.ex-calc{border-style:dashed;color:var(--text2);}
 .spec.nb-ie>div{border-bottom:0;}
 .nb-ch{border-top:1px dashed var(--border2);margin-top:12px;padding-top:18px;}
 .nb-acts{margin:0;}
+/* IVA (Negocio): tarjeta bajo la cabecera, filas finas con el texto a la izquierda y la cifra en mono; método de pago en la ficha del alquiler */
+.nb-iva{margin:16px 0;}
+.nb-ivl>div{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:var(--row-h);padding:8px 0;border-bottom:1px dashed var(--border2);}
+.nb-ivl .t{font-size:14px;font-weight:600;color:var(--text);min-width:0;}
+.nb-ivl small{display:block;font-size:12px;font-weight:400;color:var(--text2);}
+.nb-ivl b{font-family:var(--mono);font-size:16px;font-weight:500;white-space:nowrap;}
+.nb-ivn{margin:12px 0 0;}
+.nb-iva .dh-h{flex-wrap:wrap;gap:10px 12px;}
+.nb-iva .dh-h>.q{flex:1 1 100%;}
+.iva-r label{display:flex;justify-content:space-between;align-items:baseline;gap:12px;}
+.iva-r label b{font-family:var(--mono);font-weight:500;color:var(--text);}
 .nb-mh{margin-top:var(--sp-sec);}
 .nb-ff{margin-bottom:10px;}
 .nb-fm{width:100%;margin-bottom:16px;}
@@ -2257,6 +2268,14 @@ function _catKey(c){return String(c||'').normalize('NFD').replace(/[\u0300-\u036
 const OWNER_DEDUCT_KEYS=OWNER_DEDUCT_CATS.map(_catKey);
 // Cláusula Quinta (#90): desde este mes (incluido) la comisión de los coches con propietario va sobre (facturado − gastos 5.3); los meses anteriores siguen con la regla antigua (sobre lo facturado). No es retroactivo. Constante de código, no es un dato guardado.
 const COMM_RULE_FROM='2026-11';
+// ── IVA en Negocio (Rafael, 09/12/2026) ── los precios nunca suman IVA: lo cobrado ya es el total. IVA incluido = importe × 21/121.
+const IVA_PCT=21;
+// Método de cobro (campo opcional `payMethod`, vacío = sin indicar = sin IVA) del alquiler (b.payMethod), de cada extra (b.extras[i].payMethod) y de cada ampliación (b.finance[i].payMethod)
+const IVA_METODOS=[['efectivo','Efectivo'],['bizum','Bizum'],['transferencia','Transferencia'],['tarjeta','Tarjeta'],['plataforma','Plataforma']];
+// AJUSTE 1 · métodos cuyo cobro lleva IVA: Bizum, transferencia y tarjeta (Rafael, 09/12/2026). Para cambiarlo basta esta lista
+const IVA_CON_IVA=['bizum','transferencia','tarjeta'];
+// AJUSTE 2 · coches en gestión: 'alquiler' = IVA sobre el alquiler completo cobrado al cliente (Rafael, 09/12/2026); 'comision' = solo sobre la parte que es comisión del negocio
+const IVA_GESTION='alquiler';
 const BIZ_INC=['Subvención','Consultoría','Servicio','Comisión','Reembolso','Otros ingresos'];
 const BIZ_EXP=['Oficina','Software','Marketing','Gestoría/Asesoría','Seguros generales','Sueldos','Impuestos','Alquiler local','Teléfono/Internet','Material','Préstamo','Formación','Otros gastos'];
 const PLATS={amovens:{label:'Amovens',icon:'<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#FB7AAC;flex-shrink:0"></span>',cls:'plat-amovens'},getaround:{label:'Getaround',icon:'<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#8B5CF6;flex-shrink:0"></span>',cls:'plat-getaround'},sinapp:{label:'Sin app',icon:ico('handshake'),cls:'plat-sinapp'}};
@@ -3421,6 +3440,7 @@ function openExtendBooking(bookingId){
     +'<div id="extCalcBox" class="d-tot al-tot" aria-live="polite">'
     +'<span class="q">Total del alquiler</span>'
     +'</div>'
+    +'<div class="d-f" style="margin-top:14px"><label class="q" for="extPay">Método de pago de la ampliación</label><select id="extPay">'+_ivaOpts(_ivaPayOk(_bb.payMethod))+'</select></div>'
     +('<div class="d-acts al-end"><button id="extOk" class="btn-pri" onclick="_confirmExtend()">'+ico('check-circle')+' Confirmar ampliación</button>')
     +('<button onclick="generateExtensionPDF(window._extBookingId)" class="btn-sec">'+ico('clipboard')+' Generar Anexo de Ampliación</button>')
     +('<button onclick="_pdfSend(\'ax\',window._extBookingId)" class="btn-sec">'+ico('send')+' Enviar anexo</button>')
@@ -3486,6 +3506,7 @@ function _confirmExtend(){
   const newEnd=document.getElementById('extNewEnd')?.value;
   const newTime=document.getElementById('extNewTime')?.value||'';
   const newTotalRaw=parseFloat(document.getElementById('extNewTotal')?.value)||0;
+  const _extPay=_ivaPayOk(document.getElementById('extPay')?.value); // método de pago de la ampliación (empieza con el del alquiler)
   if(!safeDate(newEnd)||!safeDate(origEnd)||newEnd<=origEnd){alert('La nueva fecha debe ser posterior a la fecha de fin actual.');return;}
   let _bv=null,_bb=null;
   V.forEach(v=>{(v.bookings||[]).forEach(b=>{if(b.id===bookingId){_bv=v;_bb=b;}});});
@@ -3526,6 +3547,7 @@ function _confirmExtend(){
       amount:extraPrice,date:today,
       notes:'Total anterior: '+curTotal+'€ · Nuevo total: '+newTotalRaw+'€'+(_c0.fz>0&&_c0.rec>_c0.cub?_AMP_SC:'')
     });
+    if(_extPay)_bb.finance[_bb.finance.length-1].payMethod=_extPay;
   }
 
   // Guardar datos para el PDF del anexo
@@ -7087,7 +7109,8 @@ function _normBooking(b){
   ['fianzaRetainedReason','fianzaReturnedAt','deliveryPlace','returnPlace'].forEach(k=>{if(b[k]!=null&&typeof b[k]!=='string')_normBump(b,k,'');});
   _normList(b,'finances');_normList(b,'extras');
   (b.finances||[]).forEach(_normEntry);
-  (b.extras||[]).forEach(x=>{if(x&&typeof x==='object')_normNum(x,'amount');});
+  _normEnum(b,'payMethod',IVA_METODOS.map(m=>m[0]),'');
+  (b.extras||[]).forEach(x=>{if(x&&typeof x==='object'){_normNum(x,'amount');_normEnum(x,'payMethod',IVA_METODOS.map(m=>m[0]),'');}});
 }
 function _normalizeState(){
   _normFixes=0;
@@ -8240,6 +8263,7 @@ function showBooking(k,_overrideId){
         })():''}
       </section>`;
     })()}
+    ${_ivaFichaHtml(b)}
     ${(()=>{
       const fi=b.finance||[];const fI=fi.filter(f=>f.type==='income'&&!f._autoExtra);const fE=fi.filter(f=>f.type==='expense');
       const tI=fI.reduce((s,f)=>s+Number(f.amount),0);const tE=fE.reduce((s,f)=>s+Number(f.amount),0);
@@ -8473,6 +8497,7 @@ function editBooking(id){
     <div class="d-f"><label class="q" for="rFianza">Fianza</label>
       <div class="d-pre"><span>€</span><input type="number" id="rFianza" value="${esc(b.fianza||'')}" step="0.01" inputmode="decimal" placeholder="0"/></div>
       <span class="d-hint">Reembolsable</span></div>
+    <div class="d-f"><label class="q" for="rPay">Método de pago</label><select id="rPay">${_ivaOpts(_ivaPayOk(b.payMethod))}</select><span class="d-hint">Sin indicar = sin IVA. Cada extra y cada ampliación se cambian en la ficha</span></div>
     <div class="al-h"><h3>Kilómetros</h3></div>
     <div class="d-2">
       <div class="al-suf"><input type="text" id="rKmStart" placeholder="Km inicio" inputmode="numeric" value="${esc(b.kmStart||'')}"/><span>km</span></div>
@@ -8692,7 +8717,11 @@ function submitEditBooking(id){
   if(window._exKeep&&window._exKeep.k!==[safeDate(sd),safeTime(st),safeDate(ed),safeTime(et)].join('|'))window._exKeep=null;
   const _editDur=_rentDaysU(_rentDays(sd,st,ed,et));
   const _extDataEdit=_calcExtrasTotal(_editDur,(targetV.vehicle_type||'').startsWith('l'));
-  const _extArrEdit=Object.entries(_extDataEdit.items).map(([eid,ex])=>({id:eid,label:ex.label,amount:ex.amt}));
+  // Método de pago (IVA): el del alquiler lo escrito en el formulario; cada extra conserva el suyo y uno nuevo empieza con el del alquiler
+  const _payE=_ivaPayOk(document.getElementById('rPay')?.value);
+  if(_payE)b.payMethod=_payE;else delete b.payMethod;
+  const _oldEx=Array.isArray(b.extras)?b.extras:[];
+  const _extArrEdit=Object.entries(_extDataEdit.items).map(([eid,ex])=>{const _o=_oldEx.find(x=>x&&x.id===eid),_pm=_o?_ivaPayOk(_o.payMethod):_payE;return Object.assign({id:eid,label:ex.label,amount:ex.amt},_pm?{payMethod:_pm}:{});});
   b.extras=_extArrEdit;
 
   // Remove old finance entries (pro-rata + autoExtra) from source vehicle
@@ -8860,6 +8889,7 @@ function openNewRental(){
     <div class="d-f"><label class="q" for="rFianza">Fianza</label>
       <div class="d-pre"><span>€</span><input type="number" id="rFianza" step="0.01" inputmode="decimal" placeholder="${esc(_fianzaDefault())}"/></div>
       <span class="d-hint">Vacío: ${esc(_fianzaDefault())} € si es sin app, 0 en plataformas</span></div>
+    <div class="d-f"><label class="q" for="rPay">Método de pago</label><select id="rPay">${_ivaOpts('')}</select><span class="d-hint">Sin indicar = sin IVA. Los extras empiezan con este método; se cambian en la ficha</span></div>
     <div class="al-h"><h3>Cliente</h3><span class="mono2">Opcional</span></div>
     <input id="rCN" type="hidden"/>
     <input id="rCP" type="hidden"/>
@@ -9060,7 +9090,8 @@ function submitRental(){
   window._exKeep=null;const _durSR=_rentDaysU(_rentDays(sd,st,ed,et));
   const _isFurgSR=(v.vehicle_type||'').startsWith('l');
   const _extDataSR=_calcExtrasTotal(_durSR,_isFurgSR);
-  const _extArrSR=Object.entries(_extDataSR.items).map(([id,ex])=>({id,label:ex.label,amount:ex.amt}));
+  const _payR=_ivaPayOk(document.getElementById('rPay')?.value); // método de pago: el del alquiler y, de entrada, el de sus extras
+  const _extArrSR=Object.entries(_extDataSR.items).map(([id,ex])=>Object.assign({id,label:ex.label,amount:ex.amt},_payR?{payMethod:_payR}:{}));
   // Pro-rata: create one finance entry per month covered
   const fEntries=proRataEntries(sd,ed,amt,_plat,notes,bId);
   fEntries.forEach(e=>v.finances.push(e));
@@ -9073,6 +9104,7 @@ function submitRental(){
   v.bookings.push({id:bId,startDate:sd,startTime:st,endDate:ed,endTime:et,platform:_plat,amount:amt,notes,clientName,clientPhone,clientDni,kmStart,kmEnd,financeIds:fIds,financeId:fIds[0]||null,paid:false,extras:_extArrSR,finance:[],priceDay:_priceDaySR,fianza:_fzSR,deliveryPlace,returnPlace});
   // Guardar entradas de finanza por cada extra
   const _bkSR=v.bookings.find(b=>b.id===bId);
+  if(_payR)_bkSR.payMethod=_payR;
   _extArrSR.forEach(function(ex){
     _bkSR.finance.push({id:uid(),type:'income',concept:ex.label,amount:ex.amount,date:sd,notes:'Extra contratado',_autoExtra:true});
     v.finances.push({id:uid(),type:'income',date:sd.slice(0,7)+'-01',category:ex.label,amount:ex.amount,description:ex.label+' · '+(clientName||'')+' · '+(v.plate||''),_bookingId:bId,_autoExtra:true});
@@ -11292,6 +11324,102 @@ function _getManagedCommissions(){
   });
 }
 
+// ═══════════════════════════════════════════════════════════ IVA (Negocio)
+// Reglas (Rafael, 09/12/2026). Los precios nunca suman IVA: si se cobran 400 €, son 400 € con o sin IVA. IVA incluido = importe × 21/121.
+// · Solo cuenta lo COBRADO (_bkCobro: cantidad recibida que cubre el alquiler, sin fianza). Las fianzas, también la retenida, no llevan IVA.
+// · Reparto de lo cobrado: la cantidad cobrada se reparte entre TODOS los conceptos del alquiler (base, ampliaciones, extras y otros cargos) en la misma
+//   proporción (cobrado ÷ total del alquiler), así cada concepto lleva su propio método. Sin cobrar nada, no hay IVA; cobrado del todo, todo el importe.
+// · Meses: cada concepto va al mismo mes que su ingreso en Negocio (prorrateo del alquiler y de cada ampliación; extras en el mes de inicio; otros cargos en su fecha).
+// · Método: alquiler = b.payMethod; ampliación y extra = el suyo; otros cargos del alquiler (km, combustible, ingresos adicionales, penalización de un
+//   cancelado) = el del alquiler. Sin método (o «efectivo»/«plataforma») no lleva IVA; los métodos de IVA_CON_IVA, sí.
+// · Coches en gestión: Negocio solo cuenta la comisión, pero el IVA se calcula sobre el alquiler completo cobrado al cliente (IVA_GESTION) y se resta entero.
+function _ivaPayOk(x){x=String(x==null?'':x);return IVA_METODOS.some(m=>m[0]===x)?x:'';}
+function _ivaOpts(sel){return '<option value="">Sin indicar</option>'+IVA_METODOS.map(m=>'<option value="'+m[0]+'"'+(m[0]===sel?' selected':'')+'>'+m[1]+'</option>').join('');}
+function _ivaInc(x){return x*IVA_PCT/(100+IVA_PCT);}
+function _ivaLabels(){return IVA_CON_IVA.map(k=>(IVA_METODOS.find(m=>m[0]===k)||[k,k])[1].toLowerCase()).join(', ').replace(/, ([^,]*)$/,' y $1');}
+// Partes cobradas de un alquiler: [{m:'AAAA-MM', amt:importe cobrado de ese concepto en ese mes, pay:método}]
+function _ivaBkParts(v,b){
+  const out=[];if(!b)return out;
+  const cb=_bkCobro(b),f=cb.alq>0?Math.min(1,cb.cub/cb.alq):0;
+  if(!(f>0))return out;
+  const bp=_ivaPayOk(b.payMethod),fin=Array.isArray(b.finance)?b.finance.filter(Boolean):[];
+  const push=(date,amt,pay)=>{const m=String(date||'').slice(0,7),a=Number(amt)||0;if(/^\d{4}-\d{2}$/.test(m)&&a>0)out.push({m:m,amt:a*f,pay:_ivaPayOk(pay)});};
+  if(b.cancelled){fin.filter(x=>x._cancellation&&x.type==='income').forEach(x=>push(x.date||b.startDate,x.amount,bp));return out;}
+  const isAmp=x=>String(x.concept||'').startsWith('Ampliaci');
+  // base del alquiler (prorrateo mensual de v.finances)
+  const base=(v.finances||[]).filter(e=>e&&e.bookingId===b.id&&e.autoFromBooking&&!e._extension);
+  if(base.length)base.forEach(e=>push(e.date,e.amount,bp));else push(b.startDate,b.amount,bp);
+  // ampliaciones: su prorrateo (_extension) va a la ampliación cuyo rango contiene la fecha
+  const exts=fin.filter(x=>x.type==='income'&&isAmp(x)).map(x=>{const m=String(x.concept||'').match(/\((\d{4}-\d{2}-\d{2})\s*\S+\s*(\d{4}-\d{2}-\d{2})\)/);return{f:x,a:m?m[1]:'',z:m?m[2]:'',n:0};});
+  (v.finances||[]).filter(e=>e&&e.bookingId===b.id&&e._extension).forEach(e=>{
+    const x=exts.find(t=>t.a&&String(e.date)>t.a&&String(e.date)<=t.z);
+    if(x)x.n++;push(e.date,e.amount,x?x.f.payMethod:bp);
+  });
+  exts.filter(t=>!t.n).forEach(t=>push(t.f.date||b.startDate,t.f.amount,t.f.payMethod)); // ampliación sin prorrateo: en su fecha
+  // extras del contrato (b.extras; en alquileres antiguos, su copia _autoExtra)
+  if((b.extras||[]).reduce((s,e)=>s+Number(e&&e.amount||0),0)>0)b.extras.forEach(e=>{if(e)push(b.startDate,e.amount,e.payMethod);});
+  else fin.filter(x=>x._autoExtra&&x.type==='income').forEach(x=>push(b.startDate,x.amount,x.payMethod));
+  // otros cargos del alquiler (km, combustible, ingresos adicionales): como el alquiler; la fianza retenida no lleva IVA
+  fin.filter(x=>x.type==='income'&&!x._autoExtra&&!x._cancellation&&!isAmp(x)&&!_isFzRetInc(x)).forEach(x=>push(x.date||b.startDate,x.amount,bp));
+  return out;
+}
+// IVA incluido de un mes (AAAA-MM): all = de todos los cobros; mix = solo los de IVA_CON_IVA (a declarar); gest = parte de mix de coches en gestión
+function _ivaMes(m){
+  let all=0,mix=0,gest=0;
+  V.filter(v=>!v.archived).forEach(v=>{
+    let a=0,x=0;
+    (v.bookings||[]).forEach(b=>_ivaBkParts(v,b).forEach(p=>{if(p.m!==m)return;const i=_ivaInc(p.amt);a+=i;if(IVA_CON_IVA.indexOf(p.pay)>=0)x+=i;}));
+    const mg=v.vtype==='managed';
+    if(mg&&IVA_GESTION==='comision'){ // solo la parte que es comisión del negocio ese mes
+      const st=_ownerSettle(v,_getVehicleAllFinancesDisplay(v).filter(e=>!e._bfEntry&&typeof e.date==='string'&&e.date.slice(0,7)===m),m);
+      const r=st.tI>0?Math.min(1,Math.max(0,st.mgr)/st.tI):0;a*=r;x*=r;
+    }
+    all+=a;mix+=x;if(mg)gest+=x;
+  });
+  const R=n=>Math.round(n*100)/100;
+  return{all:R(all),mix:R(mix),gest:R(gest)};
+}
+// Tarjeta «IVA» de Negocio: el mismo mes que la cabecera (el elegido, o el actual) y los mismos movimientos del beneficio
+function _ivaCardHtml(){
+  const now=new Date(),sk=bizMonth||(now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0'));
+  const [sy,sm]=sk.split('-');
+  const ent=_getBizEntriesWithMgmt().filter(e=>typeof e.date==='string'&&e.date.slice(0,7)===sk);
+  const p=ent.filter(e=>e.type==='income'&&!_isDepositInc(e)).reduce((s,e)=>s+(Number(e.amount)||0),0)-ent.filter(e=>e.type==='expense').reduce((s,e)=>s+(Number(e.amount)||0),0);
+  const x=_ivaMes(sk);
+  const rows=[['Beneficio total','sin restar IVA',p],['Si todo llevara IVA','resta el IVA de todos los cobros',p-x.all],['Beneficio mixto (real)','resta solo el IVA de '+_ivaLabels(),p-x.mix]];
+  const nota=x.gest>=0.005?(IVA_GESTION==='alquiler'
+    ?'Incluye '+fmtF(x.gest)+' de IVA de coches en gestión: se calcula sobre el alquiler completo cobrado al cliente y se resta entero del beneficio, aunque Negocio solo cuente la comisión como ingreso.'
+    :'Incluye '+fmtF(x.gest)+' de IVA de coches en gestión, calculado solo sobre la parte que es comisión del negocio.'):'';
+  return `<div class="dh-card nb-iva" id="nbIva">
+    <div class="dh-h"><span class="q ac">IVA · ${esc((MON_ES[parseInt(sm)-1]||'')+' '+sy)}</span><div class="dh-mg"><span>A DECLARAR</span><b>${fmtF(x.mix)}</b></div></div>
+    <div class="nb-ivl">${rows.map(r=>`<div><span class="t">${esc(r[0])}<small>${esc(r[1])}</small></span><b style="color:${r[2]<0?'var(--red)':'var(--text)'}">${fmtF(r[2])}</b></div>`).join('')}</div>
+    ${nota?`<p class="d-hint nb-ivn">${esc(nota)}</p>`:''}
+  </div>`;
+}
+// Ficha del alquiler: método de cobro del alquiler, de cada ampliación y de cada extra (se guarda al elegir)
+function _ivaFichaHtml(b){
+  const id=escJs(b.id);
+  const row=(k,label,amt,cur)=>`<div class="d-f iva-r"><label for="ivaP_${k}"><span class="q">${esc(label)}</span><b>${fmtF(amt)}</b></label><select id="ivaP_${k}" aria-label="Método de pago: ${esc(label)}" onchange="_ivaSetPay('${id}','${k[0]}',${parseInt(k.slice(1))||0},this.value)">${_ivaOpts(_ivaPayOk(cur))}</select></div>`;
+  let h='';
+  if(b.cancelled){
+    const pen=(b.finance||[]).filter(x=>x&&x._cancellation&&x.type==='income').reduce((s,x)=>s+(Number(x.amount)||0),0);
+    if(!(pen>0))return '';
+    h=row('b0','Penalización',pen,b.payMethod);
+  }else{
+    h=row('b0','Alquiler',Number(b.amount)||0,b.payMethod);
+    (b.finance||[]).forEach((x,i)=>{if(x&&x.type==='income'&&String(x.concept||'').startsWith('Ampliaci')){const m=String(x.concept).match(/\((\d{4}-\d{2}-\d{2})\s*\S+\s*(\d{4}-\d{2}-\d{2})\)/);h+=row('a'+i,m?'Ampliación hasta '+fmtDMY(m[2]):'Ampliación',Number(x.amount)||0,x.payMethod);}});
+    (b.extras||[]).forEach((e,i)=>{if(e)h+=row('e'+i,e.label||'Extra',Number(e.amount)||0,e.payMethod);});
+  }
+  return `<section class="al-s"><div class="al-h"><h3>Método de pago</h3></div>${h}<p class="d-hint">Llevan IVA: ${esc(_ivaLabels())}. Sin indicar, efectivo y plataforma: sin IVA.</p></section>`;
+}
+function _ivaSetPay(bid,kind,idx,val){
+  const pb=_fxVB(bid);if(!pb)return;const b=pb.b;
+  const o=kind==='b'?b:kind==='e'?(b.extras||[])[idx]:(b.finance||[])[idx];
+  if(!o||typeof o!=='object')return;
+  val=_ivaPayOk(val);if(val)o.payMethod=val;else delete o.payMethod;
+  save();
+}
+
 function renderBiz(el){
   const isD=_isDesk();
   const allEntries=_getBizEntries();
@@ -11320,6 +11448,7 @@ function renderBiz(el){
   // Cabecera con el beneficio del mes en Doto (en buildChart), exportar e informe como secundarios, filtros en píldoras y el mes en su propia línea
   let h=`<div class="anim nb">${isD?'<div style="display:grid;grid-template-columns:1fr 320px;gap:24px;align-items:start"><div>':''}
   ${buildBizChart()}
+  ${_ivaCardHtml()}
   <div class="d-acts nb-acts"><div class="two">
     <button class="btn-sec" onclick="exportGlobalExcel()">${ico('chart')} Excel</button>
     <button class="btn-sec" onclick="openBizReportPicker()">${ico('doc')} Informe PDF</button>
@@ -14162,7 +14291,7 @@ function _checkEntry(e,label){
 }
 function _checkBooking(b,label){
   if(!_isPlainObject(b))return '«'+label+'» tiene que ser un objeto.';
-  let err=_expectStr(b,'id',label+' · id')||_expectDate(b,'startDate',label+' · inicio')||_expectDate(b,'endDate',label+' · fin')||_expectStr(b,'clientName',label+' · cliente')||_expectStr(b,'clientPhone',label+' · teléfono')||_expectStr(b,'clientDni',label+' · DNI')||_expectStr(b,'notes',label+' · notas')||_expectStr(b,'deliveryPlace',label+' · lugar de entrega')||_expectStr(b,'returnPlace',label+' · lugar de devolución')||_expectStr(b,'platform',label+' · plataforma')||_expectNum(b,'amount',label+' · importe')||_expectStr(b,'extraDriverName',label+' · conductor adicional')||_expectStr(b,'extraDriverDni',label+' · DNI conductor adicional')||_expectStr(b,'extraDriverLicense',label+' · permiso conductor adicional')||_expectStr(b,'extraDriverId',label+' · ficha conductor adicional')||_expectDate(b,'extraDriverBirth',label+' · nacimiento conductor adicional')||_expectDate(b,'extraDriverLicenseExp',label+' · caducidad permiso conductor adicional');
+  let err=_expectStr(b,'id',label+' · id')||_expectDate(b,'startDate',label+' · inicio')||_expectDate(b,'endDate',label+' · fin')||_expectStr(b,'clientName',label+' · cliente')||_expectStr(b,'clientPhone',label+' · teléfono')||_expectStr(b,'clientDni',label+' · DNI')||_expectStr(b,'notes',label+' · notas')||_expectStr(b,'deliveryPlace',label+' · lugar de entrega')||_expectStr(b,'returnPlace',label+' · lugar de devolución')||_expectStr(b,'payMethod',label+' · método de pago')||_expectStr(b,'platform',label+' · plataforma')||_expectNum(b,'amount',label+' · importe')||_expectStr(b,'extraDriverName',label+' · conductor adicional')||_expectStr(b,'extraDriverDni',label+' · DNI conductor adicional')||_expectStr(b,'extraDriverLicense',label+' · permiso conductor adicional')||_expectStr(b,'extraDriverId',label+' · ficha conductor adicional')||_expectDate(b,'extraDriverBirth',label+' · nacimiento conductor adicional')||_expectDate(b,'extraDriverLicenseExp',label+' · caducidad permiso conductor adicional');
   if(err)return err;
   if('finances' in b&&b.finances!=null){
     if(!Array.isArray(b.finances))return '«'+label+' · finances» tiene que ser una lista.';
