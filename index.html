@@ -1326,6 +1326,11 @@ input.ex-calc{border-style:dashed;color:var(--text2);}
 .nb-iva .dh-h>.q{flex:1 1 100%;}
 .iva-r label{display:flex;justify-content:space-between;align-items:baseline;gap:12px;}
 .iva-r label b{font-family:var(--mono);font-weight:500;color:var(--text);}
+.iva-sp{min-height:44px;margin-top:4px;}
+.iva-ln{display:grid;grid-template-columns:minmax(0,1fr) 112px 44px;gap:8px;align-items:center;margin-top:8px;}
+.iva-ln .d-pre>input{padding-left:38px!important;padding-right:10px!important;} /* en escritorio una regla general (input,select) pisa el hueco del € */
+.iva-x{min-width:44px;min-height:44px;border:1px solid var(--border2);border-radius:var(--r-pill);background:transparent;color:var(--red);font-size:20px;line-height:1;cursor:pointer;}
+.iva-w{color:var(--amber);margin:8px 0 0;}
 .nb-mh{margin-top:var(--sp-sec);}
 .nb-ff{margin-bottom:10px;}
 .nb-fm{width:100%;margin-bottom:16px;}
@@ -7110,7 +7115,9 @@ function _normBooking(b){
   _normList(b,'finances');_normList(b,'extras');
   (b.finances||[]).forEach(_normEntry);
   _normEnum(b,'payMethod',IVA_METODOS.map(m=>m[0]),'');
-  (b.extras||[]).forEach(x=>{if(x&&typeof x==='object'){_normNum(x,'amount');_normEnum(x,'payMethod',IVA_METODOS.map(m=>m[0]),'');}});
+  const _pm=x=>{if(x&&typeof x==='object'&&'payParts' in x){const r=_ivaPartsOk(x.payParts);if(r)x.payParts=r;else{delete x.payParts;_normFixes++;}}};_pm(b);
+  (b.finance||[]).forEach(x=>{if(x&&typeof x==='object'){_normEnum(x,'payMethod',IVA_METODOS.map(m=>m[0]),'');_pm(x);}});
+  (b.extras||[]).forEach(x=>{if(x&&typeof x==='object'){_normNum(x,'amount');_normEnum(x,'payMethod',IVA_METODOS.map(m=>m[0]),'');_pm(x);}});
 }
 function _normalizeState(){
   _normFixes=0;
@@ -8497,7 +8504,7 @@ function editBooking(id){
     <div class="d-f"><label class="q" for="rFianza">Fianza</label>
       <div class="d-pre"><span>€</span><input type="number" id="rFianza" value="${esc(b.fianza||'')}" step="0.01" inputmode="decimal" placeholder="0"/></div>
       <span class="d-hint">Reembolsable</span></div>
-    <div class="d-f"><label class="q" for="rPay">Método de pago</label><select id="rPay">${_ivaOpts(_ivaPayOk(b.payMethod))}</select><span class="d-hint">Sin indicar = sin IVA. Cada extra y cada ampliación se cambian en la ficha</span></div>
+    <div class="d-f"><label class="q" for="rPay">Método de pago</label><select id="rPay"${_ivaPartsOk(b.payParts)?' disabled':''}>${_ivaOpts(_ivaPayOk(b.payMethod))}</select><span class="d-hint">${_ivaPartsOk(b.payParts)?'Pago dividido: se cambia en la ficha del alquiler':'Sin indicar = sin IVA. Cada extra y cada ampliación se cambian en la ficha'}</span></div>
     <div class="al-h"><h3>Kilómetros</h3></div>
     <div class="d-2">
       <div class="al-suf"><input type="text" id="rKmStart" placeholder="Km inicio" inputmode="numeric" value="${esc(b.kmStart||'')}"/><span>km</span></div>
@@ -8718,10 +8725,10 @@ function submitEditBooking(id){
   const _editDur=_rentDaysU(_rentDays(sd,st,ed,et));
   const _extDataEdit=_calcExtrasTotal(_editDur,(targetV.vehicle_type||'').startsWith('l'));
   // Método de pago (IVA): el del alquiler lo escrito en el formulario; cada extra conserva el suyo y uno nuevo empieza con el del alquiler
-  const _payE=_ivaPayOk(document.getElementById('rPay')?.value);
+  const _payE=_ivaPartsOk(b.payParts)?_ivaPayOk(b.payMethod):_ivaPayOk(document.getElementById('rPay')?.value); // con pago dividido manda la ficha
   if(_payE)b.payMethod=_payE;else delete b.payMethod;
   const _oldEx=Array.isArray(b.extras)?b.extras:[];
-  const _extArrEdit=Object.entries(_extDataEdit.items).map(([eid,ex])=>{const _o=_oldEx.find(x=>x&&x.id===eid),_pm=_o?_ivaPayOk(_o.payMethod):_payE;return Object.assign({id:eid,label:ex.label,amount:ex.amt},_pm?{payMethod:_pm}:{});});
+  const _extArrEdit=Object.entries(_extDataEdit.items).map(([eid,ex])=>{const _o=_oldEx.find(x=>x&&x.id===eid),_pm=_o?_ivaPayOk(_o.payMethod):_payE;return Object.assign({id:eid,label:ex.label,amount:ex.amt},_pm?{payMethod:_pm}:{},_o&&_ivaPartsOk(_o.payParts)?{payParts:_o.payParts}:{});});
   b.extras=_extArrEdit;
 
   // Remove old finance entries (pro-rata + autoExtra) from source vehicle
@@ -11337,30 +11344,42 @@ function _ivaPayOk(x){x=String(x==null?'':x);return IVA_METODOS.some(m=>m[0]===x
 function _ivaOpts(sel){return '<option value="">Sin indicar</option>'+IVA_METODOS.map(m=>'<option value="'+m[0]+'"'+(m[0]===sel?' selected':'')+'>'+m[1]+'</option>').join('');}
 function _ivaInc(x){return x*IVA_PCT/(100+IVA_PCT);}
 function _ivaLabels(){return IVA_CON_IVA.map(k=>(IVA_METODOS.find(m=>m[0]===k)||[k,k])[1].toLowerCase()).join(', ').replace(/, ([^,]*)$/,' y $1');}
-// Partes cobradas de un alquiler: [{m:'AAAA-MM', amt:importe cobrado de ese concepto en ese mes, pay:método}]
+// Pago dividido (campo opcional payParts = [{m:'efectivo',a:100},{m:'transferencia',a:200}], solo con 2 líneas o más; payMethod guarda el método de la primera).
+// _ivaPartsOk devuelve las líneas válidas (método conocido e importe ≥ 0, suma > 0) o null: con null manda payMethod, como siempre.
+function _ivaPartsOk(a){
+  if(!Array.isArray(a)||a.length<2)return null;
+  const r=[];
+  for(const x of a){if(!x||typeof x!=='object'||!IVA_METODOS.some(m=>m[0]===x.m)||typeof x.a!=='number'||!isFinite(x.a)||x.a<0)return null;r.push({m:x.m,a:Math.round(x.a*100)/100});}
+  return r.reduce((s,x)=>s+x.a,0)>0?r:null;
+}
+// Líneas de un concepto (alquiler, ampliación o extra) con su peso: sin división, una sola línea con su payMethod
+function _ivaLines(o){const pp=_ivaPartsOk(o&&o.payParts);return pp||[{m:_ivaPayOk(o&&o.payMethod),a:1}];}
+// Partes cobradas de un alquiler: [{m:'AAAA-MM', amt:importe cobrado de ese concepto en ese mes, pay:método}]. Un concepto con pago dividido da una parte por línea:
+// cobrado atribuido al concepto × (importe de la línea ÷ suma de las líneas); el IVA de la línea es de esa parte, solo si su método lleva IVA.
 function _ivaBkParts(v,b){
   const out=[];if(!b)return out;
   const cb=_bkCobro(b),f=cb.alq>0?Math.min(1,cb.cub/cb.alq):0;
   if(!(f>0))return out;
-  const bp=_ivaPayOk(b.payMethod),fin=Array.isArray(b.finance)?b.finance.filter(Boolean):[];
-  const push=(date,amt,pay)=>{const m=String(date||'').slice(0,7),a=Number(amt)||0;if(/^\d{4}-\d{2}$/.test(m)&&a>0)out.push({m:m,amt:a*f,pay:_ivaPayOk(pay)});};
-  if(b.cancelled){fin.filter(x=>x._cancellation&&x.type==='income').forEach(x=>push(x.date||b.startDate,x.amount,bp));return out;}
+  const fin=Array.isArray(b.finance)?b.finance.filter(Boolean):[];
+  const push=(date,amt,o)=>{const m=String(date||'').slice(0,7),a=Number(amt)||0;if(!(/^\d{4}-\d{2}$/.test(m)&&a>0))return;
+    const L=_ivaLines(o),t=L.reduce((s,x)=>s+x.a,0);L.forEach(x=>{if(x.a>0)out.push({m:m,amt:a*f*x.a/t,pay:x.m});});};
+  if(b.cancelled){fin.filter(x=>x._cancellation&&x.type==='income').forEach(x=>push(x.date||b.startDate,x.amount,b));return out;}
   const isAmp=x=>String(x.concept||'').startsWith('Ampliaci');
   // base del alquiler (prorrateo mensual de v.finances)
   const base=(v.finances||[]).filter(e=>e&&e.bookingId===b.id&&e.autoFromBooking&&!e._extension);
-  if(base.length)base.forEach(e=>push(e.date,e.amount,bp));else push(b.startDate,b.amount,bp);
+  if(base.length)base.forEach(e=>push(e.date,e.amount,b));else push(b.startDate,b.amount,b);
   // ampliaciones: su prorrateo (_extension) va a la ampliación cuyo rango contiene la fecha
   const exts=fin.filter(x=>x.type==='income'&&isAmp(x)).map(x=>{const m=String(x.concept||'').match(/\((\d{4}-\d{2}-\d{2})\s*\S+\s*(\d{4}-\d{2}-\d{2})\)/);return{f:x,a:m?m[1]:'',z:m?m[2]:'',n:0};});
   (v.finances||[]).filter(e=>e&&e.bookingId===b.id&&e._extension).forEach(e=>{
     const x=exts.find(t=>t.a&&String(e.date)>t.a&&String(e.date)<=t.z);
-    if(x)x.n++;push(e.date,e.amount,x?x.f.payMethod:bp);
+    if(x)x.n++;push(e.date,e.amount,x?x.f:b);
   });
-  exts.filter(t=>!t.n).forEach(t=>push(t.f.date||b.startDate,t.f.amount,t.f.payMethod)); // ampliación sin prorrateo: en su fecha
+  exts.filter(t=>!t.n).forEach(t=>push(t.f.date||b.startDate,t.f.amount,t.f)); // ampliación sin prorrateo: en su fecha
   // extras del contrato (b.extras; en alquileres antiguos, su copia _autoExtra)
-  if((b.extras||[]).reduce((s,e)=>s+Number(e&&e.amount||0),0)>0)b.extras.forEach(e=>{if(e)push(b.startDate,e.amount,e.payMethod);});
-  else fin.filter(x=>x._autoExtra&&x.type==='income').forEach(x=>push(b.startDate,x.amount,x.payMethod));
+  if((b.extras||[]).reduce((s,e)=>s+Number(e&&e.amount||0),0)>0)b.extras.forEach(e=>{if(e)push(b.startDate,e.amount,e);});
+  else fin.filter(x=>x._autoExtra&&x.type==='income').forEach(x=>push(b.startDate,x.amount,x));
   // otros cargos del alquiler (km, combustible, ingresos adicionales): como el alquiler; la fianza retenida no lleva IVA
-  fin.filter(x=>x.type==='income'&&!x._autoExtra&&!x._cancellation&&!isAmp(x)&&!_isFzRetInc(x)).forEach(x=>push(x.date||b.startDate,x.amount,bp));
+  fin.filter(x=>x.type==='income'&&!x._autoExtra&&!x._cancellation&&!isAmp(x)&&!_isFzRetInc(x)).forEach(x=>push(x.date||b.startDate,x.amount,b));
   return out;
 }
 // IVA incluido de un mes (AAAA-MM): all = de todos los cobros; mix = solo los de IVA_CON_IVA (a declarar); gest = parte de mix de coches en gestión
@@ -11396,28 +11415,59 @@ function _ivaCardHtml(){
     ${nota?`<p class="d-hint nb-ivn">${esc(nota)}</p>`:''}
   </div>`;
 }
-// Ficha del alquiler: método de cobro del alquiler, de cada ampliación y de cada extra (se guarda al elegir)
-function _ivaFichaHtml(b){
-  const id=escJs(b.id);
-  const row=(k,label,amt,cur)=>`<div class="d-f iva-r"><label for="ivaP_${k}"><span class="q">${esc(label)}</span><b>${fmtF(amt)}</b></label><select id="ivaP_${k}" aria-label="Método de pago: ${esc(label)}" onchange="_ivaSetPay('${id}','${k[0]}',${parseInt(k.slice(1))||0},this.value)">${_ivaOpts(_ivaPayOk(cur))}</select></div>`;
-  let h='';
+// Ficha del alquiler: método de cobro del alquiler, de cada ampliación y de cada extra (se guarda al elegir). Con «+ dividir pago», varias líneas método + importe.
+function _ivaRows(b){
+  const r=[];
   if(b.cancelled){
     const pen=(b.finance||[]).filter(x=>x&&x._cancellation&&x.type==='income').reduce((s,x)=>s+(Number(x.amount)||0),0);
-    if(!(pen>0))return '';
-    h=row('b0','Penalización',pen,b.payMethod);
-  }else{
-    h=row('b0','Alquiler',Number(b.amount)||0,b.payMethod);
-    (b.finance||[]).forEach((x,i)=>{if(x&&x.type==='income'&&String(x.concept||'').startsWith('Ampliaci')){const m=String(x.concept).match(/\((\d{4}-\d{2}-\d{2})\s*\S+\s*(\d{4}-\d{2}-\d{2})\)/);h+=row('a'+i,m?'Ampliación hasta '+fmtDMY(m[2]):'Ampliación',Number(x.amount)||0,x.payMethod);}});
-    (b.extras||[]).forEach((e,i)=>{if(e)h+=row('e'+i,e.label||'Extra',Number(e.amount)||0,e.payMethod);});
+    if(pen>0)r.push({k:'b0',label:'Penalización',amt:pen,o:b});
+    return r;
   }
-  return `<section class="al-s"><div class="al-h"><h3>Método de pago</h3></div>${h}<p class="d-hint">Llevan IVA: ${esc(_ivaLabels())}. Sin indicar, efectivo y plataforma: sin IVA.</p></section>`;
+  r.push({k:'b0',label:'Alquiler',amt:Number(b.amount)||0,o:b});
+  (b.finance||[]).forEach((x,i)=>{if(x&&x.type==='income'&&String(x.concept||'').startsWith('Ampliaci')){const m=String(x.concept).match(/\((\d{4}-\d{2}-\d{2})\s*\S+\s*(\d{4}-\d{2}-\d{2})\)/);r.push({k:'a'+i,label:m?'Ampliación hasta '+fmtDMY(m[2]):'Ampliación',amt:Number(x.amount)||0,o:x});}});
+  (b.extras||[]).forEach((e,i)=>{if(e)r.push({k:'e'+i,label:e.label||'Extra',amt:Number(e.amount)||0,o:e});});
+  return r;
 }
+function _ivaRowHtml(bid,w){
+  const id=escJs(bid),k=w.k,o=w.o,pp=_ivaPartsOk(o.payParts);
+  const lab=`<label${pp?'':` for="ivaP_${k}"`}><span class="q">${esc(w.label)}</span><b>${fmtF(w.amt)}</b></label>`;
+  if(!pp)return `<div class="d-f iva-r" id="ivaR_${k}">${lab}<select id="ivaP_${k}" aria-label="Método de pago: ${esc(w.label)}" onchange="_ivaSetPay('${id}','${k[0]}',${parseInt(k.slice(1))||0},this.value)">${_ivaOpts(_ivaPayOk(o.payMethod))}</select><button type="button" class="btn-txt iva-sp" onclick="_ivaAct('${id}','${k}','add')">+ dividir pago</button></div>`;
+  const sum=Math.round(pp.reduce((s,x)=>s+x.a,0)*100)/100,dif=Math.round((w.amt-sum)*100)/100;
+  const lines=pp.map((x,i)=>`<div class="iva-ln"><select id="ivaS_${k}_${i}" aria-label="Método de la línea ${i+1}: ${esc(w.label)}" onchange="_ivaAct('${id}','${k}','chg')">${IVA_METODOS.map(m=>'<option value="'+m[0]+'"'+(m[0]===x.m?' selected':'')+'>'+m[1]+'</option>').join('')}</select><div class="d-pre"><span>€</span><input id="ivaA_${k}_${i}" type="number" min="0" step="0.01" inputmode="decimal" aria-label="Importe de la línea ${i+1}: ${esc(w.label)}" value="${esc(x.a)}" onchange="_ivaAct('${id}','${k}','chg')"/></div><button type="button" class="iva-x" aria-label="Quitar la línea ${i+1}" onclick="_ivaAct('${id}','${k}','del',${i})">×</button></div>`).join('');
+  return `<div class="d-f iva-r iva-s" id="ivaR_${k}">${lab}${lines}<button type="button" class="btn-txt iva-sp" onclick="_ivaAct('${id}','${k}','add')">+ añadir línea</button>${Math.abs(dif)>=0.005?`<p class="d-hint iva-w" role="alert">${ico('alert')} Las líneas suman ${esc(fmtF(sum))} y el importe es ${esc(fmtF(w.amt))} (${dif>0?'faltan ':'sobran '}${esc(fmtF(Math.abs(dif)))}). Se guarda igualmente; el IVA se reparte según las líneas.</p>`:''}</div>`;
+}
+function _ivaFichaHtml(b){
+  const rows=_ivaRows(b);if(!rows.length)return '';
+  return `<section class="al-s"><div class="al-h"><h3>Método de pago</h3></div>${rows.map(w=>_ivaRowHtml(b.id,w)).join('')}<p class="d-hint">Llevan IVA: ${esc(_ivaLabels())}. Sin indicar, efectivo y plataforma: sin IVA. Para cobros en dos formas, «+ dividir pago».</p></section>`;
+}
+function _ivaObj(b,kind,idx){return kind==='b'?b:kind==='e'?(b.extras||[])[idx]:(b.finance||[])[idx];}
 function _ivaSetPay(bid,kind,idx,val){
   const pb=_fxVB(bid);if(!pb)return;const b=pb.b;
-  const o=kind==='b'?b:kind==='e'?(b.extras||[])[idx]:(b.finance||[])[idx];
+  const o=_ivaObj(b,kind,idx);
   if(!o||typeof o!=='object')return;
   val=_ivaPayOk(val);if(val)o.payMethod=val;else delete o.payMethod;
   save();
+}
+// Escribe las líneas: con 2 o más, payParts y payMethod = la primera; con 1, solo payMethod (se borra payParts)
+function _ivaWrite(o,ps){
+  ps=ps.map(x=>({m:IVA_METODOS.some(m=>m[0]===x.m)?x.m:'efectivo',a:Math.max(0,Math.round((Number(x.a)||0)*100)/100)}));
+  if(ps.length>=2){o.payParts=ps;o.payMethod=ps[0].m;}
+  else{delete o.payParts;if(ps.length)o.payMethod=ps[0].m;else delete o.payMethod;}
+}
+// «+ dividir pago» / «+ añadir línea» / quitar línea / cambiar método o importe de una línea (k = 'b0', 'a<i>' o 'e<i>')
+function _ivaAct(bid,k,act,i){
+  const pb=_fxVB(bid);if(!pb)return;const b=pb.b;
+  const w=_ivaRows(b).find(r=>r.k===k);if(!w||!w.o||typeof w.o!=='object')return;
+  const o=w.o;let ps=_ivaPartsOk(o.payParts)?[0,1,2,3,4,5,6,7,8,9,10,11].map(n=>{const m=document.getElementById('ivaS_'+k+'_'+n),a=document.getElementById('ivaA_'+k+'_'+n);return m&&a?{m:m.value,a:parseFloat(a.value)}:null;}).filter(Boolean):null;
+  if(ps&&ps.length<2)ps=null;
+  if(act==='add'){
+    if(!ps){const m0=_ivaPayOk(o.payMethod)||'efectivo';ps=[{m:m0,a:w.amt},{m:m0==='efectivo'?'transferencia':'efectivo',a:0}];}
+    else{const t=ps.reduce((s,x)=>s+(Number(x.a)||0),0);ps.push({m:'efectivo',a:Math.max(0,Math.round((w.amt-t)*100)/100)});}
+  }else if(act==='del'&&ps){ps.splice(i,1);}
+  if(!ps)return;
+  _ivaWrite(o,ps);save();
+  const el=document.getElementById('ivaR_'+k);
+  if(el){const t=document.createElement('div');t.innerHTML=_ivaRowHtml(bid,w);el.replaceWith(t.firstElementChild);}
 }
 
 function renderBiz(el){
