@@ -10,6 +10,7 @@
 #       (la reparación de 200 € es 5.2: la paga el propietario y no se descuenta)
 #   Beneficio flota: oct 300 + 150 − 100 = 350 · nov 420 + 168 − 50 = 538 · todo 670 + 318 = 988
 #   Negocio = Beneficio flota + generales (nov: − 60 de gestoría) → nov 478 · todo 928
+#   anfix (Rafael, 10/12/2026): la cifra de Analítica es el «Beneficio neto» de Negocio (con los generales): nov 478 · todo 928 · PDF oct-nov 828
 # Uso: python3 tests/test_analitica_cifras.py
 import sys,os,re
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
@@ -41,8 +42,8 @@ with H.playwright() as p:
     # ── 1. Comparativa = Beneficio flota (con comisiones) y cuadra con Negocio salvo los generales ──
     o={k:N(v) for k,v in J(CMP,'').items()}
     chk(o.get('Ingresos')==['450,00 €','588,00 €'],'Comparativa «Ingresos»: oct 300 + 150 de comisión · nov 420 + 168 de comisión',o.get('Ingresos'))
-    chk(o.get('Gastos')==['100,00 €','50,00 €'],'Comparativa «Gastos»: sin los generales ni lo que paga el propietario (5.2)',o.get('Gastos'))
-    chk(o.get('Beneficio')==['350,00 €','538,00 €'],'Comparativa «Beneficio» = Beneficio flota: oct 350 · nov 538',o.get('Beneficio'))
+    chk(o.get('Gastos')==['100,00 €','110,00 €'],'Comparativa «Gastos» de Negocio: con los generales (nov 50 + 60) y sin lo que paga el propietario (5.2)',o.get('Gastos'))
+    chk(o.get('Beneficio')==['350,00 €','478,00 €'],'Comparativa «Beneficio» = Beneficio neto de Negocio: oct 350 · nov 478',o.get('Beneficio'))
     neg=J("""m=>{const s=a=>a.reduce((t,e)=>t+(e.type==='income'&&!_isDepositInc(e)?1:e.type==='expense'?-1:0)*(Number(e.amount)||0),0);
       const bf=BF.filter(e=>!m||e.date.startsWith(m)),all=_getBizEntriesWithMgmt().filter(e=>!m||e.date.startsWith(m));return [s(all),s(bf)];}""",'2026-11')
     chk(abs(neg[0]-478)<0.005 and abs(neg[0]-neg[1]-538)<0.005,'Noviembre: Negocio 478 € = Beneficio flota 538 € − 60 € de gastos generales',neg)
@@ -55,13 +56,13 @@ with H.playwright() as p:
     J("_analyticsOwnership='';setAnalyticsPeriod('todo')")
     hero=N(J("document.querySelector('.an-hero').innerText.replace(/\\s+/g,' ')"))
     allneg=J("""()=>{const s=a=>a.reduce((t,e)=>t+(e.type==='income'&&!_isDepositInc(e)?1:e.type==='expense'?-1:0)*(Number(e.amount)||0),0);return [s(_getBizEntriesWithMgmt()),s(BF)];}""")
-    chk(re.search(r'BENEFICIO FLOTA',hero,re.I) and 'negocio' not in hero.lower(),'Cabecera: «Beneficio flota» (ya no «Beneficio del negocio»)',hero)
-    chk(re.search(r'988 ?,00 €',hero) and abs(allneg[0]-allneg[1]-988)<0.005,'Cabecera «Todo»: 988 € = propios 670 + comisiones 318 = Negocio (928) − generales (−60)',[hero,allneg])
-    meta=J("document.querySelector('.an-hero .d-meta').textContent.trim()")
+    chk(re.search(r'BENEFICIO NETO',hero,re.I) and 'flota' not in hero.lower(),'Cabecera: «Beneficio neto», como Negocio',hero)
+    chk(re.search(r'Todo ?928 ?,00 €',hero,re.I) and abs(allneg[0]-928)<0.005 and re.search(r'Propios \(1\) ?670,00 € ?Gestión \(1\) ?318,00 € ?Generales ?-60,00 €',hero),'Cabecera «Todo»: 928 € = Negocio = propios 670 + comisiones 318 + generales −60',[hero,allneg])
+    meta=J("document.querySelector('.an-hero .an-dl').textContent.trim()")
     chk(meta=='Desde oct 2026','Cabecera «Todo»: debajo de la cifra, desde cuándo («Desde oct 2026»), sin explicar el cálculo',meta)
     J("setAnalyticsPeriod('mes')")
     hero=N(J("document.querySelector('.an-hero').innerText.replace(/\\s+/g,' ')"))
-    chk(re.search(r'538 ?,00 €',hero),'Cabecera «Mes»: 538 € = la Comparativa de noviembre',hero)
+    chk(re.search(r'478 ?,00 €',hero),'Cabecera «Mes»: 478 € = la Comparativa de noviembre = Negocio',hero)
     # ── 3. Amortización: una sola cifra, solo coches propios (#anB: en la lista «Coches»); sin «Proyección anual» ──
     J("setAnalyticsPeriod('todo')")
     an=J("""()=>{const d=[...document.querySelectorAll('details.an-acc')];d.forEach(x=>x.open=true);return d.map(x=>[x.querySelector('.t').textContent.trim(),x.innerText.replace(/\\s+/g,' ')]);}""")
@@ -95,7 +96,7 @@ with H.playwright() as p:
     chk(not any(t.startswith('ERROR') for t in L),'PDF: se genera sin error',[t for t in L if t.startswith('ERROR')])
     chk('OCT-NOV 2026' in L and '→' not in txt,'PDF: período «OCT-NOV 2026» en la cabecera',[t for t in L if '2026' in t][:3])
     chk('PROYECCIÓN' not in txt.upper() and 'Break-even' not in txt,'PDF: sin proyección anual ni break-even')
-    chk('BENEFICIO FLOTA' in L and L[L.index('BENEFICIO FLOTA')+1:L.index('BENEFICIO FLOTA')+2]==['888,00 €'] if 'BENEFICIO FLOTA' in L else False,'PDF: Beneficio flota 888 € (propio 570 + comisiones 318)',[t for t in L if 'flota' in t.lower()])
+    chk('BENEFICIO NETO' in L and L[L.index('BENEFICIO NETO')+1:L.index('BENEFICIO NETO')+2]==['828,00 €'] if 'BENEFICIO NETO' in L else False,'PDF: Beneficio neto 828 € (propio 570 + comisiones 318 − 60 de generales)',[t for t in L if 'neto' in t.lower()])
     am=[t for t in L if t.startswith('Amortizado')]
     chk(am==['Amortizado 11 % · ~19 meses'],'PDF: amortización con la misma cifra de la pantalla, solo el propio',am)
     i=L.index('PLATAFORMAS') if 'PLATAFORMAS' in L else -1
