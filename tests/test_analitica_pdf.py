@@ -8,6 +8,8 @@
 # anfix (Rafael, 10/12/2026): «Beneficio neto» de Negocio (con los 60 € de generales): nov 585 (propios 480 + gestión 165 + generales −60), oct-nov 965;
 #   sin variación; «sin IVA (aprox.)»; precio medio día 53,33 € (1120 / 21 días cobrados, ▲ 29 %); el desglose de gastos lleva los generales DENTRO del total
 #   (= «Gastos» de la comparativa: nov 40 + 60 = 100). El total de la tabla de coches sigue siendo la suma de los coches (645 €).
+# anmargen (Rafael, 11/12/2026): «Margen 85 %» junto a la cifra; Propios 420 (con generales −60) + Gestión 165; fila «Margen» en la comparativa (85 / 79 / 100 %)
+#   y columna «MARGEN» en la tabla de coches (Coche Uno 92 %; Furgo Dos, en gestión, sin margen; Coche Tres, sin ingresos, «-»).
 # Uso: python3 tests/test_analitica_pdf.py
 import sys,os,re,base64,subprocess,tempfile
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
@@ -76,7 +78,8 @@ with H.playwright() as p:
     # ── 2. Cifras de noviembre, iguales que la pantalla «Mes» ──
     chk(after(L,'BENEFICIO NETO')==['585,00 €'] and after(L,'585,00 €')==['sin IVA (aprox.) 483,47 €'],'Beneficio neto de noviembre 585 € (Negocio) y sin IVA (aprox.) 483,47 €',after(L,'BENEFICIO NETO',2))
     chk(not any(t.startswith('vs ') for t in L),'Sin variación del beneficio',[t for t in L if t.startswith('vs ')])
-    chk(after(L,'PROPIOS (2)')==['480,00 €'] and after(L,'GESTIÓN (1)')==['165,00 €'] and after(L,'GENERALES')==['-60,00 €'],'Propios 480 € + Gestión 165 € + Generales −60 €')
+    chk(after(L,'sin IVA (aprox.) 483,47 €')==['Margen 85 %'],'Margen 85 % junto a la cifra (585 / 685)',after(L,'sin IVA (aprox.) 483,47 €'))
+    chk(after(L,'PROPIOS (2)',2)==['420,00 €','con generales -60,00 €'] and after(L,'GESTIÓN (1)')==['165,00 €'] and 'GENERALES' not in L,'Propios 420 € (con los generales −60) + Gestión 165 € = 585 €',[after(L,'PROPIOS (2)',2),after(L,'GESTIÓN (1)')])
     K={k:(before(L,k),after(L,k)) for k in ('OCUPACIÓN','PRECIO MEDIO DÍA','RINDE AL DÍA','DÍAS LIBRES')}
     chk(K=={'OCUPACIÓN':('27%',['-8 pt']),'PRECIO MEDIO DÍA':('53,33 €',['+29 %']),'RINDE AL DÍA':('12,44 €',['-7 %']),'DÍAS LIBRES':('64 d',['+24 d'])},'Las 4 cifras y su variación frente a octubre',K)
     J("_analyticsOwnership='';setAnalyticsPeriod('mes')");pg.wait_for_timeout(200)
@@ -91,10 +94,10 @@ with H.playwright() as p:
     chk(sd==[K[k][1][0].replace(' ','').lower() for k in ('OCUPACIÓN','PRECIO MEDIO DÍA','RINDE AL DÍA','DÍAS LIBRES')],'Pantalla y PDF: las mismas variaciones',sd)
     # ── 3. Comparativa ──
     i=L.index('Facturado') if 'Facturado' in L else -1
-    cmp={L[j]:L[j+1:j+4] for j in range(i,i+20) if j>=0 and L[j] in ('Facturado','Gastos','Beneficio neto','Alquileres','Clientes')}
+    cmp={L[j]:L[j+1:j+4] for j in range(i,i+24) if j>=0 and L[j] in ('Facturado','Gastos','Beneficio neto','Margen','Alquileres','Clientes')}
     io=L.index('OCT') if 'OCT' in L else -1
     chk(io>0 and L[io-1:io+2]==['NOV 2026','OCT','NOV 2025'],'Comparativa: NOV 2026 · OCT · NOV 2025',L[io-1:io+2] if io>0 else None)
-    chk(cmp=={'Facturado':['1120,00 €','830,00 €','150,00 €'],'Gastos':['100,00 €','100,00 €','0,00 €'],'Beneficio neto':['585,00 €','380,00 €','150,00 €'],'Alquileres':['3','2','1'],'Clientes':['3','2','1']},'Comparativa con las cifras de la pantalla',cmp)
+    chk(cmp=={'Facturado':['1120,00 €','830,00 €','150,00 €'],'Gastos':['100,00 €','100,00 €','0,00 €'],'Beneficio neto':['585,00 €','380,00 €','150,00 €'],'Margen':['85 %','79 %','100 %'],'Alquileres':['3','2','1'],'Clientes':['3','2','1']},'Comparativa con las cifras de la pantalla (y el margen)',cmp)
     # ── 4. Coches: lo que deja cada uno (como la pantalla), ocupación y amortización solo de los propios ──
     names=[t for t in L if re.match(r'(Coche Uno|Furgo Dos|Coche Tres) · ',t)]
     chk(names==['Coche Uno · 0000AAA','Furgo Dos · 1111BBB','Coche Tres · 2222CCC'],'Coches en el mismo orden que la pantalla',names)
@@ -102,6 +105,8 @@ with H.playwright() as p:
     chk(rows.get('Coche Uno',[None])[0]=='Amortizado 11 % · ~61 meses' and rows['Coche Uno'][1:7]==['2','15','50%','17,33 €','520,00 €','480,00 €'],'Coche Uno: amortizado 11 % · ~61 meses; 2 alq., 15 días, 50 %, rinde 17,33 € al día, 520 € facturado, deja 480 €',rows.get('Coche Uno'))
     chk(rows.get('Furgo Dos',[None])[0]=='Gestión 30 %' and rows['Furgo Dos'][6]=='165,00 €','Furgo Dos: gestión 30 %, sin amortización, deja 165 €',rows.get('Furgo Dos'))
     chk(rows.get('Coche Tres',[None])[0]=='0' and 'Amortizado' not in ' '.join(rows.get('Coche Tres',[])),'Coche Tres: sin precio de compra, sin amortización',rows.get('Coche Tres'))
+    chk(rows['Coche Uno'][7:8]==['92 %'] and rows['Furgo Dos'][7:8]==['Coche Tres · 2222CCC'] and rows['Coche Tres'][6:7]==['-'],'Columna «MARGEN»: Coche Uno 92 % (480 / 520); Furgo Dos (gestión) en blanco; Coche Tres sin ingresos «-»',[rows.get('Coche Uno'),rows.get('Furgo Dos'),rows.get('Coche Tres')])
+    chk(after(L,'TOTAL',7)==['3','24','27%','12,44 €','1120,00 €','645,00 €','94 %'],'TOTAL de coches: deja 645 € (sin generales) con margen 94 % (645 / 685: 520 de Coche Uno + 165 de comisión)',after(L,'TOTAL',7))
     sc=[[H.N(a),H.N(b)] for a,b in scr['cars']];pc=[[n.split(' · ')[0],[x for x in rows[n.split(' · ')[0]] if x.endswith('€')][-1]] for n in names]
     chk(sc==pc,'Pantalla y PDF: lo mismo que deja cada coche',[sc,pc])
     chk(after(L,'TOTAL',7)==['3','24','27%','12,44 €','1120,00 €','645,00 €'][:7] or (after(L,'TOTAL',6)==['3','24','27%','12,44 €','1120,00 €','645,00 €']),'Total de coches = cifras del período (24 días, 27 %, 1120 €) y la suma de lo que deja cada coche (645 €, sin generales)',after(L,'TOTAL',6))

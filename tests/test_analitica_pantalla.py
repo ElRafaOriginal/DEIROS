@@ -13,6 +13,8 @@
 # anfix (Rafael, 10/12/2026): la cifra es el «Beneficio neto» de Negocio (con los 60 € de generales): nov 585 · oct 380 · nov 2025 150 · Año 965 · Todo 1115;
 #   sin variación; debajo «sin IVA (aprox.)» (nov: 685 / 1,21 − 100 / 1,21 = 483,47 €); Propios 480 · Gestión 165 · Generales −60.
 #   Precio medio día = facturado / días cobrados: nov 1120 / 21 = 53,33 € · oct 830 / 20 = 41,50 € (▲ 29 %)
+# anmargen (Rafael, 11/12/2026): desglose Propios 420 (con generales −60) + Gestión 165; margen nov 585 / 685 = 85 % · oct 380 / 480 = 79 % · nov 2025 100 %
+#   · año 965 / 1165 = 83 % · Coche Uno 480 / 520 = 92 % (Furgo Dos, en gestión, y Coche Tres, sin ingresos, sin margen)
 # Uso: python3 tests/test_analitica_pantalla.py
 import sys,os,re
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
@@ -54,9 +56,10 @@ with H.playwright() as p:
     # ── 2. Cabecera «Mes»: Beneficio flota de noviembre con su variación ──
     hero=tx('.an-hero')
     chk(re.search(r'BENEFICIO NETO ?nov 2026 ?585 ?,00 €',hero,re.I),'Cabecera «Mes»: Beneficio neto de nov 2026 = 585 € (Negocio)',hero)
-    chk(tx('.an-hero .an-dl')=='' and '%' not in hero and 'vs ' not in hero,'Sin variación (Rafael, 10/12/2026)',hero)
+    chk(tx('.an-hero .an-dl')=='' and not re.search(r'[▲▼]|vs ',hero),'Sin variación (Rafael, 10/12/2026)',hero)
+    chk(tx('.an-hero .an-mg')=='Margen 85 %','Margen 85 % (585 / 685 de ingresos)',tx('.an-hero .an-mg'))
     chk(tx('.an-hero .an-si')=='sin IVA (aprox.) 483,47 €','Debajo: sin IVA (aprox.) 483,47 € (685 / 1,21 − 100 / 1,21)',tx('.an-hero .an-si'))
-    chk(re.search(r'Propios \(2\) ?480,00 € ?Gestión \(1\) ?165,00 € ?Generales ?-60,00 €',hero),'Propios 480 € + Gestión 165 € + Generales −60 € = 585 € (sin rótulos explicativos)',hero)
+    chk(re.search(r'Propios \(2\) ?420,00 € ?con generales -60,00 € ?Gestión \(1\) ?165,00 €',hero) and 'Generales' not in hero,'Propios 420 € (con los generales −60) + Gestión 165 € = 585 €',hero)
     neg=J("""m=>{const s=a=>a.reduce((t,e)=>t+(e.type==='income'&&!_isDepositInc(e)?1:e.type==='expense'?-1:0)*(Number(e.amount)||0),0);
       return [s(_getBizEntriesWithMgmt().filter(e=>e.date.startsWith(m))),s(BF.filter(e=>e.date.startsWith(m)))];}""",'2026-11')
     chk(abs(neg[0]-585)<0.005,'Noviembre: la cifra es la de Negocio (585 €), con los 60 € de generales',neg)
@@ -75,7 +78,7 @@ with H.playwright() as p:
     # ── 5. Coches: orden por lo que dejan, ocupación, estado de hoy y amortización ──
     cars=[T(c) for c in J("[...document.querySelectorAll('.an-car')].map(r=>r.textContent)")]
     chk([c.split(' ')[0]+' '+c.split(' ')[1] for c in cars]==['Coche Uno','Furgo Dos','Coche Tres'],'Coches ordenados por lo que dejan: 480, 165 y 0 €',cars)
-    chk(len(cars)==3 and cars[0]=='Coche Uno 50% ocup. · rinde 17,33 € al día Libre desde hace 9 d · próximo 25/11 Amortizado 11 % · ~61 meses 480,00 €','Coche Uno: 50 % · 17,33 €/día disp. · libre desde hace 9 d · próximo 25/11 · amortizado 11 % · ~61 meses',cars[:1])
+    chk(len(cars)==3 and cars[0]=='Coche Uno 50% ocup. · rinde 17,33 € al día · margen 92 % Libre desde hace 9 d · próximo 25/11 Amortizado 11 % · ~61 meses 480,00 €','Coche Uno: 50 % · 17,33 €/día disp. · margen 92 % · libre desde hace 9 d · próximo 25/11 · amortizado 11 % · ~61 meses',cars[:1])
     chk(len(cars)==3 and cars[1]=='Furgo Dos 30% ocup. · rinde 20,00 € al día · gestión 30 % Alquilado hasta 23/11 165,00 €','Furgo Dos: alquilado hasta 23/11, comisión 30 %, sin amortización',cars[1:2])
     chk(len(cars)==3 and cars[2]=='Coche Tres 0% ocup. · rinde 0,00 € al día Libre · sin reserva 0,00 €','Coche Tres: libre y sin reserva',cars[2:])
     chk(J("[...document.querySelectorAll('.an-car')][2].querySelector('.s.ac')!==null") and J("[...document.querySelectorAll('.an-car')][0].querySelector('.s.ac')===null"),'Libre sin reserva en dorado; con reserva próxima, en gris')
@@ -83,7 +86,7 @@ with H.playwright() as p:
     # ── 6. Comparativa automática ──
     cmp=J("[...document.querySelectorAll('.an-c3>div')].map(r=>[...r.children].map(c=>c.textContent.trim()))")
     cmp=[[H.N(x) for x in r] for r in cmp]
-    exp=[['','nov','oct','nov 2025'],['Facturado','1120 €','830 €','150 €'],['Gastos','100 €','100 €','0 €'],['Beneficio neto','585 €','380 €','150 €'],['Alquileres','3','2','1'],['Clientes','3','2','1']]
+    exp=[['','nov','oct','nov 2025'],['Facturado','1120 €','830 €','150 €'],['Gastos','100 €','100 €','0 €'],['Beneficio neto','585 €','380 €','150 €'],['Margen','85 %','79 %','100 %'],['Alquileres','3','2','1'],['Clientes','3','2','1']]
     chk(cmp==exp,'Comparativa: nov · oct · nov 2025 (facturado, gastos y beneficio neto de Negocio, alquileres y clientes)',cmp)
     # ── 7. Más datos del período ──
     J("document.querySelectorAll('details.an-acc').forEach(d=>d.open=true)")
@@ -93,7 +96,7 @@ with H.playwright() as p:
     chk('Beneficio neto 480,00 € 165,00 €' in tv and 'Facturado 520,00 € 600,00 €' in tv,'Turismo vs furgoneta: lo que deja cada tipo (480 + 165; los generales no son de ningún tipo)',tv)
     # ── 8. Año y Todo ──
     J("setAnalyticsPeriod('ano')")
-    chk(re.search(r'2026 ?965 ?,00 €',tx('.an-hero')) and tx('.an-hero .an-dl')=='' and '%' not in tx('.an-hero'),'«Año»: 965 € (oct 380 + nov 585), sin variación frente al año anterior',[tx('.an-hero'),tx('.an-hero .an-dl')])
+    chk(re.search(r'2026 ?965 ?,00 €',tx('.an-hero')) and tx('.an-hero .an-dl')=='' and not re.search(r'[▲▼]|vs ',tx('.an-hero')) and tx('.an-hero .an-mg')=='Margen 83 %','«Año»: 965 € (oct 380 + nov 585), margen 83 % (965 / 1165), sin variación frente al año anterior',[tx('.an-hero'),tx('.an-hero .an-dl')])
     J("setAnalyticsPeriod('todo')")
     allneg=J("""()=>{const s=a=>a.reduce((t,e)=>t+(e.type==='income'&&!_isDepositInc(e)?1:e.type==='expense'?-1:0)*(Number(e.amount)||0),0);return [s(_getBizEntriesWithMgmt()),s(BF)];}""")
     chk(re.search(r'Todo ?1115 ?,00 €',tx('.an-hero')) and abs(allneg[0]-1115)<0.005 and tx('.an-hero .an-dl')=='Desde nov 2025','«Todo»: 1115 € = Negocio, «Desde nov 2025»',[tx('.an-hero'),allneg])
