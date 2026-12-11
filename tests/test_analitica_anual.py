@@ -14,6 +14,11 @@
 #        gastos con IVA: daño 150 + limpieza 80 + déficit 50 + gestoría 60 = 340 → ÷ 1,21; sin IVA: seguro 600 + impuestos 100 → 2234/1,21 + 350 − 340/1,21 − 700 = 1215,29 €
 #   Precio medio día 2026: facturado 3170 (gestión de dic con 280, no 400) / 103 días cobrados = 30,78 € · 2025: 600 / 20 = 30,00 € (▲ 3 %)
 #   Coche archivado (1000 € en febrero): no cuenta ni en Analítica ni en Negocio.
+# anmargen (Rafael, 11/12/2026): «Propios» lleva los generales (ingresos y gastos de Negocio que no son de ningún coche); «Gestión» y un tipo, sin ellos («sin gastos generales»).
+#   Propios + Gestión = Todos = Negocio: mes 440 + 84 = 524 · año 1300 (1260 + 40) + 244 = 1544 · todo 1870 + 334 = 2204. Sin IVA de «Propios» = 1215,29 − (294 − 50) / 1,21 = 1013,64 €
+#   Margen = beneficio neto ÷ ingresos de Negocio: año 1544 / 2584 = 60 % · Propios 1300 / 2290 = 57 % · Gestión 244 / 294 = 83 % · dic 524 / 524 = 100 % · nov 250 / 450 = 56 %
+#   · 2025: 260 / 390 = 67 % · coches del año: Uno 840 / 1590 = 53 % · Furgo 420 / 500 = 84 % · Gest sin margen (su ingreso es la comisión) · total de coches 1504 / 2384 = 63 %
+#   · sin ingresos (L1H1 en diciembre; enero): «—» · con 1000 € de gastos generales en diciembre: −476 / 524 = −91 %, en rojo
 # Uso: python3 tests/test_analitica_anual.py
 import sys,os,re
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
@@ -74,12 +79,18 @@ with H.playwright() as p:
     J("setAnalyticsPeriod('mes');nav('analytics')")
     chk(hero()==nMes and re.search(r'BENEFICIO NETO',tx('.an-hero'),re.I),'«Mes»: Beneficio neto 524 € = la cabecera de Negocio de diciembre',[hero(),nMes])
     chk(tx('.an-hero .an-si')=='sin IVA (aprox.) 433,06 €','«Mes»: sin IVA (aprox.) 433,06 € (524 / 1,21)',tx('.an-hero .an-si'))
-    chk(tx('.an-hero .an-dl')=='' and '%' not in tx('.an-hero'),'«Mes»: sin variación',tx('.an-hero'))
+    chk(tx('.an-hero .an-dl')=='' and not re.search(r'[▲▼]|vs ',tx('.an-hero')),'«Mes»: sin variación',tx('.an-hero'))
+    chk(tx('.an-hero .an-mg')=='Margen 100 %','«Mes»: margen 100 % (diciembre sin gastos: 524 / 524)',tx('.an-hero .an-mg'))
+    cmp=[[H.N(x) for x in r] for r in J("[...document.querySelectorAll('.an-c3>div')].map(r=>[...r.children].map(c=>c.textContent.trim()))")]
+    chk(['Margen','100 %','56 %','—'] in cmp,'Comparativa: margen dic 100 % · nov 56 % (250 / 450) · dic 2025 «—» (solo 30 € de gestoría, sin ingresos)',cmp)
     J("setAnalyticsPeriod('ano')")
     h=tx('.an-hero')
     chk(hero()==nAno and abs(hero()-sum(nMeses))<0.005,'«Año»: 1544 € = informe de Negocio ene–dic = suma de las 12 cabeceras de Negocio',[hero(),nAno,sum(nMeses)])
-    chk('Propios (2) 1260,00 €' in h and 'Gestión (1) 244,00 €' in h and 'Generales 40,00 €' in h,'«Año»: Propios 1260 + Gestión 244 + Generales 40 = 1544 €',h)
-    chk('%' not in h and 'vs ' not in h,'«Año»: sin variación frente a 2025',h)
+    chk('Propios (2) 1300,00 € con generales 40,00 € Gestión (1) 244,00 €' in h and 'Generales' not in h and not J("document.querySelector('.an-hero .an-sg')"),'«Año»: Propios 1300 (con los generales, 40) + Gestión 244 = 1544 €',h)
+    chk(not re.search(r'[▲▼]|vs ',h),'«Año»: sin variación frente a 2025',h)
+    chk(tx('.an-hero .an-mg')=='Margen 60 %','«Año»: margen 60 % = 1544 / 2584 de ingresos (2234 con IVA + 150 de fianza retenida + 200 de subvención)',tx('.an-hero .an-mg'))
+    cars={a:b for a,b in J("[...document.querySelectorAll('.an-car')].map(r=>[r.querySelector('.n').textContent.trim(),r.querySelector('.s').textContent.replace(/\\s+/g,' ').trim()])")}
+    chk(cars.get('Uno','').endswith('· margen 53 %') and cars.get('Furgo','').endswith('· margen 84 %') and 'margen' not in cars.get('Gest','x'),'Coches: margen de Uno 53 % (840 / 1590) y Furgo 84 % (420 / 500); Gest (gestión) sin margen',cars)
     sin=2234/1.21+350-340/1.21-700
     chk(tx('.an-hero .an-si')=='sin IVA (aprox.) '+('%.2f'%sin).replace('.',',')+' €','«Año»: sin IVA (aprox.) 1215,29 € con categorías mixtas (seguro, impuestos, fianza retenida y subvención sin IVA)',[tx('.an-hero .an-si'),sin])
     k={d[0]:(H.N(d[1]),H.N(d[2]).strip()) for d in J("""[...document.querySelectorAll('.an-k4>div')].map(d=>[d.querySelector('span').textContent.trim(),d.querySelector('b').textContent.trim(),(d.querySelector('em')||{}).textContent||''])""")}
@@ -94,18 +105,56 @@ with H.playwright() as p:
     chk(n['tur']==1084 and n['fur']==420,'Por tipo (sin generales): turismos 1084 + L1H1 420 = propios 1260 + gestión 244',[n['tur'],n['fur']])
     J("setAnalyticsPeriod('todo')")
     chk(hero()==nTodo and tx('.an-hero .an-dl')=='Desde jul 2025','«Todo»: 2204 € = informe de Negocio sin fechas, «Desde jul 2025»',[hero(),nTodo,tx('.an-hero .an-dl')])
-    # ── Con filtro: solo esos coches, sin generales ──
+    # ── anmargen: «Propios» = coches propios + generales; Propios + Gestión = Todos = Negocio; «Gestión» y tipos, sin generales ──
     J("_analyticsOwnership='own';setAnalyticsPeriod('ano')")
-    chk(hero()==1260 and 'Generales' not in tx('.an-hero'),'Filtro «Propios»: 1260 €, sin generales',tx('.an-hero'))
+    chk(hero()==1300 and 'Coches propios (2) 1260,00 € Generales 40,00 €' in tx('.an-hero') and not J("document.querySelector('.an-hero .an-sg')"),'Filtro «Propios»: 1300 € = coches propios 1260 + generales 40',tx('.an-hero'))
+    sinO=sin-(294-50)/1.21
+    chk(tx('.an-hero .an-si')=='sin IVA (aprox.) '+('%.2f'%sinO).replace('.',',')+' €','Filtro «Propios»: sin IVA (aprox.) 1013,64 € = el de «Todos» menos el de gestión ((294 − 50) / 1,21)',[tx('.an-hero .an-si'),sinO])
+    chk(tx('.an-hero .an-mg')=='Margen 57 %','Filtro «Propios»: margen 57 % (1300 / 2290: 2090 de los coches + 200 de subvención)',tx('.an-hero .an-mg'))
+    S={};D={}
+    for per in ('mes','ano','todo'):
+        for f in ('','own','managed'):
+            J("([f,p])=>{_analyticsOwnership=f;_analyticsVtype='';setAnalyticsPeriod(p);}",[f,per]);S[(per,f)]=hero()
+            if f=='':D[per]=[EUR(x) for x in J("[...document.querySelectorAll('.an-hero .an-hs b')].map(b=>b.textContent)")]
+    ng={'mes':nMes,'ano':nAno,'todo':nTodo};ex={'mes':(440,84),'ano':(1300,244),'todo':(1870,334)}
+    chk(all((S[(k,'own')],S[(k,'managed')])==ex[k] and abs(S[(k,'own')]+S[(k,'managed')]-S[(k,'')])<0.005 and S[(k,'')]==ng[k] for k in ng),
+        'Propios + Gestión = Todos = Negocio: mes 440 + 84 = 524 · año 1300 + 244 = 1544 · todo 1870 + 334 = 2204',S)
+    chk(all(D[k]==[S[(k,'own')],S[(k,'managed')]] for k in ng),'El desglose de «Todos» (Propios con generales · Gestión) = las cifras de los filtros «Propios» y «Gestión»',D)
+    J("_analyticsOwnership='managed';setAnalyticsPeriod('ano')")
+    chk(hero()==244 and tx('.an-hero .an-sg')=='sin gastos generales' and tx('.an-hero .an-mg')=='Margen 83 %','Filtro «Gestión»: 244 € (comisión − déficit), «sin gastos generales», margen 83 % (244 / 294)',tx('.an-hero'))
+    L=[H.N(t) for t in J("async()=>await __pdfText(()=>generateAnalyticsPDF('2026-01','2026-12'))")]
+    chk('sin gastos generales' in L and EUR(L[L.index('BENEFICIO NETO')+1])==244,'PDF «Gestión»: 244 € y «sin gastos generales»',[t for t in L if 'generales' in t])
+    J("_analyticsOwnership='own';_analyticsVtype='turismo';setAnalyticsPeriod('ano')")
+    chk(hero()==840 and tx('.an-hero .an-sg')=='sin gastos generales' and not J("document.querySelector('.an-hero .an-hs')"),'«Propios» + Turismo: 840 € (solo Uno), sin generales y lo dice',tx('.an-hero'))
     J("_analyticsOwnership='';_analyticsVtype='l1h1';setAnalyticsPeriod('ano')")
-    chk(hero()==420,'Filtro «L1H1»: 420 €',tx('.an-hero'))
+    chk(hero()==420 and tx('.an-hero .an-sg')=='sin gastos generales','Filtro «L1H1»: 420 €, sin generales y lo dice',tx('.an-hero'))
+    J("setAnalyticsPeriod('mes')")
+    chk(hero()==0 and tx('.an-hero .an-mg')=='Margen —' and 'NaN' not in tx('.an'),'Sin ingresos (L1H1 en diciembre): «Margen —», sin NaN',tx('.an-hero'))
     J("_analyticsVtype='';setAnalyticsPeriod('ano')")
     # ── Informe PDF de Analítica = pantalla = Negocio ──
     L=[H.N(t) for t in J("async()=>await __pdfText(()=>generateAnalyticsPDF('2026-01','2026-12'))")]
     i=L.index('BENEFICIO NETO') if 'BENEFICIO NETO' in L else -1
-    chk(i>=0 and EUR(L[i+1])==nAno and L[i+2]=='sin IVA (aprox.) 1215,29 €','PDF ene–dic: Beneficio neto 1544 € = Negocio y sin IVA (aprox.) 1215,29 €',L[i:i+3])
-    chk(L[i+3:i+9]==['PROPIOS (2)','1260,00 €','GESTIÓN (1)','244,00 €','GENERALES','40,00 €'],'PDF: Propios, Gestión y Generales',L[i+3:i+9])
+    chk(i>=0 and EUR(L[i+1])==nAno and L[i+2]=='sin IVA (aprox.) 1215,29 €' and L[i+3]=='Margen 60 %','PDF ene–dic: Beneficio neto 1544 € = Negocio, sin IVA (aprox.) 1215,29 € y margen 60 %',L[i:i+4])
+    chk(L[i+4:i+9]==['PROPIOS (2)','1300,00 €','con generales 40,00 €','GESTIÓN (1)','244,00 €'] and 'GENERALES' not in L,'PDF: Propios (con los generales) 1300 + Gestión 244, como la pantalla',L[i+4:i+9])
+    j=L.index('Margen') if 'Margen' in L else -1
+    chk(j>0 and L[j+1:j+3]==['60 %','67 %'],'PDF comparativa: margen 60 % (2026) y 67 % (2025: 260 / 390)',L[j:j+3])
+    rw={n:L[L.index(n)+1:L.index(n)+10] for n in ('Uno · 0000AAA','Furgo · 1111BBB','Gest · 2222CCC') if n in L}
+    nx=lambda n,v:(lambda r:r[r.index(v)+1] if v in r and r.index(v)+1<len(r) else None)(rw.get(n,[]))
+    chk(nx('Uno · 0000AAA','840,00 €')=='53 %' and nx('Furgo · 1111BBB','420,00 €')=='84 %' and not str(nx('Gest · 2222CCC','244,00 €')).endswith('%'),'PDF tabla de coches: margen de Uno 53 % y Furgo 84 %; Gest (gestión) sin margen',rw)
+    chk(L[L.index('TOTAL')+6:L.index('TOTAL')+8]==['1504,00 €','63 %'] if 'TOTAL' in L else False,'PDF tabla de coches: TOTAL deja 1504 € (sin generales) con margen 63 % (1504 / 2384)',L[L.index('TOTAL'):L.index('TOTAL')+8] if 'TOTAL' in L else None)
     chk(not any(t.startswith('vs ') for t in L),'PDF: sin variación',[t for t in L if t.startswith('vs ')])
     L=[H.N(t) for t in J("async()=>await __pdfText(()=>generateAnalyticsPDF('2026-12','2026-12'))")]
     chk(EUR(L[L.index('BENEFICIO NETO')+1])==nMes,'PDF de diciembre = cabecera de Negocio de diciembre (524 €)',L[L.index('BENEFICIO NETO'):L.index('BENEFICIO NETO')+2])
+    # ── Margen negativo (1000 € de gastos generales en diciembre) y sin ingresos (enero) ──
+    J("(()=>{BF.push({id:'nx',type:'expense',amount:1000,date:'2026-12-03',category:'Otros gastos'});_invalidateRsCache();_analyticsOwnership='';_analyticsVtype='';setAnalyticsPeriod('mes');return true;})()")
+    red=J("(()=>{const b=document.querySelector('.an-hero .an-mg b.err');return !!b&&getComputedStyle(b).color!==getComputedStyle(document.querySelector('.an-hero .an-mg')).color;})()")
+    chk(hero()==-476 and tx('.an-hero .an-mg')=='Margen -91 %' and red,'Margen negativo: −476 / 524 = −91 %, en rojo',[hero(),tx('.an-hero .an-mg'),red])
+    chk(J("(()=>{const r=[...document.querySelectorAll('.an-c3>div')].find(r=>r.children[0].textContent.trim()==='Margen');return !!r&&!!r.children[1].querySelector('b.err');})()"),'Comparativa: el margen negativo de diciembre, en rojo')
+    L=[H.N(t) for t in J("async()=>await __pdfText(()=>generateAnalyticsPDF('2026-12','2026-12'))")]
+    chk('Margen -91 %' in L,'PDF de diciembre: «Margen -91 %»',[t for t in L if t.startswith('Margen')])
+    o=J('''()=>{document.getElementById('cmpA').value='2026-01';document.getElementById('cmpB').value='2026-12';runComparison();
+      const r=[...document.querySelectorAll('#cmpResults .an-cmp>div')].find(r=>r.children[0].textContent.trim()==='Margen');return r?[...r.children].map(c=>c.textContent.trim()):null;}''')
+    chk(o==['Margen','—','-91 %',''] and 'NaN' not in str(o),'«Elegir otros meses»: enero sin ingresos «—» (antes «0%»), diciembre −91 % y sin variación',o)
+    chk(J("[_anMg({inc:0,ben:-50}),_anMg({inc:-10,ben:-10}),_anMgT({inc:0,ben:0}),_anMgH({inc:200,ben:-1}),_anMgH({inc:200,ben:-6})]")==[None,None,'—','0 %','<b class="err">-3 %</b>'],'Sin ingresos (o negativos): sin margen («—»), nunca NaN; −0,5 % se redondea a 0 % (sin rojo) y −3 % sale en rojo')
+    J("(()=>{BF=BF.filter(e=>e.id!=='nx');_invalidateRsCache();return true;})()")
 H.fin()

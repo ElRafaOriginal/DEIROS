@@ -2762,7 +2762,13 @@ function _bizIdx(X){
 }
 // Beneficio neto de Negocio en los meses ms: movimientos de los coches vs y, con gen, también los generales. Sin filtros = la cifra de Negocio
 function _bizNeto(ms,vs,X,gen){const B=_bizIdx(X),M=new Set(ms),ids=new Set(vs.map(v=>v.id));return _bizSum(B.all.filter(e=>M.has(e.date.slice(0,7))&&(e._vid?ids.has(e._vid):gen)));}
-function _anGen(){return !_analyticsOwnership&&!_analyticsVtype;} // sin filtros: la cifra lleva los generales de Negocio
+// anmargen (Rafael, 11/12/2026): los generales de Negocio (ingresos y gastos que no son de ningún coche) son del negocio propio: van con «Todos» y con «Propios»
+// (Propios + Gestión = Todos = Negocio). «Gestión» (comisión − déficit) y un tipo de vehículo, sin ellos: no son de ningún coche ni tipo
+function _anGen(){return _analyticsOwnership!=='managed'&&!_analyticsVtype;}
+// Margen = beneficio neto ÷ ingresos (los de _bizSum: mismo período, filtro y coches), en % redondeado; null sin ingresos («—»); negativo, en rojo
+function _anMg(s){return s&&s.inc>0?Math.round(s.ben/s.inc*100):null;}
+function _anMgT(s){const p=_anMg(s);return p===null?'—':p+' %';}
+function _anMgH(s){const p=_anMg(s);return p===null?'—':p<0?`<b class="err">${p} %</b>`:p+' %';}
 // _anStats con el dinero de _bizNeto (inc, exp, ben, sin): para el total del período, la comparativa y las barras por mes
 function _anStatsN(vs,ms,X,gen){const o=_anStats(vs,ms,X),n=_bizNeto(ms,vs,X,gen);o.inc=n.inc;o.exp=n.exp;o.ben=n.ben;o.sin=n.sin;o.act=o.act||!!(n.inc||n.exp);return o;}
 // Cifras de unos coches en unos meses («AAAA-MM»):
@@ -2843,7 +2849,12 @@ function renderAnalytics(el){
   // ── 1 · Beneficio neto del período = el de Negocio (_bizNeto); con filtro, el de esos coches (sin generales). Sin variación (Rafael, 10/12/2026) ──
   const _bS=fmt(S.ben).split(','),_bE=_bS[0].replace(/\./g,''),_bD=_bS.length>1?','+_bS.slice(1).join(','):'';
   const _meta=_analyticsPer==='todo'?'Desde '+_anMon(R.from,true):'';
-  const _hs=[_own.length&&['Propios ('+_own.length+')',_bizNeto(R.ms,_own,X,false).ben,'ok'],_mgd.length&&['Gestión ('+_mgd.length+')',_bizNeto(R.ms,_mgd,X,false).ben,''],_gen&&['Generales',_bizNeto(R.ms,[],X,true).ben,'']].filter(Boolean);
+  // Desglose que suma la cifra (anmargen): con «Todos» y coches de los dos, Propios (con los generales: = filtro «Propios») + Gestión (= filtro «Gestión»);
+  // si no, sus partes (coches propios, gestión y generales, los que haya). Sin generales (Gestión o un tipo) y con generales en el período: «sin gastos generales».
+  // Margen de cada coche solo en los propios: en uno en gestión el ingreso de Negocio es la propia comisión (saldría 100 %) y ya se ve «gestión N %»
+  const _G=_bizNeto(R.ms,[],X,true),_o=_bizNeto(R.ms,_own,X,false).ben,_g=_bizNeto(R.ms,_mgd,X,false).ben,_sg=!_gen&&!!(_G.inc||_G.exp);
+  const _hs=_gen&&_own.length&&_mgd.length?[['Propios ('+_own.length+')',_o+_G.ben,'ok',_G.inc||_G.exp?'con generales '+fmt(_G.ben):''],['Gestión ('+_mgd.length+')',_g,'']]
+    :[_own.length&&[(_gen?'Coches propios (':'Propios (')+_own.length+')',_o,'ok'],_mgd.length&&['Gestión ('+_mgd.length+')',_g,''],_gen&&['Generales',_G.ben,'']].filter(Boolean);
   const _per=[['mes','Mes'],['ano','Año'],['todo','Todo']];
   let h=`<div class="anim an">
   ${_filterUI}
@@ -2851,9 +2862,11 @@ function renderAnalytics(el){
     <div class="d-seg an-per" role="group" aria-label="Período">${_per.map(([k,l])=>`<button type="button" aria-pressed="${_analyticsPer===k}" onclick="setAnalyticsPeriod('${k}')">${l}</button>`).join('')}</div>
     <div class="d-ch"><span class="q ac">Beneficio neto</span><span class="q">${esc(R.q)}</span></div>
     <div class="d-n n1 ${S.ben<0?'neg':'ac'}">${esc(_bE)}<small>${esc(_bD)}</small></div>
+    <div class="d-meta an-mg">Margen ${_anMgH(S)}</div>
     <div class="d-meta an-si">sin IVA (aprox.) ${esc(fmt(S.sin))}</div>
+    ${_sg?`<div class="d-meta an-sg">sin gastos generales</div>`:''}
     ${_meta?`<div class="d-meta an-dl">${_meta}</div>`:''}
-    ${_hs.length>1?`<div class="spec an-hs">${_hs.map(([l,v,c])=>`<div>${esc(l)}<b class="${v<0?'err':c}">${fmt(v)}</b></div>`).join('')}</div>`:''}
+    ${_hs.length>1?`<div class="spec an-hs">${_hs.map(([l,v,c,sb])=>`<div>${esc(l)}<b class="${v<0?'err':c}">${fmt(v)}</b>${sb?`<span class="dh-sub">${esc(sb)}</span>`:''}</div>`).join('')}</div>`:''}
   </div>
   ${_pdfBtn}`;
 
@@ -2906,7 +2919,7 @@ function renderAnalytics(el){
     h+=`<button type="button" class="an-car" onclick="openV('${escJs(v.id)}')">
       <i class="dh-dot"${v.color?' style="background:'+safeColor(v.color)+'"':''}></i>
       <span class="t"><span class="n">${esc(v.name)}</span>
-        <span class="s">${_pct(s.occ,s.cap)}% ocup. · rinde ${s.cap?fmt(s.fac/s.cap):'—'} al día${cm}</span>
+        <span class="s">${_pct(s.occ,s.cap)}% ocup. · rinde ${s.cap?fmt(s.fac/s.cap):'—'} al día${cm}${v.vtype==='managed'||_anMg(s)===null?'':' · margen '+_anMgH(s)}</span>
         <span class="s${stc}">${st}</span>
         ${am?`<span class="s">${am}</span>`:''}</span>
       <b class="${s.ben<0?'err':s.ben>0?'ok':''}">${fmt(s.ben)}</b>
@@ -2916,7 +2929,7 @@ function renderAnalytics(el){
 
   // ── 5 · Comparativa: este mes, el anterior y el mismo mes del año pasado (siempre por meses; «—» si no hay actividad) ──
   {const cols=[cur,_anAdd(cur,-1),_anAdd(cur,-12)].map(m=>({m,s:_anStatsN(activeV,[m],X,_gen)}));
-   const rows=[['Facturado',s=>_e0(s.fac)],['Gastos',s=>_e0(s.exp)],['Beneficio neto',s=>_e0(s.ben)],['Alquileres',s=>String(s.bks)],['Clientes',s=>String(s.clients)]];
+   const rows=[['Facturado',s=>_e0(s.fac)],['Gastos',s=>_e0(s.exp)],['Beneficio neto',s=>_e0(s.ben)],['Margen',s=>_anMgH(s)],['Alquileres',s=>String(s.bks)],['Clientes',s=>String(s.clients)]];
    h+=`<div class="al-h an-h"><h3>Comparativa</h3></div>
   <div class="an-cmp an-c3">
     <div class="h"><span></span>${cols.map((c,i)=>`<span>${esc(i===2?_anMon(c.m,true):_anMon(c.m))}</span>`).join('')}</div>
@@ -3070,11 +3083,17 @@ async function generateAnalyticsPDF(fromMonth,toMonth){
   sec('Beneficio neto');
   doc.setFont('syne','bold');doc.setFontSize(26);doc.setTextColor(...(S.ben<0?PDFS.KO:PDFS.K));
   doc.text(fmt(S.ben),m,y+11);
-  doc.setFont('jbm','normal');doc.setFontSize(8);doc.setTextColor(...PDFS.T2);doc.text('sin IVA (aprox.) '+fmt(S.sin),m,y+18);
-  {const hs=[own.length&&[`PROPIOS (${own.length})`,_bizNeto(R.ms,own,X,false).ben],mgd.length&&[`GESTIÓN (${mgd.length})`,_bizNeto(R.ms,mgd,X,false).ben],gN&&['GENERALES',_bizNeto(R.ms,[],X,true).ben]].filter(Boolean);
-   if(hs.length>1)hs.forEach(([l,v],i)=>{const x=W-m-(hs.length-1-i)*48;
+  {const t='sin IVA (aprox.) '+fmt(S.sin);doc.setFont('jbm','normal');doc.setFontSize(8);doc.setTextColor(...PDFS.T2);doc.text(t,m,y+18);
+   const mx=m+doc.getTextWidth(t)+5;doc.setFont('jbm','bold');doc.setTextColor(...(_anMg(S)<0?PDFS.KO:PDFS.T));doc.text('Margen '+_anMgT(S),mx,y+18);} // margen, como la pantalla
+  // Desglose que suma la cifra, como la pantalla (anmargen): con «Todos» y coches de los dos, Propios (con generales) + Gestión; si no, coches propios, gestión y generales
+  {const G=_bizNeto(R.ms,[],X,true),o=_bizNeto(R.ms,own,X,false).ben,g=_bizNeto(R.ms,mgd,X,false).ben;
+   const hs=gN&&own.length&&mgd.length?[[`PROPIOS (${own.length})`,o+G.ben,G.inc||G.exp?'con generales '+fmt(G.ben):''],[`GESTIÓN (${mgd.length})`,g]]
+     :[own.length&&[(gN?'COCHES PROPIOS (':'PROPIOS (')+own.length+')',o],mgd.length&&[`GESTIÓN (${mgd.length})`,g],gN&&['GENERALES',G.ben]].filter(Boolean);
+   if(hs.length>1)hs.forEach(([l,v,sb],i)=>{const x=W-m-(hs.length-1-i)*48;
       doc.setFont('jbm','normal');doc.setFontSize(6);doc.setTextColor(...PDFS.T2);doc.text(l,x,y+4,{align:'right'});
-      doc.setFont('jbm','bold');doc.setFontSize(10.5);doc.setTextColor(...(v<0?PDFS.KO:PDFS.T));doc.text(fmt(v),x,y+11,{align:'right'});});
+      doc.setFont('jbm','bold');doc.setFontSize(10.5);doc.setTextColor(...(v<0?PDFS.KO:PDFS.T));doc.text(fmt(v),x,y+11,{align:'right'});
+      if(sb){doc.setFont('jbm','normal');doc.setFontSize(6);doc.setTextColor(...PDFS.T2);doc.text(sb,x,y+15.5,{align:'right'});}});
+   if(!gN&&(G.inc||G.exp)){doc.setFont('jbm','normal');doc.setFontSize(6.5);doc.setTextColor(...PDFS.T2);doc.text('sin gastos generales',m,y+22.5);}
   }
   y+=26;
   // Las 4 cifras del período, con su variación frente al período anterior
@@ -3096,8 +3115,8 @@ async function generateAnalyticsPDF(fromMonth,toMonth){
   {const cols=[[R.ms,R.q]].concat(R.cmp.map(([ms,l])=>[ms,l.replace(/^vs /,'')])).map(([ms,l])=>({l,s:_anStatsN(vs,ms,X,gN)}));
    const xs=[m+92,m+135,W-m].slice(0,cols.length);
    _pdfTh(doc,y,[['',m,'left']].concat(cols.map((c,i)=>[up(c.l),xs[i],'right'])));y+=7;
-   [['Facturado',s=>fmt(s.fac)],['Gastos',s=>fmt(s.exp)],['Beneficio neto',s=>fmt(s.ben)],['Alquileres',s=>String(s.bks)],['Clientes',s=>String(s.clients)]].forEach(([l,f])=>{
-     row([[l,m,'left',PDFS.T2]].concat(cols.map((c,i)=>[c.s.act||i===0?f(c.s):'—',xs[i],'right',i===0?PDFS.T:PDFS.T2,'jbm',i===0,8.5])),8);});
+   [['Facturado',s=>fmt(s.fac)],['Gastos',s=>fmt(s.exp)],['Beneficio neto',s=>fmt(s.ben)],['Margen',s=>_anMgT(s),s=>_anMg(s)<0],['Alquileres',s=>String(s.bks)],['Clientes',s=>String(s.clients)]].forEach(([l,f,r])=>{
+     row([[l,m,'left',PDFS.T2]].concat(cols.map((c,i)=>{const a=c.s.act||i===0;return [a?f(c.s):'—',xs[i],'right',a&&r&&r(c.s)?PDFS.KO:i===0?PDFS.T:PDFS.T2,'jbm',i===0,8.5];})),8);});
   }
 
   // Ingresos, Gastos y Beneficio neto por mes del período (un solo mes: los 6 últimos hasta él; más de 24: los 24 últimos), de _anStatsN:
@@ -3129,7 +3148,7 @@ async function generateAnalyticsPDF(fromMonth,toMonth){
      y+=7;});
    y+=8;}
   sec('Coches');
-  const thC=()=>{_pdfTh(doc,y,[['VEHÍCULO',m,'left'],['ALQ.',m+90,'right'],['DÍAS',m+104,'right'],['OCUP.',m+119,'right'],['RINDE AL DÍA',m+140,'right'],['FACTURADO',m+160,'right'],['DEJA',W-m,'right']]);y+=7;};
+  const thC=()=>{_pdfTh(doc,y,[['VEHÍCULO',m,'left'],['ALQ.',m+74,'right'],['DÍAS',m+86,'right'],['OCUP.',m+99,'right'],['RINDE AL DÍA',m+119,'right'],['FACTURADO',m+143,'right'],['DEJA',m+166,'right'],['MARGEN',W-m,'right']]);y+=7;};
   thC();
   cars.forEach(({v,s})=>{
     const pp=Number(v.purchase_price)||0;let am='';
@@ -3138,14 +3157,16 @@ async function generateAnalyticsPDF(fromMonth,toMonth){
     const sub=[v.vtype==='managed'?'Gestión '+(v.commission==null||v.commission===''?30:Number(v.commission))+' %':'',am].filter(Boolean).join(' · ');
     const h=sub?11:8;need(h,thC);
     doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(...PDFS.T);
-    doc.text(_pdfFit(doc,v.name+(v.plate?' · '+v.plate:''),70),m,y+5.2);
+    doc.text(_pdfFit(doc,v.name+(v.plate?' · '+v.plate:''),64),m,y+5.2);
     if(sub){doc.setFont('jbm','normal');doc.setFontSize(6.5);doc.setTextColor(...PDFS.T2);doc.text(_pdfFit(doc,sub,72),m,y+9.2);}
-    row([[String(s.bks),m+90,'right',PDFS.T,'jbm'],[String(s.occ),m+104,'right',PDFS.T,'jbm'],[pct(s.occ,s.cap)+'%',m+119,'right',PDFS.T,'jbm'],
-      [s.cap?fmt(s.fac/s.cap):'—',m+140,'right',PDFS.T,'jbm'],[fmt(s.fac),m+160,'right',PDFS.T,'jbm'],[fmt(s.ben),W-m,'right',s.ben<0?PDFS.KO:s.ben>0?PDFS.OK:PDFS.T,'jbm',true]],h,true,5.2);
+    row([[String(s.bks),m+74,'right',PDFS.T,'jbm'],[String(s.occ),m+86,'right',PDFS.T,'jbm'],[pct(s.occ,s.cap)+'%',m+99,'right',PDFS.T,'jbm'],
+      [s.cap?fmt(s.fac/s.cap):'—',m+119,'right',PDFS.T,'jbm'],[fmt(s.fac),m+143,'right',PDFS.T,'jbm'],[fmt(s.ben),m+166,'right',s.ben<0?PDFS.KO:s.ben>0?PDFS.OK:PDFS.T,'jbm',true],
+      [v.vtype==='managed'?'':_anMgT(s),W-m,'right',_anMg(s)<0?PDFS.KO:PDFS.T,'jbm']],h,true,5.2); // en gestión, sin margen: su ingreso es la comisión
   });
   need(9,thC);
-  total([['TOTAL',m,'left',PDFS.T],[String(S.bks),m+90,'right',PDFS.T,'jbm'],[String(S.occ),m+104,'right',PDFS.T,'jbm'],[pct(S.occ,S.cap)+'%',m+119,'right',PDFS.T,'jbm'],
-    [S.cap?fmt(S.fac/S.cap):'—',m+140,'right',PDFS.T,'jbm'],[fmt(S.fac),m+160,'right',PDFS.T,'jbm'],(cb=>[fmt(cb),W-m,'right',cb<0?PDFS.KO:PDFS.T,'jbm'])(cars.reduce((t,c)=>t+c.s.ben,0))]); // suma de los coches (sin generales)
+  {const cs={inc:cars.reduce((t,c)=>t+c.s.inc,0),ben:cars.reduce((t,c)=>t+c.s.ben,0)}; // suma de los coches (sin generales): lo que dejan y su margen
+  total([['TOTAL',m,'left',PDFS.T],[String(S.bks),m+74,'right',PDFS.T,'jbm'],[String(S.occ),m+86,'right',PDFS.T,'jbm'],[pct(S.occ,S.cap)+'%',m+99,'right',PDFS.T,'jbm'],
+    [S.cap?fmt(S.fac/S.cap):'—',m+119,'right',PDFS.T,'jbm'],[fmt(S.fac),m+143,'right',PDFS.T,'jbm'],[fmt(cs.ben),m+166,'right',cs.ben<0?PDFS.KO:PDFS.T,'jbm'],[_anMgT(cs),W-m,'right',_anMg(cs)<0?PDFS.KO:PDFS.T,'jbm']]);}
   y+=8;
   // Turismo vs furgoneta (solo si hay de los dos)
   const tur=vs.filter(v=>!(v.vehicle_type||'turismo').startsWith('l')),fur=vs.filter(v=>(v.vehicle_type||'turismo').startsWith('l'));
@@ -10334,7 +10355,7 @@ function runComparison(){
   const vs=_anVs(),X=new Map(),gN=_anGen();
   function periodStats(m){
     const s=_anStatsN(vs,[m],X,gN);
-    return{inc:s.inc,exp:s.exp,profit:s.ben,bks:s.bks,days:s.occ,clients:s.clients,margin:s.inc>0?Math.round(s.ben/s.inc*100):0};
+    return{inc:s.inc,exp:s.exp,profit:s.ben,bks:s.bks,days:s.occ,clients:s.clients,margin:_anMg(s),mH:_anMgH(s)};
   }
   const sA=periodStats(mA);const sB=periodStats(mB);
   function diff(a,b,isInv){
@@ -10350,7 +10371,7 @@ function runComparison(){
     ['Ingresos',fmt(sA.inc),fmt(sB.inc),diff(sA.inc,sB.inc,false)],
     ['Gastos',fmt(sA.exp),fmt(sB.exp),diff(sA.exp,sB.exp,true)],
     ['Beneficio',fmt(sA.profit),fmt(sB.profit),diff(sA.profit,sB.profit,false)],
-    ['Margen',sA.margin+'%',sB.margin+'%',diff(sA.margin,sB.margin,false)],
+    ['Margen',sA.mH,sB.mH,sA.margin===null||sB.margin===null?'':diff(sA.margin,sB.margin,false)],
     ['Alquileres',sA.bks,sB.bks,diff(sA.bks,sB.bks,false)],
     ['Días ocupados',sA.days,sB.days,diff(sA.days,sB.days,false)],
     ['Clientes únicos',sA.clients,sB.clients,diff(sA.clients,sB.clients,false)],

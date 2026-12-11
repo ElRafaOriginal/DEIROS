@@ -11,6 +11,7 @@
 #   Beneficio flota: oct 300 + 150 − 100 = 350 · nov 420 + 168 − 50 = 538 · todo 670 + 318 = 988
 #   Negocio = Beneficio flota + generales (nov: − 60 de gestoría) → nov 478 · todo 928
 #   anfix (Rafael, 10/12/2026): la cifra de Analítica es el «Beneficio neto» de Negocio (con los generales): nov 478 · todo 928 · PDF oct-nov 828
+#   anmargen (Rafael, 11/12/2026): «Propios» lleva los generales (nov 370 − 60 = 310); el desglose de «Todo» es Propios 610 (con generales −60) + Gestión 318
 # Uso: python3 tests/test_analitica_cifras.py
 import sys,os,re
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
@@ -49,7 +50,7 @@ with H.playwright() as p:
     chk(abs(neg[0]-478)<0.005 and abs(neg[0]-neg[1]-538)<0.005,'Noviembre: Negocio 478 € = Beneficio flota 538 € − 60 € de gastos generales',neg)
     chk(o.get('Clientes únicos')==['1','1'],'Comparativa «Clientes únicos» sin «Cliente anonimizado» (1 y 1)',o.get('Clientes únicos'))
     o=J(CMP,'own');o={k:N(v) for k,v in o.items()}
-    chk(o.get('Beneficio')==['200,00 €','370,00 €'] and o.get('Alquileres')==['1','1'] and o.get('Días ocupados')==['11','11'],'Comparativa con «Propios»: solo el coche propio (200 / 370 €, 1 alquiler, 11 días)',o)
+    chk(o.get('Beneficio')==['200,00 €','310,00 €'] and o.get('Alquileres')==['1','1'] and o.get('Días ocupados')==['11','11'],'Comparativa con «Propios»: el coche propio y los generales (200 / 370 − 60 = 310 €, 1 alquiler, 11 días)',o)
     o=J(CMP,'managed');o={k:N(v) for k,v in o.items()}
     chk(o.get('Beneficio')==['150,00 €','168,00 €'] and o.get('Alquileres')==['1','1'],'Comparativa con «Gestión»: solo la comisión (150 / 168 €)',o)
     # ── 2. Cabecera «Beneficio flota» = Negocio de siempre − generales (#anB: con el período «Todo»; «Mes» = el mes actual) ──
@@ -57,7 +58,7 @@ with H.playwright() as p:
     hero=N(J("document.querySelector('.an-hero').innerText.replace(/\\s+/g,' ')"))
     allneg=J("""()=>{const s=a=>a.reduce((t,e)=>t+(e.type==='income'&&!_isDepositInc(e)?1:e.type==='expense'?-1:0)*(Number(e.amount)||0),0);return [s(_getBizEntriesWithMgmt()),s(BF)];}""")
     chk(re.search(r'BENEFICIO NETO',hero,re.I) and 'flota' not in hero.lower(),'Cabecera: «Beneficio neto», como Negocio',hero)
-    chk(re.search(r'Todo ?928 ?,00 €',hero,re.I) and abs(allneg[0]-928)<0.005 and re.search(r'Propios \(1\) ?670,00 € ?Gestión \(1\) ?318,00 € ?Generales ?-60,00 €',hero),'Cabecera «Todo»: 928 € = Negocio = propios 670 + comisiones 318 + generales −60',[hero,allneg])
+    chk(re.search(r'Todo ?928 ?,00 €',hero,re.I) and abs(allneg[0]-928)<0.005 and re.search(r'Propios \(1\) ?610,00 € ?con generales -60,00 € ?Gestión \(1\) ?318,00 €',hero),'Cabecera «Todo»: 928 € = Negocio = Propios 610 (670 con los generales −60) + Gestión 318',[hero,allneg])
     meta=J("document.querySelector('.an-hero .an-dl').textContent.trim()")
     chk(meta=='Desde oct 2026','Cabecera «Todo»: debajo de la cifra, desde cuándo («Desde oct 2026»), sin explicar el cálculo',meta)
     J("setAnalyticsPeriod('mes')")
