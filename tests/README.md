@@ -16,7 +16,7 @@ internet: Firebase está **simulado en memoria**, los datos son **inventados** (
 ## Instalación (una vez)
 
 ```bash
-pip install playwright pillow
+pip install playwright pillow pdfplumber
 playwright install chromium
 # Linux: utilidades de PDF (pdftotext, pdfinfo, pdfimages) y node (lo usa check_index.py)
 sudo apt-get install -y poppler-utils nodejs
@@ -94,6 +94,7 @@ red. Se puede preparar a mano con `python3 tests/vendor.py`. Los precios de carb
 | `test_pdfs.py` | **Todos los PDF** se generan sin errores y con su contenido (analítica, recibos, anexo, contratos, mantenimientos, negocio, liquidación, informe del coche, presupuestos, actas) e **informe de mantenimientos** con gastos sin datos del taller (#144). |
 | `test_pdf_textos.py` | **Textos de todos los PDF** (liquidación, informe del coche, recibos, anexos, contratos, mantenimientos, negocio, analítica, presupuestos y actas) con datos inventados difíciles (nombres largos y extranjeros, alquiler que cruza de mes, ampliaciones, notas con «→», ✓ y emojis): ningún texto mal codificado (jsPDF en 2 bytes con Helvetica: «26/10!’01/11» y letras separadas en el móvil), ninguna palabra encima de otra ni fuera de los márgenes, y lo que sale en su lugar («26/10 a 01/11», «ș» → «s»). `DEIROS_PDF_OUT=/carpeta` guarda los PDF. |
 | `test_pdf_nombres.py` | **Nombres de los PDF** (29/11/2026): los 12 PDF como `Tipo_Dato_…_Fecha.pdf` (contrato, presupuesto con el número al final, recibo, anexo, actas, contrato de gestión, liquidación **sin DNI**, informe del coche, mantenimientos, negocio y analítica con su período), el mismo al descargar y al «Enviar» y en el aviso «PDF listo»; tildes, ñ, espacios, signos, nombre largo (40 letras) y datos que faltan (sin «__»); móvil Android e iOS (descarga con su nombre, sin pestaña con el blob; navegador sin `download`: como antes) y descargas reales de Chromium. |
+| `test_pdf_margenes.py` | **Margen para encuadernar** (12/12/2026): los 12 tipos de PDF (contrato de alquiler y de gestión, presupuesto con su página de extras, recibo, anexo, actas de entrega y devolución con 9 fotos, liquidación, informe del coche, mantenimientos, negocio y analítica) con **25 mm a la izquierda** en todas las páginas (nada —texto, filete, recuadro, foto ni gráfico— empieza antes; medido con `pdfplumber`) y como mínimo 12 mm a la derecha, sin palabras encima de otras ni de las fotos, sin más páginas que antes y con su nombre de fichero de siempre. |
 | `test_csp.py` | **SRI de Firebase y CSP** (#179): los 3 scripts de Firebase 10.7.1 con su huella sha384 y `crossorigin`; el `<meta>` de CSP con los orígenes necesarios y sin `upgrade-insecure-requests`, comodín `https:` ni hosts de prueba; la app abre con la CSP puesta, genera un PDF y un Excel y no hay violaciones CSP ni errores JS. |
 | `test_pantallas.py` | **Barrido de todas las pantallas**, hojas y avisos (67): sin errores JS y nada que se salga a 390 px. |
 
