@@ -91,7 +91,7 @@ def run():
     chk(fd['kpi'][:2]==['2',Fm(135)],f'Ficha de Ana: KPI 2 alquileres y ticket medio {Fm(135)} (hay {fd["kpi"]})')
     hg=[h for h in fd['hist'] if h[0].endswith('Cancelado')]
     chk(len(hg)==1 and hg[0][1]==Fm(-30) and len(fd['hist'])==3,f'Ficha de Ana, historial: el cancelado sigue en la lista, marcado «Cancelado» y con su penalización {Fm(-30)} (hay {fd["hist"]})')
-    # ── 3. Informe por periodo: «Top alquileres» sin cancelados ──
+    # ── 3. Informe por periodo: «Top alquileres» sin cancelados; desde A4 (13/12/2026), los alquileres con ingreso en el período (también el que empezó antes) ──
     def biz(a,bb):
         L=pg.evaluate("__pdfText(()=>dlBizReport(%s,%s,'Prueba'),true)"%(json.dumps(a),json.dumps(bb)))
         i=L.index('Top alquileres del período') if 'Top alquileres del período' in L else -1;j=L.index('Clientes del período')
@@ -105,14 +105,15 @@ def run():
     VN=dict(pg.evaluate("V.map(v=>[v.id,v.name])"))
     fE=lambda n:pg.evaluate("new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR',minimumFractionDigits:2,maximumFractionDigits:2}).format(%r)"%n)
     L,top,rows=biz(M,M)
-    chk(sorted(top)==['Ana','Ana','Dani'],f'Informe del mes: «Top alquileres» = los 3 no cancelados (Ana 100 y 200, Dani 300); ni Bea ni los cancelados (hay {top})')
-    # ── 4. €/DÍA por vehículo: ingresos del periodo (prorrateo de siempre) / días ocupados del periodo; ING sin cambios ──
+    chk(sorted(top)==['Ana','Ana','Carla','Dani'],f'Informe del mes: «Top alquileres» = los no cancelados con ingreso en el mes (Ana 100 y 200, Dani 300 y Carla por su parte del 28→03); ni Bea ni los cancelados (hay {top})')
+    # ── 4. €/DÍA por vehículo: ingresos del periodo (prorrateo de siempre) / días ocupados del periodo. ING desde A4 (13/12/2026): los ingresos del coche en la
+    #    cabecera de Negocio (propio: sus ingresos del período; en gestión: su comisión) ──
     pM=600-600*(dimP-27)/6;pP=600*(dimP-27)/6
-    e={VN['v1']:(fE(320),'8d',fE(350/8)+'/d'),VN['v2']:(fE(0),'3d',fE(pM/3)+'/d'),VN['v3']:(fE(340),'4d',fE(340/4)+'/d')}
-    chk(rows==e,f'Informe del mes, por vehículo (ING, DÍAS, €/DÍA): v1 350/8 (100+200+penalización 50), v2 {pM:.2f}/3 (su parte del 28→03), v3 340/4; ING igual que antes ({rows} / esperado {e})')
+    e={VN['v1']:(fE(350),'8d',fE(350/8)+'/d'),VN['v2']:(fE(pM),'3d',fE(pM/3)+'/d'),VN['v3']:(fE(94.5),'4d',fE(340/4)+'/d')}
+    chk(rows==e,f'Informe del mes, por vehículo (ING, DÍAS, €/DÍA): v1 350 y 350/8 (100+200+penalización 50; la de 30 que paga DEIROS es gasto), v2 {pM:.2f} y {pM:.2f}/3 (su parte del 28→03), v3 ING = comisión 94,50 y 340/4 ({rows} / esperado {e})')
     L,top,rows=biz(P,P)
-    e={VN['v2']:(fE(600),f'{dimP-27}d',fE(100)+'/d'),VN['v3']:(fE(150),'3d',fE(50)+'/d')}
-    chk(rows==e,f'Informe del mes anterior: v2 {pP:.2f}/{dimP-27} d = 100 €/d (no 600 entero entre sus días), v3 150/3 ({rows} / esperado {e})')
+    e={VN['v2']:(fE(pP),f'{dimP-27}d',fE(100)+'/d'),VN['v3']:(fE(45),'3d',fE(50)+'/d')}
+    chk(rows==e,f'Informe del mes anterior: v2 ING {pP:.2f} y {pP:.2f}/{dimP-27} d = 100 €/d (no 600 entero), v3 ING = comisión 45 (150 × 30 %, regla de octubre) y 150/3 ({rows} / esperado {e})')
     # ── 5. Importes fijos (antes: «igual que main») ──
     r=pg.evaluate("__T.money()")
     # v3 en gestión (30 %): octubre 150 − 15 de combustible (regla antigua: comisión 45, propietario 90);
