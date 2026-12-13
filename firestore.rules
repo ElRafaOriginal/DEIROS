@@ -1,0 +1,17 @@
+rules_version = '2';
+// DEIROS Fleet · Reglas de seguridad de Cloud Firestore (proyecto waygo-fleet).
+// SOLO REFERENCIA: este fichero documenta las reglas que Rafael tiene puestas en la consola de Firebase
+// (Firestore Database → Reglas). No se despliega desde el repositorio ni lo usa la app.
+// Si cambias las reglas en la consola, actualiza también este fichero (y al revés: copiarlo aquí no cambia nada en Firebase).
+//
+// Cada usuario solo puede leer y escribir lo que cuelga de users/{su uid}:
+//   data/main (datos de la app), data/company (datos de empresa), data/archive_AAAA (historial archivado),
+//   actas/{alquiler}__entrega|__devolucion y sus fotos/{foto} (#105), vehiculos/{coche} y sus fotos/{foto} (#123).
+// Todo lo demás queda cerrado (Firestore niega por defecto lo que no casa con ninguna regla).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
