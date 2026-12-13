@@ -2883,7 +2883,7 @@ function renderAnalytics(el){
   // ── 3 · Previsión del mes en curso: facturado de lo hecho o en curso, de lo reservado que aún no empieza y días libres que quedan ──
   {let done=0,next=0,left=0;
    activeV.forEach(v=>{const I=_anIdx(v,X),bm={};I.bks.forEach(b=>{bm[b.id]=b;});
-     (I.fin[cur]||[]).forEach(e=>{if(e.type!=='income'||_isDepositInc(e))return;const b=bm[e.bookingId||e._bookingId],a=Number(e.amount)||0;if(b&&b.startDate>hoy)next+=a;else done+=a;});
+     _fzCompFins(v,I.fin[cur]||[]).forEach(e=>{if(e.type!=='income'||_isDepositInc(e))return;const b=bm[e.bookingId||e._bookingId],a=Number(e.amount)||0;if(b&&b.startDate>hoy)next+=a;else done+=a;});
      for(let d=addDays(hoy,1),g=0;d.startsWith(cur)&&g<31;d=addDays(d,1),g++)if(!I.occ.has(d)&&!I.out.has(d))left++;});
    h+=`<div class="al-h an-h"><h3>Previsión del mes</h3><span class="q">${esc(_anMon(cur,true))}</span></div>
   <div class="an-l an-pv">
@@ -3240,7 +3240,7 @@ async function generateAnalyticsPDF(fromMonth,toMonth){
   // la plataforma de su alquiler (como Inicio, #158); lo que no es de un alquiler va a «Otros ingresos». Alq. = alquileres no cancelados con ingreso en el período.
   {const pa={},seen=new Set();
    vs.forEach(v=>{const I=_anIdx(v,X),bm={};(v.bookings||[]).forEach(b=>{if(b&&b.id)bm[b.id]=b;});
-     R.ms.forEach(mm=>(I.fin[mm]||[]).forEach(e=>{if(e.type!=='income'||_isDepositInc(e))return;
+     R.ms.forEach(mm=>_fzCompFins(v,I.fin[mm]||[]).forEach(e=>{if(e.type!=='income'||_isDepositInc(e))return; // A5: en gestión, compensada (#195)
        const b=bm[e.bookingId||e._bookingId],k=b?_platK(b.platform):'',p=PLATS[k]?k:'otros';
        if(!pa[p])pa[p]={l:p==='otros'?'Otros ingresos':PLATS[p].label,n:p==='otros'?null:0,inc:0};
        pa[p].inc+=Number(e.amount)||0;
@@ -9330,11 +9330,14 @@ function renderFin(v){
   const curM=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
   const dimM=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();
   const allBk=(v.bookings||[]).filter(b=>!b.cancelled&&!b.cancellation);
-  const mBk=allBk.filter(b=>b.startDate.slice(0,7)===curM);
+  // A6 (auditoría 13/12/2026): las 4 cifras son del mes, con los criterios de Analítica. Alquileres = los activos en el mes (algún día en él); duración media =
+  // la de esos alquileres (_rentDays); €/día = facturado del mes ÷ días cobrados del mes («Precio medio día» de Analítica; en gestión, con la fianza compensada)
+  const mBk=allBk.filter(b=>_daysInBooking(b).some(d=>d.slice(0,7)===curM));
   const mDays=new Set(allBk.flatMap(_daysInBooking).filter(d=>d.slice(0,7)===curM)).size;
   const occ=Math.round(mDays/dimM*100);
-  const avgDur=allBk.length?Math.round(allBk.reduce((s,b)=>s+_rentDaysNum(_rentDays(b.startDate,b.startTime,b.endDate,b.endTime)),0)/allBk.length*10)/10:0;
-  const rpd=Math.round(tInc(v)/(tDays(v)||1));
+  const avgDur=mBk.length?Math.round(mBk.reduce((s,b)=>s+_rentDaysNum(_rentDays(b.startDate,b.startTime,b.endDate,b.endTime)),0)/mBk.length*10)/10:0;
+  const _anI=_anIdx(v,null),_fmM=_anI.fin[curM]||[],_dcM=_anI.dc[curM]||0;
+  const _facM=v.vtype==='managed'?_ownerSettle(v,_fmM,curM).tI:_fmM.filter(e=>e.type==='income'&&!_isDepositInc(e)).reduce((s,e)=>s+(Number(e.amount)||0),0);
   const isD=_isDesk();
   // Cifra Doto de la pantalla: el beneficio de los movimientos filtrados (mismo tP de siempre)
   const _pS=fmtF(tP).split(','),_pE=_pS[0].replace(/\./g,''),_pD=_pS.length>1?','+_pS.slice(1).join(','):'';
@@ -9349,9 +9352,9 @@ function renderFin(v){
   <div class="al-h"><h3>Este mes</h3><span class="q">${MON_ES[now.getMonth()]}</span></div>
   <div class="d-kpi fl-kpi" style="--c:2">
     <div><b>${occ}%</b><span>Ocupación</span></div>
-    <div><b>${avgDur}d</b><span>Duración media</span></div>
+    <div><b>${String(avgDur).replace('.',',')}d</b><span>Duración media</span></div>
     <div><b>${mBk.length}</b><span>Alquileres</span></div>
-    <div><b>${fmt(rpd)}</b><span>€ / día</span></div>
+    <div><b>${_dcM?fmt(_facM/_dcM):'—'}</b><span>€ / día</span></div>
   </div>
   ${buildMonthlyChart(v)}
   ${isD?'</div><div style="height:100%;display:flex;flex-direction:column;min-height:0">':''}
@@ -9972,14 +9975,20 @@ async function dlBizReport(fromMonth,toMonth,periodLabel){
     const m=e.date.slice(0,7);
     return(!fromMonth||m>=fromMonth)&&(!toMonth||m<=toMonth);
   });
+  // A4 (auditoría 13/12/2026): alquileres, plataformas, coches, top y clientes salen de los MISMOS movimientos del período que la cabecera, como Analítica.
+  // Facturado de un alquiler en el período = sus ingresos con fecha en el período (prorrateo, ampliaciones, extras, cobros y penalización; sin fianzas;
+  // en gestión, con la «Fianza retenida» que paga daños compensada, #195). Alquileres del período = los no cancelados con algún ingreso en él (como
+  // «Plataformas» de Analítica); el cancelado suma su penalización, pero no cuenta. Clientes, sin los anonimizados (como Analítica)
+  const inPer=m=>(!fromMonth||m>=fromMonth)&&(!toMonth||m<=toMonth);
+  const bkFac=new Map();
+  activeV.forEach(v=>_fzCompFins(v,_getVehicleAllFinancesDisplay(v).filter(e=>!e._bfEntry&&typeof e.date==='string'&&inPer(e.date.slice(0,7)))).forEach(e=>{
+    const id=e.bookingId||e._bookingId;if(e.type!=='income'||_isDepositInc(e)||!id)return;bkFac.set(id,(bkFac.get(id)||0)+(Number(e.amount)||0));}));
   const periodBks=[];
   const periodClients=new Set();
-  V.filter(v=>!v.archived).forEach(v=>(v.bookings||[]).forEach(b=>{
-    const m=b.startDate.slice(0,7);
-    if(fromMonth&&m<fromMonth)return;
-    if(toMonth&&m>toMonth)return;
-    periodBks.push({...b,amount:_bookingRealTotal(b),vname:v.name,vcolor:v.color||'#8B5CF6',vid:v.id});
-    if(!b.cancelled&&!b.cancellation){if(b.clientDni)periodClients.add(b.clientDni);
+  activeV.forEach(v=>(v.bookings||[]).forEach(b=>{
+    if(!b||!bkFac.has(b.id))return;
+    periodBks.push({...b,amount:bkFac.get(b.id),vname:v.name,vcolor:v.color||'#8B5CF6',vid:v.id});
+    if(!b.cancelled&&!b.cancellation&&(b.clientName||'').trim()!==_CL_ANON){if(b.clientDni)periodClients.add(b.clientDni);
     else if(b.clientName)periodClients.add(b.clientName);}
   }));
   const{inc:totalI,exp:totalEx}=_bizSum(allE); // misma suma que la cabecera de Negocio y Analítica
@@ -10119,22 +10128,32 @@ async function dlBizReport(fromMonth,toMonth,periodLabel){
   }
 
   // ── Platforms ────────────────────────────────────────────────────────
-  if(y>248)y=newPage();
+  // A4: los ingresos de la cabecera por plataforma (suman INGRESOS). Coche propio: cada movimiento, en la plataforma de su alquiler; coche en gestión: su
+  // comisión (lo que cuenta en Negocio) en «Comisiones gestión»; lo que no es de un alquiler (generales, ingresos sueltos de un coche) en «Otros ingresos»
+  const platData={amovens:{label:'Amovens',bks:0,amt:0},getaround:{label:'Getaround',bks:0,amt:0},sinapp:{label:'Sin app',bks:0,amt:0},gestion:{label:'Comisiones gestión',bks:0,amt:0,sub:'en gestión'},otros:{label:'Otros ingresos',bks:null,amt:0,sub:'Sin alquiler'}};
+  {const mgV=new Set(activeV.filter(v=>v.vtype==='managed').map(v=>v.id)),seenP=new Set();
+   allE.forEach(e=>{if(e.type!=='income'||_isDepositInc(e))return;if(!e._vid)platData.otros.amt+=Number(e.amount)||0;else if(mgV.has(e._vid))platData.gestion.amt+=Number(e.amount)||0;});
+   periodBks.forEach(b=>{if(mgV.has(b.vid)&&!b.cancelled&&!b.cancellation)platData.gestion.bks++;});
+   activeV.filter(v=>!mgV.has(v.id)).forEach(v=>{const bm={};(v.bookings||[]).forEach(b=>{if(b&&b.id)bm[b.id]=b;});
+     _getVehicleAllFinancesDisplay(v).forEach(e=>{if(e._bfEntry||e.type!=='income'||_isDepositInc(e)||typeof e.date!=='string'||!inPer(e.date.slice(0,7)))return;
+       const b=bm[e.bookingId||e._bookingId],k=b?_platK(b.platform):'',p=PLATS[k]?platData[k]:platData.otros;
+       p.amt+=Number(e.amount)||0;if(p.bks!==null&&!b.cancelled&&!b.cancellation&&!seenP.has(b.id)){seenP.add(b.id);p.bks++;}});});}
+  const platShow=Object.entries(platData).filter(([k,p])=>PLATS[k]||Math.abs(p.amt)>=0.005||p.bks>0).map(([,p])=>p); // Amovens, Getaround y Sin app siempre; el resto, si hay
+  const platRows=Math.ceil(platShow.length/3);
+  if(y>248-(platRows-1)*30)y=newPage();
   y=secTitle('Desglose por plataforma',y);
-  const platData={amovens:{label:'Amovens',bks:0,amt:0},getaround:{label:'Getaround',bks:0,amt:0},sinapp:{label:'Sin app',bks:0,amt:0}};
-  periodBks.forEach(b=>{const _pk=_platK(b.platform);if(platData[_pk]){if(!b.cancelled&&!b.cancellation)platData[_pk].bks++;platData[_pk].amt+=Number(b.amount)||0;}});
-  const platMaxAmt=Math.max(1,...Object.values(platData).map(p=>p.amt));
+  const platMaxAmt=Math.max(1,...platShow.map(p=>p.amt));
   const pBoxW=(cW-8)/3;
-  Object.values(platData).forEach((p,i)=>{
-    const px=mg+i*(pBoxW+4);
-    doc.setDrawColor(...BORDER);doc.setLineWidth(0.2);doc.line(px,y,px+pBoxW,y);doc.line(px,y+26,px+pBoxW,y+26);
-    doc.setFontSize(8.5);doc.setFont(undefined,'bold');doc.setTextColor(...DARK);doc.text(p.label,px+4,y+7);
-    doc.setFontSize(12);doc.setFont(undefined,'bold');doc.setTextColor(...GREEN);doc.text(fE(p.amt),px+4,y+16);
+  platShow.forEach((p,i)=>{
+    const px=mg+(i%3)*(pBoxW+4),py=y+Math.floor(i/3)*30;
+    doc.setDrawColor(...BORDER);doc.setLineWidth(0.2);doc.line(px,py,px+pBoxW,py);doc.line(px,py+26,px+pBoxW,py+26);
+    doc.setFontSize(8.5);doc.setFont(undefined,'bold');doc.setTextColor(...DARK);doc.text(p.label,px+4,py+7);
+    doc.setFontSize(12);doc.setFont(undefined,'bold');doc.setTextColor(...GREEN);doc.text(fE(p.amt),px+4,py+16);
     doc.setFontSize(6.5);doc.setFont(undefined,'normal');doc.setTextColor(...MID);
-    doc.text(p.bks+' alq.  ·  Ticket '+fE(p.bks>0?p.amt/p.bks:0),px+4,y+22);
-    hBar(px+4,y+24,pBoxW-8,2,Math.round(p.amt/platMaxAmt*100),AMBER);
+    doc.text(p.bks===null?p.sub:p.sub?p.bks+' alq. '+p.sub:p.bks+' alq.  ·  Ticket '+fE(p.bks>0?p.amt/p.bks:0),px+4,py+22);
+    hBar(px+4,py+24,pBoxW-8,2,Math.round(p.amt/platMaxAmt*100),AMBER);
   });
-  y+=34;
+  y+=34+(platRows-1)*30;
 
   // ── DESGLOSE DE INGRESOS Y GASTOS ────────────────────────────────────
   if(y>200)y=newPage();
@@ -10206,21 +10225,16 @@ async function dlBizReport(fromMonth,toMonth,periodLabel){
   y=newPage();
   y=secTitle('Rendimiento por vehículo en el período',y);
 
-  const vStats={};
-  periodBks.forEach(b=>{
-    if(!vStats[b.vid])vStats[b.vid]={bks:0,amt:0,days:0,name:b.vname,color:b.vcolor};
-    vStats[b.vid].amt+=Number(b.amount)||0;if(!b.cancelled){vStats[b.vid].bks++;}
-  });
-  const vExps={};
-  V.filter(v=>!v.archived).forEach(v=>(v.finances||[]).filter(e=>e.type==='expense').forEach(e=>{
-    const m=e.date.slice(0,7);
-    if(fromMonth&&m<fromMonth)return;if(toMonth&&m>toMonth)return;
-    if(!vExps[v.id])vExps[v.id]=0;vExps[v.id]+=Number(e.amount)||0;
-  }));
-  const vIncP={};activeV.forEach(v=>{vIncP[v.id]=_getVehicleAllFinances(v).filter(e=>{if(e.type!=='income'||typeof e.date!=='string')return false;const m=e.date.slice(0,7);return(!fromMonth||m>=fromMonth)&&(!toMonth||m<=toMonth);}).reduce((s,e)=>s+(Number(e.amount)||0),0);}); // €/DÍA: ingresos del coche dentro del periodo con el prorrateo por mes de siempre (como los KPI), entre sus días ocupados en el periodo
-  const vList=activeV.map(v=>({...v,...(vStats[v.id]||{bks:0,amt:0,days:0,name:v.name,color:v.color||'#8B5CF6'}),exp:vExps[v.id]||0}))
+  // A4: ING, GST y BNF de cada coche = sus movimientos de la cabecera (propio: sus ingresos sin fianzas y sus gastos; en gestión: su comisión, o el déficit
+  // asumido como gasto, sin los gastos 5.2 que paga el propietario). Los generales, en su fila: ING, GST y BNF de las filas suman la cabecera
+  const vStats={},genS={amt:0,exp:0};
+  allE.forEach(e=>{const s=e._vid?(vStats[e._vid]=vStats[e._vid]||{amt:0,exp:0,bks:0}):genS,a=Number(e.amount)||0;if(e.type==='income'){if(!_isDepositInc(e))s.amt+=a;}else if(e.type==='expense')s.exp+=a;});
+  periodBks.forEach(b=>{if(!b.cancelled&&!b.cancellation)(vStats[b.vid]=vStats[b.vid]||{amt:0,exp:0,bks:0}).bks++;});
+  const vIncP={};activeV.forEach(v=>{vIncP[v.id]=_fzCompFins(v,_getVehicleAllFinances(v).filter(e=>e.type==='income'&&!_isDepositInc(e)&&typeof e.date==='string'&&inPer(e.date.slice(0,7)))).reduce((s,e)=>s+(Number(e.amount)||0),0);}); // €/DÍA: facturado del coche en el periodo (prorrateo por mes; en gestión, con la fianza que paga daños compensada) entre sus días ocupados en el periodo
+  const vList=activeV.map(v=>({...v,...(vStats[v.id]||{amt:0,exp:0,bks:0})}))
     .map(v=>({...v,days:vDays[v.id]||0})).map(v=>({...v,profit:v.amt-v.exp,rpd:v.days>0?(vIncP[v.id]||0)/v.days:0}))
-    .filter(v=>v.bks>0||v.exp>0||v.days>0).sort((a,b)=>b.amt-a.amt);
+    .filter(v=>v.bks>0||v.amt||v.exp||v.days>0).sort((a,b)=>b.amt-a.amt);
+  if(genS.amt||genS.exp)vList.push({name:'Generales',plate:'Sin coche',color:'#AAAAAA',amt:genS.amt,exp:genS.exp,profit:genS.amt-genS.exp,bks:null,days:null,rpd:null});
   const maxAmt=Math.max(1,...vList.map(v=>v.amt));
 
   vList.forEach((v,i)=>{
@@ -10236,7 +10250,7 @@ async function dlBizReport(fromMonth,toMonth,periodLabel){
     doc.text(v.plate,mg+7,y+12.5);
     const cv=[
       [fE(v.amt),'ING',GREEN],[fE(v.exp),'GST',RED],[fE(v.profit),'BNF',v.profit>=0?GREEN:RED],
-      [v.bks+'alq','ALQ',BLUE],[v.days+'d','DÍAS',PURPLE],[fE(v.rpd)+'/d','€/DÍA',AMBER],
+      [v.bks===null?'—':v.bks+'alq','ALQ',BLUE],[v.days===null?'—':v.days+'d','DÍAS',PURPLE],[v.rpd===null?'—':fE(v.rpd)+'/d','€/DÍA',AMBER],
     ];
     cv.forEach(([val,lbl,clr],ci)=>{
       const cx=mg+55+ci*(cW-55)/6;
@@ -10287,6 +10301,7 @@ async function dlBizReport(fromMonth,toMonth,periodLabel){
 
   const clientMap={};
   periodBks.forEach(b=>{
+    if((b.clientName||'').trim()===_CL_ANON)return; // como Analítica: sin anonimizados
     const key=b.clientDni||b.clientName||'Sin datos';
     if(!clientMap[key])clientMap[key]={name:b.clientName||key,bks:0,amt:0};
     if(!b.cancelled&&!b.cancellation)clientMap[key].bks++;clientMap[key].amt+=Number(b.amount)||0;
@@ -10734,7 +10749,7 @@ function genOwnerReport(ownerId){
         </div>
         ${d.paid>0?`<p class="d-hint">Pagado directamente por el propietario (no se descuenta): ${fmtE(d.paid)}</p>`:''}
         ${d.deficit>0?`<p class="d-hint">Déficit asumido por el gestor: ${fmtE(d.deficit)}</p>`:''}
-        ${d.other>0?`<p class="d-hint">Gastos no descontados al propietario (las multas corren a cargo del cliente): ${fmtE(d.other)}</p>`:''}
+        ${d.other>0?`<p class="d-hint">Gastos que no se descuentan al propietario: ${fmtE(d.other)}</p>`:''}
         ${d.fins.filter(e=>_isOwnerDeduct(d.v,e)).length?`
         <div>
           <span class="q">Gastos descontados (5.3)</span>
@@ -10801,7 +10816,7 @@ async function dlOwnerReport(ownerId,month){
     const _info=[];
     if(d.paid>0)_info.push('Pagado directamente por el propietario (no se descuenta): '+fmtE(d.paid));
     if(d.deficit>0)_info.push('Déficit asumido por el gestor: '+fmtE(d.deficit));
-    if(d.other>0)_info.push('Gastos no descontados al propietario (las multas corren a cargo del cliente): '+fmtE(d.other));
+    if(d.other>0)_info.push('Gastos que no se descuentan al propietario: '+fmtE(d.other));
     if(_info.length){doc.setFontSize(7.5);doc.setFont(undefined,'normal');doc.setTextColor(...PDFS.T2);_info.forEach(t=>{doc.text(t,margin,y+2);y+=5;});y+=1;}
     const vInc=d.fins.filter(e=>e.type==='income');
     if(vInc.length){y=_pdfTableRows(doc,margin,cW,y,vInc,PDFS.OK,262,addPage);}
