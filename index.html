@@ -4194,11 +4194,14 @@ function _fzCambio(b,st,R,nuevos){
   let rec=c.rec;
   if((st0==='retained'||st0==='partial')&&!c.plat&&!c.old&&!c.canc){
     const R0=st0==='retained'?fz:Math.min(fz,Math.max(0,Number(b.fianzaRetainedAmount)||0)),rp0=_bkCub(rec,alq0,c.ep,fz);
-    if(r2(rec-rp0)<fz)rec=r2(Math.max(0,rec-Math.min(C,Math.max(0,R0-_fzRetInc(b))))+fz);
+    if(r2(rec-rp0)<fz)rec=r2(rec-Math.min(C,Math.max(0,R0-_fzRetInc(b)),Math.max(0,r2(rec-rp0)))+fz); // fix1b: no más de lo que hay en lo recibido por encima del alquiler
   }
   const x=_fzCalc({rec:rec,alq0:alq0,ep:c.ep,fz:fz,C:C,st:st,R:R,nuevos:!!nuevos});
   return {rec:(c.plat||c.old||c.canc||x.rec===c.rec)?null:x.rec,cc:x.Cc,x:x};
 }
+// fix1b: cargos de la devolución pagados con lo recibido (no por la fianza) en una fianza ya retenida: C − (retenido − «Fianza retenida»). 0 si no está retenida.
+function _fzCc(b){const st=_fianzaStatus(b);if(st!=='retained'&&st!=='partial')return 0;const fz=Math.max(0,Number(b.fianza)||0),R=st==='retained'?fz:Math.min(fz,Math.max(0,Number(b.fianzaRetainedAmount)||0)),C=_fzRc(b);
+  return Math.round(Math.max(0,C-Math.min(C,Math.max(0,R-_fzRetInc(b))))*100)/100;}
 // Fecha de una retención ya hecha (migración): el día en Madrid de fianzaReturnedAt (se escribe al cerrar la fianza); si falta, el de la devolución
 // (returnedAt) y, si tampoco, el fin del alquiler.
 function _fzRetFecha(b){
@@ -8870,7 +8873,7 @@ function submitEditBooking(id){
   }
   b.notes=(document.getElementById('rNotes')?.value||'').trim();
   b.deliveryPlace=(document.getElementById('rDelP')?.value||'').trim();b.returnPlace=(document.getElementById('rRetP')?.value||'').trim()||b.deliveryPlace;
-  {const _fz0=Number(b.fianza)||0;b.fianza=parseFloat(document.getElementById('rFianza')?.value||'0')||0;if(b.fianza!==_fz0)_fzRetSync(b);} // #195
+  {const _fz0=Number(b.fianza)||0,_cc0=_fzCc(b);b.fianza=parseFloat(document.getElementById('rFianza')?.value||'0')||0;if(b.fianza!==_fz0)_fzRetSync(b,'',_cc0);} // #195 · fix1b: con los cargos ya pagados (A8)
   b.kmStart=kmStart;b.kmEnd=kmEnd;
   const _pdEdit=parseFloat(document.getElementById('rPriceDay')?.value);if(!isNaN(_pdEdit)&&_pdEdit>0)b.priceDay=_pdEdit;
 
