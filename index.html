@@ -9168,37 +9168,6 @@ function submitRental(){
 
 // ═══════════════════════════════════════════════════════════ FINANCE TAB
 
-function syncBookingExtensions(){
-  let added=0;
-  V.forEach(function(v){
-    if(!v.finances)v.finances=[];
-    (v.bookings||[]).forEach(function(b){
-      (b.finance||[]).forEach(function(f){
-        if(f.type!=='income')return;
-        if(f._autoExtra)return;
-        // Check not already in v.finances for this booking+amount+month
-        const alreadyIn=(v.finances||[]).some(function(vf){
-          return vf.bookingId===b.id && vf._extension
-            && Math.abs(Number(vf.amount)-Number(f.amount))<0.01
-            && (vf.date||'').slice(0,7)===(f.date||'').slice(0,7);
-        });
-        if(alreadyIn)return;
-        if((b.financeIds||[]).includes(f.id))return;
-        v.finances.push({
-          id:uid(),type:'income',
-          date:f.date||todayStr(),
-          category:'Ampliación alquiler',
-          amount:Number(f.amount),
-          description:(f.concept||'Ampliación')+(b.clientName?' · '+b.clientName:'')+(v.plate?' · '+v.plate:''),
-          bookingId:b.id,_extension:true,_syncedFromBookingFinance:true
-        });
-        added++;
-      });
-    });
-  });
-  if(added>0){save();renderDetail(document.getElementById('PC'));alert('Sincronizadas '+added+' entradas de ampliaciones.');}
-  else alert('Las finanzas ya están al día. No hay entradas pendientes.');
-}
 function _bookingRealTotal(b){
   // Si cancelado → solo cuenta la penalización (ingreso o gasto)
   if(b.cancelled){
@@ -9376,7 +9345,6 @@ function renderFin(v){
       <button class="btn-sec" onclick="openVehicleRecurring('${escJs(v.id)}')">${ico('repeat')} Recurrentes</button>
       <button class="btn-sec" onclick="openReport('${escJs(v.id)}')">${ico('doc')} Informe</button>
     </div>
-    <button class="btn-txt" onclick="syncBookingExtensions()">${ico('repeat')} Sincronizar ampliaciones</button>
   </div>
   <div class="al-h"><h3>Este mes</h3><span class="q">${MON_ES[now.getMonth()]}</span></div>
   <div class="d-kpi fl-kpi" style="--c:2">
@@ -11415,7 +11383,9 @@ function _ivaBkParts(v,b){
   if(base.length)base.forEach(e=>push(e.date,e.amount,b));else push(b.startDate,b.amount,b);
   // ampliaciones: su prorrateo (_extension) va a la ampliación cuyo rango contiene la fecha
   const exts=fin.filter(x=>x.type==='income'&&isAmp(x)).map(x=>{const m=String(x.concept||'').match(/\((\d{4}-\d{2}-\d{2})\s*\S+\s*(\d{4}-\d{2}-\d{2})\)/);return{f:x,a:m?m[1]:'',z:m?m[2]:'',n:0};});
-  (v.finances||[]).filter(e=>e&&e.bookingId===b.id&&e._extension).forEach(e=>{
+  // Las copias del antiguo «Sincronizar ampliaciones» (_syncedFromBookingFinance, botón quitado el 13/12/2026) no cuentan, igual que en
+  // _getVehicleAllFinances: los datos guardados no se tocan
+  (v.finances||[]).filter(e=>e&&e.bookingId===b.id&&e._extension&&!e._syncedFromBookingFinance).forEach(e=>{
     const x=exts.find(t=>t.a&&String(e.date)>t.a&&String(e.date)<=t.z);
     if(x)x.n++;push(e.date,e.amount,x?x.f:b);
   });
@@ -14791,27 +14761,21 @@ function openNotifSettings(){
 }
 
 
-// ── MIGRATION: recalculate pro-rata for all existing bookings ─────────────
+// ── Mantenimiento: rehace el prorrateo mensual de todos los alquileres ─────────────
+// A2 (auditoría 13/12/2026): el mismo cálculo que el icono «Sincronizar finanzas» de cada alquiler (_syncBookingToVFinances): el importe base se reparte
+// hasta el fin original y cada ampliación en su tramo, así no se pierde ni se duplica ningún ingreso. Los cancelados no se tocan (su prorrateo no cuenta y
+// la penalización está en el alquiler). También quita las copias del antiguo «Sincronizar ampliaciones» de cada alquiler que rehace.
 function recalcAllBookings(){
   let count=0;
   V.forEach(v=>{
     (v.bookings||[]).forEach(b=>{
-      // Remove old finance entries linked to this booking
-      const oldIds=b.financeIds||(b.financeId?[b.financeId]:[]);
-      // Also remove any with bookingId matching
-      v.finances=(v.finances||[]).filter(f=>
-        !oldIds.includes(f.id) && f.bookingId!==b.id
-      );
-      // Recreate pro-rata entries
-      const fEntries=proRataEntries(b.startDate,b.endDate,b.amount,b.platform,b.notes||'',b.id);
-      fEntries.forEach(e=>v.finances.push(e));
-      b.financeIds=fEntries.map(e=>e.id);
-      b.financeId=b.financeIds[0]||null;
+      if(!b||b.cancelled||!safeDate(b.startDate)||!safeDate(b.endDate))return;
+      _syncBookingToVFinances(v,b);
       count++;
     });
   });
   save();
-  alert('Recalculados '+count+' alquileres con prorrateo mensual correcto.');
+  alert('Recalculados '+count+' alquileres con prorrateo mensual correcto (con sus ampliaciones; los cancelados no se tocan).');
   render();
 }
 
