@@ -126,7 +126,30 @@ def run():
     ctx,pg=abrir(br);J=pg.evaluate;W=pg.wait_for_timeout
     J("__fail=1e9;V[0].name='PRUEBA sin subir';save()");W(1500)
     J("doLogout()");W(300);pg.click('.btn-dang');W(300)
-    chk(J("__so")==1 and J("JSON.parse(localStorage.getItem('%s')).payload.vehicles[0].name"%KEY)=='PRUEBA sin subir','Cerrar sin subir: cierra y deja la copia local')
+    s=J("document.getElementById('SC').innerText")
+    chk(J("__so")==0 and 'Esa copia lleva datos de tus clientes' in s and 'se pierden para siempre' in s and 'Guardar copia y cerrar' in s and 'Borrar copia y cerrar' in s and 'Volver' in s,'A12 · Cerrar sin subir: pregunta si guardar o borrar la copia local y explica qué se pierde',s)
+    hs=J("[...document.querySelectorAll('#SC button')].map(b=>b.getBoundingClientRect().height)")
+    chk(all(h>=44 for h in hs),'A12 · Botones de 44 px como mínimo',hs)
+    pg.click('#SC .btn-sec');W(300)
+    chk('Subir y cerrar sesión' in J("document.getElementById('SC').innerText") and J("__so")==0,'A12 · «Volver» regresa a la hoja de cerrar sesión sin cerrar')
+    pg.click('.btn-dang');W(300);pg.click('#loKeep');W(300)
+    chk(J("__so")==1 and J("JSON.parse(localStorage.getItem('%s')).payload.vehicles[0].name"%KEY)=='PRUEBA sin subir','Cerrar sin subir → Guardar copia y cerrar: cierra y deja la copia local')
+    J("__AUTHCB(null)");W(300)
+    chk(J("JSON.parse(localStorage.getItem('%s')).payload.vehicles[0].name"%KEY)=='PRUEBA sin subir','…y la copia sigue tras cerrar la sesión')
+    ctx.close()
+    # A12 · Borrar copia y cerrar: también la _ant sin decidir; nada se vuelve a escribir al cerrar la sesión ni al ocultar la app
+    ctx,pg=abrir(br,pend(1,'demo','PRUEBA vieja'));J=pg.evaluate;W=pg.wait_for_timeout
+    J("_shTryClose()");W(200)
+    J("__fail=1e9;V[0].name='PRUEBA borrar';save()");W(1500)
+    chk(J("!!localStorage.getItem('%s')&&!!localStorage.getItem('%s_ant')"%(KEY,KEY)),'Antes: copia actual y _ant en el móvil')
+    J("doLogout()");W(300);pg.click('.btn-dang');W(300);pg.click('#loDrop');W(300)
+    chk(J("__so")==1 and J("localStorage.getItem('%s')"%KEY) is None and J("localStorage.getItem('%s_ant')"%KEY) is None,'Borrar copia y cerrar: cierra y borra las dos copias locales')
+    J("document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event('pagehide'))");J("__AUTHCB(null)");W(300)
+    chk(J("localStorage.getItem('%s')"%KEY) is None and J("localStorage.getItem('%s_ant')"%KEY) is None and J("_pendDrop")==False,'…ni al ocultar la app ni al cerrar la sesión se vuelven a escribir',[J("localStorage.getItem('%s')"%KEY)])
+    J("__AUTHCB({uid:'demo'})");W(2500)
+    chk('Hay cambios sin subir' not in J("document.getElementById('SC').innerText") and J("V[0].name")!='PRUEBA borrar','Al volver a entrar: sin hoja de cambios sin subir (los cambios borrados no vuelven)')
+    J("__fail=1e9;V[0].name='PRUEBA despues';save()");W(1500)
+    chk(J("JSON.parse(localStorage.getItem('%s')).payload.vehicles[0].name"%KEY)=='PRUEBA despues','…y la copia local vuelve a funcionar en la sesión nueva')
     ctx.close()
     # ── 6. F1 (QA #186): cerrar la hoja sin elegir no bloquea las copias nuevas ──
     ctx,pg=abrir(br,pend(1,'demo','PRUEBA vieja'));J=pg.evaluate;W=pg.wait_for_timeout

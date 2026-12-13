@@ -3,8 +3,11 @@
 <head>
 <meta charset="UTF-8"/>
 <!-- CSP por meta (GitHub Pages no manda cabecera). 'unsafe-inline' en script-src y style-src: la app usa cientos de onclick/oninput y scripts/estilos en línea;
-     no hay nonce porque habría que reescribirla. 'wasm-unsafe-eval' = onnxruntime (matrículas); blob: = service worker e import() del detector. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://*.googleapis.com wss://*.googleapis.com https://www.gstatic.com https://waygo-fleet.firebaseapp.com https://raw.githubusercontent.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self' blob:; frame-src 'self' https://waygo-fleet.firebaseapp.com; manifest-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'"/>
+     no hay nonce porque habría que reescribirla. 'wasm-unsafe-eval' = onnxruntime (matrículas); blob: = service worker e import() del detector.
+     A13 (auditoría 13/12/2026): las librerías externas, solo en su ruta exacta: Firebase 10.7.1 (gstatic), jsPDF y xlsx (cdnjs, ensureLib),
+     onnxruntime-web 1.31.1 (jsDelivr: se DESCARGA con fetch y se importa desde blob:, por eso va en connect-src y no en script-src) y
+     los precios de carburante (raw.githubusercontent.com, rama datos-carburantes). Si cambia una versión o una URL, cámbiala también aquí. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://www.gstatic.com/firebasejs/10.7.1/ https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://*.googleapis.com wss://*.googleapis.com https://www.gstatic.com https://waygo-fleet.firebaseapp.com https://raw.githubusercontent.com/ElRafaOriginal/DEIROS/datos-carburantes/ https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self' blob:; frame-src 'self' https://waygo-fleet.firebaseapp.com; manifest-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <meta name="theme-color" content="#0D0D0D"/>
 <meta name="mobile-web-app-capable" content="yes"/>
@@ -2329,10 +2332,27 @@ function _clTel(s){let t=String(s==null?'':s).replace(/\D/g,'').replace(/^00/,''
 function _clName(s){return String(s==null?'':s).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim().toUpperCase();}
 const _CL_ANON='Cliente anonimizado';
 function _clIsAnonName(s){return _clName(s)===_clName(_CL_ANON);}
-function _clAnonText(s,oldName){
-  s=String(s==null?'':s);const n=String(oldName==null?'':oldName).trim();
-  if(!n||n.length<3||!s)return s;
-  return s.split(n).join(_CL_ANON);
+// A11 (auditoría 13/12/2026): la supresión también limpia los textos libres. _clAnonFn(ficha) → {t,l}:
+//  t(texto): el nombre → «Cliente anonimizado»; DNI/NIE, teléfono (con o sin +34) y email → «(dato anonimizado)»; el domicilio → «Lugar anonimizado».
+//  Sin distinguir mayúsculas, acentos ni separadores (espacios, puntos, guiones, comas, barras) y solo palabras enteras.
+//  l(lugar): «Lugar anonimizado» si el lugar es su domicilio, lo contiene o es su principio (calle y número); si no, t(lugar).
+//  No se buscan: nombre de menos de 3 letras, DNI de menos de 5 caracteres, teléfono de menos de 6 cifras, domicilio de menos de 6.
+const _CL_ANON_DATO='(dato anonimizado)',_CL_ANON_LUGAR='Lugar anonimizado';
+function _clAnonFn(cl){
+  cl=cl||{};
+  const W='0-9a-zà-öø-ÿ',X=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const acc=ch=>({a:'[aáàâä]',e:'[eéèêë]',i:'[iíìîï]',o:'[oóòôö]',u:'[uúùûü]',n:'[nñ]',c:'[cç]'})[ch]||X(ch);
+  const al=s=>_clName(s).toLowerCase().replace(/[^0-9a-z]/g,''); // solo letras y cifras, sin acentos
+  const rx=core=>new RegExp('(^|[^'+W+'])('+core+')(?=[^'+W+']|$)','gi');
+  const R=[],ad=al(cl.address),nm=_clName(cl.name).toLowerCase().split(/[^0-9a-z]+/).filter(Boolean),dn=_clKey(cl.dni).toLowerCase(),tl=_clTel(cl.phone),em=String(cl.email||'').trim().toLowerCase();
+  if(ad.length>=6)R.push([rx(ad.split('').map(acc).join('[^'+W+']*')),_CL_ANON_LUGAR]);
+  if(nm.join('').length>=3)R.push([rx(nm.map(w=>w.split('').map(acc).join('')).join('[^'+W+']+')),_CL_ANON]);
+  if(dn.length>=5)R.push([rx(dn.split('').map(X).join('[\\s.\\-]*')),_CL_ANON_DATO]);
+  if(tl.length>=6)R.push([rx('(?:(?:\\+|00)\\s*34[\\s.\\-]*)?'+tl.split('').join('[\\s.\\-]*')),_CL_ANON_DATO]);
+  if(/^[^\s@]+@[^\s@]+$/.test(em))R.push([rx(X(em)),_CL_ANON_DATO]);
+  const t=s=>{let r=String(s==null?'':s);if(!r)return r;R.forEach(([re,v])=>{r=r.replace(re,(m,p)=>p+v);});return r;};
+  const l=s=>{const k=al(s);if(ad.length>=6&&k&&(k.includes(ad)||(k.length>=6&&ad.startsWith(k))))return _CL_ANON_LUGAR;return t(s);};
+  return {t:t,l:l};
 }
 function _clSame(k,a,b){return k==='phone'?_clTel(a)===_clTel(b):(k==='name'||k==='address'||k==='nationality')?_clName(a)===_clName(b):_clKey(a)===_clKey(b);}
 // Orden: ficha elegida (d.id) → ficha que ya tiene este alquiler (si no es claramente otra persona) → DNI → teléfono →
@@ -2672,39 +2692,89 @@ function submitEditClient(id){
   save();closeSheet();renderClientDetail(document.getElementById('PC'));
 }
 
-function deleteClient(id){
-  if(!confirm('¿Eliminar este cliente? Sus alquileres y cifras no se borrarán. Se anonimizarán los datos personales (nombre, DNI, teléfono y, si corresponde, el conductor adicional) en esos alquileres y presupuestos, y la ficha no reaparecerá.'))return;
-  const cl=CL.find(c=>c.id===id);if(!cl)return;
+// Anonimiza la ficha cl en un estado {vehicles,quotes,bizFinances,clients} (la memoria o una copia local sin subir), sin quitar la ficha.
+// Alquileres de los que es titular: nombre, teléfono y DNI fuera (como siempre) y sus datos quitados de las notas, los lugares de entrega
+// y devolución, el motivo de la fianza y los movimientos del alquiler (descripción, referencia y notas). Si es el conductor adicional: sus
+// datos de conductor (como siempre) y los mismos textos. Presupuestos suyos: nombre (como siempre) y notas. Devuelve los ids de los alquileres tocados.
+function _clAnonData(d,cl){
+  const id=cl.id,A=_clAnonFn(cl),CC=d.clients||[];
   const ids=new Set(cl.bookingIds||[]);
-  const dni=_clKey(cl.dni),tel=_clTel(cl.phone),nom=_clName(cl.name),oldName=String(cl.name||'').trim();
+  const dni=_clKey(cl.dni),tel=_clTel(cl.phone),nom=_clName(cl.name);
   const otherIds=new Set();
-  CL.forEach(c=>{if(c.id!==id)(c.bookingIds||[]).forEach(x=>otherIds.add(x));});
+  CC.forEach(c=>{if(c&&c.id!==id)(c.bookingIds||[]).forEach(x=>otherIds.add(x));});
   const esTitular=b=>ids.has(b.id)||!otherIds.has(b.id)&&((dni&&_clKey(b.clientDni)===dni)||(tel.length>=6&&_clTel(b.clientPhone)===tel&&(!dni||!_clKey(b.clientDni)||_clKey(b.clientDni)===dni))||(!dni&&!_clKey(b.clientDni)&&nom&&!_clIsAnonName(b.clientName)&&_clName(b.clientName)===nom));
   const esExtra=b=>(b.extraDriverId&&b.extraDriverId===id)||(dni&&_clKey(b.extraDriverDni)===dni);
-  const anonE=e=>{
-    if(!e||oldName.length<3)return;
-    if(e.description)e.description=_clAnonText(e.description,oldName);
-    if(e._bookingRef)e._bookingRef=_clAnonText(e._bookingRef,oldName);
-  };
+  const anonT=(o,ks,f)=>ks.forEach(k=>{if(typeof o[k]==='string'&&o[k])o[k]=f(o[k]);});
+  const anonE=e=>{if(e)anonT(e,['description','_bookingRef','notes'],A.t);};
   const anonFin=(list,bId)=>(list||[]).forEach(e=>{if(!e)return;const bid=e._bookingId||e.bookingId;if(bid&&bid!==bId)return;anonE(e);});
   const anonExtra=b=>{b.extraDriverName=_CL_ANON;b.extraDriverDni='';b.extraDriverLicense='';b.extraDriverLicenseExp='';b.extraDriverBirth='';b.extraDriverId='';};
-  const titIds=new Set();
-  V.forEach(v=>(v.bookings||[]).forEach(b=>{
+  const anonB=b=>{anonT(b,['notes','fianzaRetainedReason'],A.t);anonT(b,['deliveryPlace','returnPlace'],A.l);};
+  const titIds=new Set(),todos=new Set();
+  (d.vehicles||[]).forEach(v=>((v&&v.bookings)||[]).forEach(b=>{
+    if(!b)return;
     if(esTitular(b)){
-      titIds.add(b.id);
+      titIds.add(b.id);todos.add(b.id);
       b.clientName=_CL_ANON;b.clientPhone='';b.clientDni='';
       if(esExtra(b))anonExtra(b);
-      anonFin(b.finance,b.id);anonFin(b.finances,b.id);
-    }else if(esExtra(b))anonExtra(b);
+      anonB(b);anonFin(b.finance,b.id);anonFin(b.finances,b.id);
+    }else if(esExtra(b)){todos.add(b.id);anonExtra(b);anonB(b);}
   }));
-  V.forEach(v=>(v.finances||[]).forEach(e=>{const bid=e&&(e._bookingId||e.bookingId);if(bid&&titIds.has(bid))anonE(e);}));
-  (BF||[]).forEach(e=>{const bid=e&&(e._bookingId||e.bookingId);if(bid&&titIds.has(bid))anonE(e);});
-  (QT||[]).forEach(q=>{
+  (d.vehicles||[]).forEach(v=>((v&&v.finances)||[]).forEach(e=>{const bid=e&&(e._bookingId||e.bookingId);if(bid&&titIds.has(bid))anonE(e);}));
+  (d.bizFinances||[]).forEach(e=>{const bid=e&&(e._bookingId||e.bookingId);if(bid&&titIds.has(bid))anonE(e);});
+  (d.quotes||[]).forEach(q=>{
     if(!q)return;
-    if(q.clientId===id||(!q.clientId&&nom&&_clName(q.clientName)===nom&&!CL.some(c=>c.id!==id&&_clName(c.name)===nom))){q.clientName=_CL_ANON;q.clientId='';}
+    if(q.clientId===id||(!q.clientId&&nom&&_clName(q.clientName)===nom&&!CC.some(c=>c&&c.id!==id&&_clName(c.name)===nom))){q.clientName=_CL_ANON;q.clientId='';anonT(q,['notes'],A.t);}
   });
+  return todos;
+}
+// Copias locales de cambios sin subir de esta cuenta (deiros_pend_v1_<uid> y _ant, también su historial archivado): se anonimizan igual y
+// sin la ficha, conservando su fecha (la hoja «Hay cambios sin subir» las sigue ofreciendo). Es lo único que no se rehace al guardar.
+function _clAnonPend(cl){
+  if(!_uid)return;
+  [_pendKey(_uid),_pendAnt(_uid)].forEach(k=>{try{
+    const o=_pendParse(localStorage.getItem(k),_uid);if(!o)return;
+    const p=o.payload;
+    _clAnonData(p,cl);
+    if(o.arch&&typeof o.arch==='object')Object.keys(o.arch).forEach(y=>{const a=o.arch[y];if(a&&typeof a==='object')_clAnonData({vehicles:a.vehicles,quotes:a.quotes,bizFinances:a.bizFinances,clients:p.clients},cl);});
+    if(Array.isArray(p.clients))p.clients=p.clients.filter(c=>!(c&&c.id===cl.id));
+    localStorage.setItem(k,JSON.stringify(o));
+    if(_pendCur&&_pendCur.uid===_uid&&_pendCur.at===o.at)_pendCur=o; // la hoja recupera o descarga la copia ya anonimizada
+  }catch(e){}});
+}
+// Actas de entrega y devolución de esos alquileres (users/{uid}/actas): lugar, nota y notas de las fotos, con las mismas reglas.
+// Se reescribe el acta de siempre con _fxSaveActa (cola del móvil; sube sola). Manda la copia del móvil si tiene cambios sin subir;
+// si no, la de la nube. Sin conexión (no se puede leer la nube) se avisa: esas actas conservan su lugar y su nota.
+async function _clAnonActas(bids,A){
+  if(!_uid||!bids.length)return;
+  const ids=[],L={};let n=0,fail=false;
+  bids.forEach(b=>['entrega','devolucion'].forEach(f=>ids.push(_fxAid(b,f))));
+  for(const id of ids){try{if(await _fxGet('q',_uid+'|a:'+id)){const a=_fx.A[id]||await _fxGet('acta',_uid+'|'+id);if(a)L[id]=a;}}catch(e){}}
+  const nube=ids.filter(id=>!L[id]);
+  for(let i=0;i<nube.length;i+=30){
+    try{const s=await _fxT(db.collection('users').doc(_uid).collection('actas').where(firebase.firestore.FieldPath.documentId(),'in',nube.slice(i,i+30)).get(),20000);s.docs.forEach(x=>{L[x.id]=x.data()||null;});}
+    catch(e){_fxErr(e);fail=true;}
+  }
+  for(const id of Object.keys(L)){
+    const a=L[id];if(!a||!a.bid||!a.fase)continue;
+    let ch=0;
+    const f1=(o,k,f)=>{if(o&&typeof o[k]==='string'&&o[k]){const r=f(o[k]);if(r!==o[k]){o[k]=r;ch++;}}};
+    f1(a,'lugar',A.l);f1(a,'nota',A.t);
+    if(!Array.isArray(a.fotos))a.fotos=[];
+    a.fotos.forEach(f=>f1(f,'nota',A.t));
+    if(ch){try{await _fxSaveActa(a);n++;}catch(e){fail=true;}}
+  }
+  if(n){_fxKick(true);_fxRepaint();}
+  if(fail)_saveToast('No se han podido revisar todas las actas de entrega y devolución de ese cliente (sin conexión). Las que faltan conservan su lugar y su nota.','w');
+}
+function deleteClient(id){
+  const off=navigator.onLine===false;
+  if(!confirm('¿Eliminar este cliente? Sus alquileres y cifras no se borrarán. Se anonimizarán sus datos personales (nombre, DNI, teléfono, email, domicilio y, si corresponde, el conductor adicional) en esos alquileres y presupuestos, también en las notas, los lugares de entrega y devolución y las actas de entrega y devolución, y la ficha no reaparecerá.'+(off?'\n\nSin conexión: las actas de entrega y devolución que no se puedan leer de la nube no se anonimizarán y conservarán su lugar y su nota.':'')))return;
+  const cl=CL.find(c=>c.id===id);if(!cl)return;
+  const bids=_clAnonData({vehicles:V,quotes:QT,bizFinances:BF,clients:CL},cl);
   CL=CL.filter(c=>c.id!==id);
+  _clAnonPend(cl);
   save();renderClientsBody();
+  _clAnonActas([...bids],_clAnonFn(cl)).catch(e=>console.warn('[clientes]',e));
 }
 
 // ═══════════════════════════════════════════════════════════ ANALYTICS
@@ -6765,7 +6835,7 @@ function _saveReset(){
 }
 // Copia local del último estado no subido (se recupera al volver a abrir la app con la misma cuenta). Una clave por cuenta.
 function _pendWrite(){
-  if(!_uid||!_loadedOK)return;
+  if(!_uid||!_loadedOK||_pendDrop)return; // A12: «Borrar copia y cerrar» en curso
   try{
     const k=_pendKey(_uid);
     // F1: si hay una copia anterior sin decidir (hoja cerrada sin elegir), se aparta y la edición nueva, más reciente, va encima
@@ -14965,8 +15035,22 @@ document.addEventListener('DOMContentLoaded',()=>{
   });
 });
 
-function _doSignOut(){closeSheet();if(_coSigningOut)return;_coThenSignOut();}
+// A12: drop=true borra de este móvil las copias de cambios sin subir (con datos de clientes) al cerrar sesión (ver onAuthStateChanged).
+let _pendDrop=false;
+function _doSignOut(drop){_pendDrop=!!drop;closeSheet();if(_coSigningOut)return;Promise.resolve(_coThenSignOut()).catch(()=>{_pendDrop=false;});}
 function _logoutPending(){return _dirty||_saveInFlight||!!_pendRead();}
+function _logoutNoUpload(){
+  openSheet(`<div class="stitle">Cerrar sin subir</div>
+    <div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:20px">Los cambios que no se han subido quedan guardados en este móvil para no perderlos. Esa copia lleva datos de tus clientes (nombres, DNI, teléfonos…).<br><br><b>Guardar copia y cerrar:</b> al volver a entrar con esta cuenta podrás recuperarlos o descargarlos.<br><b>Borrar copia y cerrar:</b> se borran de este móvil y esos cambios se pierden para siempre. Lo que ya está en la nube no cambia.</div>
+    <button id="loKeep" class="btn-pri" onclick="_doSignOut()" style="margin-bottom:10px">Guardar copia y cerrar</button>
+    <button id="loDrop" class="btn-dang" onclick="_logoutDrop()" style="margin-bottom:10px">Borrar copia y cerrar</button>
+    <button class="btn-sec" onclick="doLogout()" style="width:100%">Volver</button>`);
+}
+function _logoutDrop(){
+  if(!confirm('¿Borrar de este móvil los cambios sin subir? Se perderán para siempre y no se podrán recuperar.'))return;
+  _doSignOut(true);
+  try{if(_uid)[_pendKey(_uid),_pendAnt(_uid)].forEach(k=>localStorage.removeItem(k));}catch(e){}
+}
 async function _logoutUpload(){
   const b=document.getElementById('loUp'),m=document.getElementById('loMsg');
   if(!b||b.disabled)return;
@@ -14991,7 +15075,7 @@ function doLogout(){
     <div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:20px">Hay cambios que todavía no se han subido a la nube. Si cierras sesión ahora, no se subirán.</div>
     <div id="loMsg" role="alert" style="font-size:13px;color:var(--danger-text);line-height:1.5;margin-bottom:10px"></div>
     <button id="loUp" class="btn-pri" onclick="_logoutUpload()" style="margin-bottom:10px">Subir y cerrar sesión</button>
-    <button class="btn-dang" onclick="_doSignOut()" style="margin-bottom:10px">Cerrar sin subir</button>
+    <button class="btn-dang" onclick="_logoutNoUpload()" style="margin-bottom:10px">Cerrar sin subir</button>
     <button class="btn-sec" onclick="closeSheet()" style="width:100%">Cancelar</button>`);
     return;
   }
@@ -16243,6 +16327,7 @@ auth.onAuthStateChanged(async user=>{
     _saveBlocked=false;
     _saveQueued=null;
     const _left=_uid;
+    if(_pendDrop){if(_left)try{[_pendKey(_left),_pendAnt(_left)].forEach(k=>localStorage.removeItem(k));}catch(e){}_pendDrop=false;} // A12: «Borrar copia y cerrar»
     _coParkLegacy(); // lo heredado de main no se borra al cerrar sesión
     if(_left){
       const _L=_coRaw(),_keep=_coDirty||_coUnread||_coPendGet(_left);
