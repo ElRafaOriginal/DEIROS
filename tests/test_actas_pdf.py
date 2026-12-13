@@ -118,7 +118,7 @@ with sync_playwright() as p:
                 if SHOTS:
                     for pn in (1,2):subprocess.run(['pdftoppm','-r','110','-png','-f',str(pn),'-l',str(pn),'-singlefile',path,os.path.join(SHOTS,f'acta-{fase}-p{pn}')])
             if bid=='b21' and dev:
-                ok('b21 devolución: «Sin cargos…» y «FIANZA 200,00 €: DEVUELTA»','Sin cargos de km ni de combustible.' in t and 'FIANZA 200,00 €: DEVUELTA' in t and 'sin exceso' in t,t[:0])
+                ok('b21 devolución: «Sin cargos…» y «FIANZA 200,00 €: DEVUELTA»','Sin cargos de la devolución.' in t and 'FIANZA 200,00 €: DEVUELTA' in t and 'sin exceso' in t,t[:0])
             if bid=='b20' and dev:ok('b20 devolución sin fotos: sello «ESTADO DE LLEGADA» y «SIN FIANZA»','ESTADO DE LLEGADA' in t and 'SIN FIANZA' in t)
     ok('Generar no escribe nada en la nube (ni actas ni fotos)',pg.evaluate("window.__FSOPS.filter(p=>/actas/.test(p)).length")==0,pg.evaluate("window.__FSOPS.slice(0,5)"))
     ok('data/main sin cambios tras generar las 6 actas',pg.evaluate("JSON.stringify(window.__FS['users/demo/data/main'])")==M0)

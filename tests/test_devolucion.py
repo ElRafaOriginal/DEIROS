@@ -45,7 +45,8 @@ window.__CF=[];window.__CFans=false;window.confirm=m=>{__CF.push(String(m));retu
 // Registrar devolución con los mismos pasos en main y en la copia: km, combustible «Lleno» y los importes de cargo escritos
 window.__ret=(bid,kmAmt,fuAmt)=>{for(const v of V)if((v.bookings||[]).some(b=>b.id===bid))openV(v.id);openReturnModal(bid);const g=id=>document.getElementById(id),ev=e=>e.dispatchEvent(new Event('input',{bubbles:true}));
   g('retKm').value='10500';ev(g('retKm'));document.querySelector('.al-fu[data-for="retFuel"] button[data-v="Lleno (100%)"]').click();
-  g('retKmAmt').value=String(kmAmt);ev(g('retKmAmt'));g('retFuelAmt').value=String(fuAmt);ev(g('retFuelAmt'));};
+  g('retKmAmt').value=String(kmAmt);ev(g('retKmAmt'));g('retFuelAmt').value=String(fuAmt);ev(g('retFuelAmt'));
+  const lh=document.getElementById('retLateH');if(lh){lh.value='0';_retLateAmtSync();}};
 return true;})()
 """
 SNAP="id=>{for(const v of V){const b=(v.bookings||[]).find(x=>x.id===id);if(b)return {rec:b.abonoReserva,cob:b.cobrado,paid:b.paid,ret:b.returned,del:b.delivered,st:b.fianzaStatus,amt:b.fianzaRetainedAmount,why:b.fianzaRetainedReason,at:!!b.fianzaReturnedAt,rc:(b.finance||[]).filter(f=>f._returnCharge).map(f=>[f.concept,f.amount]),falta:_bkCobro(b).falta,cst:_bkCobro(b).st};}}"
