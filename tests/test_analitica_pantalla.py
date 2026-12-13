@@ -111,7 +111,7 @@ with H.playwright() as p:
     chk(cmp[3]==['Beneficio neto','165 €','150 €','—'],'«Gestión»: comparativa 165 / 150 € y «—» en nov 2025 (sin actividad)',cmp[3] if len(cmp)>3 else cmp)
     J("_analyticsOwnership='';nav('analytics')")
     # ── 10. Período recordado en este móvil; tocar un coche abre su ficha ──
-    J("setAnalyticsPeriod('ano')");pg.reload();pg.wait_for_timeout(1500);J(SCEN);J("nav('analytics')");pg.wait_for_timeout(300)
+    J("setAnalyticsPeriod('ano')");H.recargar(pg,['deiros_anPer']);J(SCEN);J("nav('analytics')");pg.wait_for_timeout(300)  # A15: espera a la carga y repone deiros_anPer
     chk(J("_analyticsPer")=='ano' and J("document.querySelector('.an-per [aria-pressed=true]').textContent.trim()")=='Año','El período elegido se recuerda al volver a abrir la app')
     J("setAnalyticsPeriod('mes')")
     pg.locator('.an-car').first.click();pg.wait_for_timeout(300)
