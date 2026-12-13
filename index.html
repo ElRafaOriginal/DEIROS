@@ -3532,13 +3532,13 @@ function openExtendBooking(bookingId){
   // #153 Precio/día sugerido = el de este alquiler: (importe base + ampliaciones anteriores) ÷ días cobrados hasta hoy, con el mismo criterio que calcRentalPrice;
   // sin importe, la tarifa por defecto del alta (30 € turismo, 45 € furgoneta). En Amovens/Getaround/otra plataforma no se rellena: se escribe lo que paga la plataforma.
   const _oT=safeTime(_bb.endTime);
-  const _base0=Number(_bb.amount||0)+(_bb.finance||[]).filter(f=>f&&f.type==='income'&&String(f.concept||'').startsWith('Ampliaci')).reduce((s,f)=>s+Number(f.amount||0),0);
+  const _base0=Number(_bb.amount||0)+(_bb.finance||[]).filter(f=>f&&f.type==='income'&&String(f.concept||'').startsWith('Ampliaci')).reduce((s,f)=>s+Number(f.amount||0)-_ampEx(f).tot,0); // A7: sin los extras por día de ampliaciones anteriores
   const _u0=safeDate(_bb.startDate)&&safeDate(origEnd)?_extUnits(_bb.startDate,safeTime(_bb.startTime),origEnd,_oT).u:0;
   const _sugPd=_base0>0&&_u0>0?Math.round(_base0/_u0*100)/100:(String(_bv.vehicle_type||'turismo').startsWith('l')?45:30);
   const _isPlat=!!_bb.platform&&_platK(_bb.platform)!=='sinapp';
   const _platL=_isPlat?(PLATS[_bb.platform]?PLATS[_bb.platform].label:String(_bb.platform)):'';
   const _sugS=_sugPd.toFixed(2).replace('.',',');
-  window._extCtx={cur:_curTotal,origEnd,oT:_oT};window._extLast='pd';window._extErr='';
+  window._extCtx={cur:_curTotal,origEnd,oT:_oT,b:_bb,v:_bv};window._extLast='pd';window._extErr='';window._extEx=null; // A7: b y v para los extras por día
   const _fmtE=n=>new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(n||0);
 
   openSheet('<div class="stitle">Ampliar alquiler</div>'
@@ -3569,6 +3569,35 @@ function openExtendBooking(bookingId){
   _extUpdateCalc();
 }
 
+// ── A7 (Rafael, 13/12/2026): al ampliar, los extras por día del alquiler se cobran por los días añadidos (en la misma «Ampliación», sin campos nuevos) ──
+// Precio por día de los extras «por día» (los de _calcExtrasTotal con importe = precio × días; conductor adicional con su escala). Los fijos no cambian al ampliar.
+const EX_DIA={exConductorAdicional:14.99,exProteccionDeiros:9.99,exCargadorUniversal:2.99,exPackOcio:4.99};
+const EX_DIA_FURG={exSeparadorCarga:14.99,exRevestimientoSuelo:9.99,exCorreasCinchas:4.99,exRampaCarga:9.99,exFajaGuantes:4.99,exCajaHerramientas:4.99,exCarretillaPlegable:4.99,exEstantesInteriores:14.99,exSeguroMercancias:9.99};
+function _exDiaAmt(id,d,isFurg){
+  const p=EX_DIA[id]!=null?EX_DIA[id]:(isFurg&&EX_DIA_FURG[id]!=null?EX_DIA_FURG[id]:null);if(p==null||!(d>0))return null;
+  if(id==='exConductorAdicional')return Math.round(Math.round(p*Math.min(2,1+Math.max(0,(d-1)/14))*100)/100*d*100)/100;
+  return Math.round(p*d*100)/100;
+}
+// Extras por día de una ampliación (fin anterior oE/oT → nuevo fin nE/nT): por cada extra por día del alquiler (b.extras), lo que cuesta del inicio al nuevo fin
+// menos lo que costaba hasta el fin anterior, con los días de _rentDays (#199). Amovens/Getaround/otra plataforma: ninguno. Etiqueta sin el «×Nd» del alta.
+function _extExtras(b,v,oE,oT,nE,nT){
+  const out={items:[],tot:0};if(!b||!v||!safeDate(b.startDate)||!safeDate(oE)||!safeDate(nE)||nE<=oE)return out;
+  if(b.platform&&_platK(b.platform)!=='sinapp')return out;
+  const isF=String(v.vehicle_type||'').startsWith('l'),st=safeTime(b.startTime),hh=!!(st&&oT&&nT);
+  const d0=_rentDaysU(_rentDays(b.startDate,hh?st:'',oE,hh?oT:'')),d1=_rentDaysU(_rentDays(b.startDate,hh?st:'',nE,hh?nT:''));
+  (Array.isArray(b.extras)?b.extras:[]).forEach(e=>{if(!e)return;const a0=_exDiaAmt(e.id,d0,isF),a1=_exDiaAmt(e.id,d1,isF);if(a0==null||a1==null)return;
+    const a=Math.round((a1-a0)*100)/100;if(a>0){out.items.push({label:String(e.label||'Extra').replace(/\s*×[\d.,]+d$/,''),amt:a});out.tot=Math.round((out.tot+a)*100)/100;}});
+  return out;
+}
+// En la nota de la ampliación (texto de siempre): « · Extras por día: Protección Deiros (franquicia 350€) 19,98 €; Pack Ocio 9,98 €». _ampEx la lee (recibo, anexo, precio/día).
+const _AMP_EX=' · Extras por día: ';
+function _ampExTxt(x){return x&&x.items&&x.items.length?(_AMP_EX+x.items.map(i=>String(i.label).replace(/;/g,',')+' '+fmtF(i.amt)).join('; ')).replace(/[\u00a0\u202f]/g,' '):'';}
+function _ampEx(f){
+  const out={items:[],tot:0},s=String(f&&f.notes||''),k=s.indexOf(_AMP_EX);if(k<0)return out;
+  s.slice(k+_AMP_EX.length).split(_AMP_SC)[0].split(' · ')[0].split('; ').forEach(t=>{const m=/^(.*\S)\s+(\d{1,3}(?:\.\d{3})*,\d{2}) €$/.exec(t.trim());
+    if(m){const a=Number(m[2].replace(/\./g,'').replace(',','.'));out.items.push({label:m[1],amt:a});out.tot=Math.round((out.tot+a)*100)/100;}});
+  return out;
+}
 // #153 Días cobrables entre dos fechas+horas con el criterio de calcRentalPrice (horas de reloj, #150): cada 24 h = 1 día;
 // horas sueltas: desde 6 h, un día más; menos de 6 h, a 1/6 del precio/día cada hora. Sin horas: daysBetween. u = días equivalentes.
 function _extUnits(sd,st,ed,et){const r=calcRentalPrice(sd,st&&et?st:'',ed,st&&et?et:'',0);return {u:r.extraHours>=6?r.chargeDays:r.fullDays+r.extraHours/6,full:r.fullDays,h:r.extraHours,charge:r.chargeDays};}
@@ -3595,18 +3624,20 @@ function _extUpdateCalc(){
     const sub='Hasta el '+fmtDMY(nE)+(et?' a las '+et:''); // #153: limpio, sin explicar el cálculo
     dBox.className='ex-dias';dBox.innerHTML='<b>'+esc(big)+'</b><span>'+esc(sub)+'</span>';
   }
-  // Precio/día ⇄ diferencia: la última que se ha escrito manda; la otra se calcula (borde discontinuo)
+  const X=u&&!err?_extExtras(c.b,c.v,c.origEnd,c.oT,nE,et):{items:[],tot:0};window._extEx=X; // A7: extras por día de los días añadidos
+  // Precio/día ⇄ diferencia: la última que se ha escrito manda; la otra se calcula (borde discontinuo). A7: diferencia = alquiler (precio/día) + extras por día
   const last=window._extLast==='diff'?'diff':'pd',src=last==='pd'?pdI:dfI,dst=last==='pd'?dfI:pdI;
   src.classList.remove('ex-calc');dst.classList.add('ex-calc');
   const v=_extNum(src.value);let diff=0;
   if(v!==null&&!(v>=0)){
     err=(last==='pd'?'El precio/día':'La diferencia')+' debe ser un número positivo (por ejemplo 25,50).';dst.value='';
   } else if(last==='pd'){
-    diff=v===null||!u?0:R2(calcRentalPrice(c.origEnd,c.oT,nE,et,v).total);
+    diff=v===null||!u?0:R2(calcRentalPrice(c.origEnd,c.oT,nE,et,v).total+X.tot);
     dfI.value=v===null||!u?'':f2(diff);
   } else {
     diff=v===null?0:R2(v);
-    pdI.value=v===null||!u?'':f2(diff/u);
+    if(v!==null&&u&&diff<X.tot)err='La diferencia no cubre los extras por día ('+fE(X.tot)+').';
+    pdI.value=v===null||!u||diff<X.tot?'':f2((diff-X.tot)/u);
   }
   const uS=String(R2(u)).replace('.',',');
   if(lk)lk.textContent=''; // #153: sin explicaciones de cálculo (Rafael)
@@ -3616,6 +3647,7 @@ function _extUpdateCalc(){
   tot.value=diff>0?String(nt):'';
   box.innerHTML='<span class="q">Total del alquiler</span>'
     +'<div class="d-n n2">'+esc(_dS[0].replace(/\./g,''))+'<small>'+esc(_dS.length>1?','+_dS.slice(1).join(','):'')+'</small></div>'
+    +(X.items.length&&!err?'<p class="d-hint ex-xd">'+esc('Incluye extras por día: '+X.items.map(i=>i.label+' '+fE(i.amt)).join(' · '))+'</p>':'')
     +(err&&(u||(nE&&nE<c.origEnd))?'<p class="d-hint err">'+ico('alert')+' '+esc(err)+'</p>':'');
   if(okB)okB.disabled=!!err;
   window._extErr=err;
@@ -3666,7 +3698,7 @@ function _confirmExtend(){
       id:uid(),type:'income',
       concept:'Ampliación alquiler ('+origEnd+' → '+newEnd+')',
       amount:extraPrice,date:today,
-      notes:'Total anterior: '+curTotal+'€ · Nuevo total: '+newTotalRaw+'€'+(_c0.fz>0&&_c0.rec>_c0.cub?_AMP_SC:'')
+      notes:'Total anterior: '+curTotal+'€ · Nuevo total: '+newTotalRaw+'€'+_ampExTxt(window._extEx&&window._extEx.tot<=extraPrice?window._extEx:null)+(_c0.fz>0&&_c0.rec>_c0.cub?_AMP_SC:'')
     });
     if(_extPay)_bb.finance[_bb.finance.length-1].payMethod=_extPay;
   }
@@ -5662,7 +5694,9 @@ const _plCob=(!_isCanc&&_cb.plat&&_cb.st==='pen')?'LO COBRA '+_cb.plat.toUpperCa
     _pdfExts.forEach(ex=>{
       const m=/(\d{4}-\d{2}-\d{2})\s*[→\-]\s*(\d{4}-\d{2}-\d{2})/.exec(ex.concept||'');
       const d=m?daysBetween(m[1],m[2]):0;
-      row('Ampliación'+(d?' ('+d+' día'+(d!==1?'s':'')+')':''),fmtM(Number(ex.amount||0)),'—','—');
+      const _ax=_ampEx(ex); // A7: los extras por día de la ampliación, en sus filas
+      row('Ampliación'+(d?' ('+d+' día'+(d!==1?'s':'')+')':''),fmtM(Math.round((Number(ex.amount||0)-_ax.tot)*100)/100),'—','—');
+      _ax.items.forEach(i=>row('+ '+i.label+' (ampliación)',fmtM(i.amt),'—','—'));
     });
   }
 
@@ -5809,7 +5843,9 @@ let y=_pdfTitle(doc,PDFS.TOP,'Anexo','AMPLIACIÓN');
   tableRow('Duración total',durOrig,durNew+' (+'+durExt+')',true);
   if(d.curTotal>0||d.newTotal>0){
     tableRow('Importe alquiler',fE(d.curTotal),fE(d.newTotal),true);
-    tableRow('Ampliación (adicional)','—',fE(d.extraPrice),false);
+    const _ax=_ampEx(_amp); // A7: extras por día de esta ampliación
+    tableRow('Ampliación (adicional)','—',fE(Math.round((d.extraPrice-_ax.tot)*100)/100),false);
+    _ax.items.forEach(i=>tableRow('+ '+i.label.replace(/\s*\(.*\)$/,''),'—',fE(i.amt),false));
   }
   y+=3;
 
