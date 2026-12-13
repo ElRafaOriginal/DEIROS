@@ -3802,6 +3802,19 @@ function _kmPrepagoOf(b){
   if(m)return parseInt(m[1])||0;
   return ex?Math.round((Number(ex.amount)||0)/0.15):0;
 }
+// Km incluidos de un alquiler hasta el fin vigente (una ampliación ya lo ha movido) o hasta el fin dado (ed, et): la misma regla de
+// «Registrar devolución» (openReturnModal) y del acta (_actaKmInc). null = ilimitados. Se calcula al vuelo: no se guarda nada.
+function _bkKmInc(v,b,ed,et){
+  const ex=Array.isArray(b&&b.extras)?b.extras:[],has=id=>ex.some(e=>e&&e.id===id);
+  if(b.kmIlimitados||has('exKmIlimitados'))return null;
+  const isF=String((v&&v.vehicle_type)||'turismo').startsWith('l');
+  return calcKmIncExacto(b.startDate,safeTime(b.startTime),ed===undefined?b.endDate:ed,safeTime(et===undefined?b.endTime:et),isF)
+    +(Number(b.kmContracted)||0)+(has('exBolsa1000')?1000:0)+(has('exBolsa500')?500:0)+(has('exBolsa200')?200:0)+_kmPrepagoOf(b);
+}
+// Solo Sin app (Rafael, 13/12/2026): en Amovens y Getaround no se muestran los km incluidos
+function _bkKmShow(b){return !!b&&!b.cancelled&&!['amovens','getaround'].includes(_platK(b.platform));}
+// «1.050 km»: punto de miles también con 4 cifras (toLocaleString('es-ES') deja «1050»)
+function _kmTxt(n){return String(Math.round(Number(n)||0)).replace(/\B(?=(\d{3})+(?!\d))/g,'.')+' km';}
 function openReturnModal(bookingId){
   let _bv=null,_bb=null;
   V.forEach(v=>{(v.bookings||[]).forEach(b=>{if(b.id===bookingId){_bv=v;_bb=b;}});});
@@ -5910,6 +5923,9 @@ let y=_pdfTitle(doc,PDFS.TOP,'Anexo','AMPLIACIÓN');
   tableRow('Fecha fin',fmtDate(d.origEnd),fmtDate(d.newEnd),true);
   if(_bb.endTime||d.newTime){tableRow('Hora devolución',_bb.endTime||'—',d.newTime||_bb.endTime||'—',false);}
   tableRow('Duración total',durOrig,durNew+' (+'+durExt+')',true);
+  if(_bkKmShow(_bb)){const _k0=_bkKmInc(_bv,_bb,d.origEnd,_bb.endTime),_k1=_bkKmInc(_bv,_bb,d.newEnd,_nT); // km incluidos antes y después (mismas horas que «Duración total»)
+   if(_k1===null)tableRow('Km incluidos','Ilimitados','Ilimitados',false);
+   else tableRow('Km incluidos',_kmTxt(_k0),_kmTxt(_k1)+(_k1>_k0?' (+'+_kmTxt(_k1-_k0)+')':''),_k1>_k0);}
   if(d.curTotal>0||d.newTotal>0){
     tableRow('Importe alquiler',fE(d.curTotal),fE(d.newTotal),true);
     const _ax=_ampEx(_amp); // A7: extras por día de esta ampliación
@@ -5933,14 +5949,14 @@ let y=_pdfTitle(doc,PDFS.TOP,'Anexo','AMPLIACIÓN');
   const clauses=[
     'Las partes acuerdan ampliar el periodo de alquiler establecido en el contrato original referenciado por el vehículo '+_vDesc+' (matrícula '+(_bv.plate||'—')+'), extendiéndose la fecha de devolución hasta el '+fmtDate(d.newEnd)+(d.newTime?' a las '+d.newTime:'')+', siendo la nueva duración total de '+durNew+'.',
     d.extraPrice>0?'El arrendatario abonará en concepto de ampliación la cantidad de '+fE(d.extraPrice)+', quedando el importe total del alquiler en '+fE(d.newTotal)+'. El pago se realizará en las mismas condiciones pactadas en el contrato original.':'La ampliación del periodo no conlleva coste económico adicional.',
-    'Todas las demás condiciones del contrato original (franquicia, kilómetros incluidos, seguros, garantías y penalizaciones) permanecen vigentes e inalteradas durante el periodo ampliado.',
+    'Todas las demás condiciones del contrato original (franquicia, seguros, garantías y penalizaciones) permanecen vigentes e inalteradas durante el periodo ampliado. Los kilómetros incluidos se recalculan para la nueva duración con la misma regla del contrato, según la tabla anterior.',
   ];
   doc.setFontSize(7.5);doc.setFont('helvetica','normal');doc.setTextColor(...INK);
   clauses.forEach((cl,i)=>{
     const ls=doc.splitTextToSize((i+1)+'. '+cl,R-L);
     doc.text(ls,L,y);y+=ls.length*4.2+2;
   });
-  y+=8;
+  y+=6.5; // 1,5 mm menos que antes: la fila «Km incluidos» y la frase de la cláusula 3 hacen que las firmas sigan en la página 1
 
   // ── 05 Firmas ─────────────────────────────────────────────────────────────
   if(y+34>PDFS.BOT){doc.addPage();y=PDFS.TOP+4;}
@@ -8329,7 +8345,7 @@ function renderCal(v){
         else{col='var(--green)';lbl=(ico('car')+' En curso');}
       }
       const total=_bookingClientTotal(b);
-      const kmInfo=b.kmStart&&b.kmEnd?Math.abs((b.kmEnd||0)-(b.kmStart||0)).toLocaleString('es-ES')+' km':'';
+      const kmInfo=b.kmStart&&b.kmEnd?_kmTxt(Math.abs((b.kmEnd||0)-(b.kmStart||0))):'';
       const multiMonth=b.startDate.slice(0,7)!==b.endDate.slice(0,7);
       const bId=b.id, bSd=b.startDate;
       listHtml+=
@@ -8348,7 +8364,11 @@ function renderCal(v){
             (_cb.st==='cob'?(ico('coins')+' Cobrado'):(ico('coins')+' Cobrar'))+'</button>'+
         '</div>'+
         // Km, fianza y cobros: líneas mono finas
-        (kmInfo?('<div class="fl-bl"><span>'+ico('odometer')+' ')+kmInfo+' recorridos</span></div>':'')+
+        // Km incluidos (al vuelo, hasta el fin vigente: con las ampliaciones; solo Sin app) y, con km de vuelta, los recorridos
+        (()=>{const _ki=_bkKmShow(b)?_bkKmInc(v,b):undefined;
+          const _inc=_ki===undefined?'':_ki===null?'<span>'+ico('infinity')+' Km ilimitados</span>':'<span>'+ico('odometer')+' '+_kmTxt(_ki)+' incl.</span>';
+          const _rec=kmInfo?'<span>'+(_inc?'':ico('odometer')+' ')+kmInfo+' recorridos</span>':'';
+          return _inc||_rec?'<div class="fl-bl fl-km">'+_inc+_rec+'</div>':'';})()+
         (()=>{
           const _ab=Number(b.abonoReserva||0);
           const _fi=Number(b.fianza||0);
@@ -8455,6 +8475,7 @@ function showBooking(k,_overrideId){
       ${_hasKm?`<div>Km entrega<b>${b.kmStart?esc(Number(b.kmStart).toLocaleString('es-ES')+' km'):'—'}</b></div>
       ${b.kmEnd?`<div>Km devolución<b>${esc(Number(b.kmEnd).toLocaleString('es-ES')+' km')}</b></div>`:''}
       ${(b.kmStart&&b.kmEnd)?`<div>Recorridos<b>${(b.kmEnd-b.kmStart).toLocaleString('es-ES')} km</b></div>`:''}`:''}
+      ${!_bkKmShow(b)?'':(()=>{const k=_bkKmInc(v,b),am=(b.finance||[]).some(f=>f&&f.type==='income'&&String(f.concept||'').startsWith('Ampliaci'));return '<div class="w2">Km incluidos<b>'+(k===null?'Ilimitados':esc(_kmTxt(k)))+'</b>'+(am&&k!==null?'<span class="dh-sub">con la ampliación</span>':'')+'</div>';})()}
     </div>
     ${b.notes?`<p class="d-note al-nt">${esc(b.notes)}</p>`:''}
     <div class="d-tot al-tot">
