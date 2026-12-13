@@ -3447,7 +3447,7 @@ function toggleReturn(bookingId){
   V.forEach(v=>{(v.bookings||[]).forEach(b=>{if(b.id===bookingId){_bv=v;_bb=b;}});});
   if(!_bv||!_bb)return;
   if(_bb.returned){const _rc=(Array.isArray(_bb.finance)?_bb.finance:[]).filter(f=>f&&f._returnCharge&&Number(f.amount)>0); // #136: confirmar antes de deshacer; dice qué cargos se borran
-    if(!confirm('¿Deshacer «Devuelto»?\n\n'+(_rc.length?'Se borrarán los cargos de la devolución: '+_rc.map(f=>(f.concept||'Cargo')+' '+fmtF(f.amount)).join(' y ')+(_rc.length>1?' (total '+fmtF(_rc.reduce((s,f)=>s+Number(f.amount),0))+')':'')+'. Si vuelves a registrar la devolución, se calculan de nuevo.':'No hay cargos de km ni de combustible que borrar.')+'\n\nEl alquiler volverá a estar sin devolver. Los km y el combustible anotados y las fotos se conservan.'))return;}
+    if(!confirm('¿Deshacer «Devuelto»?\n\n'+(_rc.length?'Se borrarán los cargos de la devolución: '+_rc.map(f=>(f.concept||'Cargo')+' '+fmtF(f.amount)).join(' y ')+(_rc.length>1?' (total '+fmtF(_rc.reduce((s,f)=>s+Number(f.amount),0))+')':'')+'. Si vuelves a registrar la devolución, se calculan de nuevo.':'No hay cargos de la devolución que borrar.')+'\n\nEl alquiler volverá a estar sin devolver. Los km y el combustible anotados y las fotos se conservan.'))return;}
   if(_bb.returned){_bb.returned=false;delete _bb.returnedAt;if(Array.isArray(_bb.finance))_bb.finance=_bb.finance.filter(f=>!f._returnCharge);_fzRetSync(_bb);save();closeSheet();renderDetail(document.getElementById('PC'));return;}
   closeSheet();
   setTimeout(function(){openReturnModal(bookingId);},200);
@@ -3783,6 +3783,9 @@ function openReturnModal(bookingId){
   window._retKmRate=kmRate;
   window._retDelivFuel=delivFuel;
   window._retFuelProd=fuelProd;window._retTankL=tankL;window._retRecargo=recargo;
+  // Retraso (13/12/2026): fin acordado vigente, precio/día, extra y plataforma; «Devuelto el / A las» empiezan con el momento de abrir la hoja
+  const _ln=new Date(),_lrd=ymd(_ln),_lrt=String(_ln.getHours()).padStart(2,'0')+':'+String(_ln.getMinutes()).padStart(2,'0'),_lpd=_retLatePd(_bb,_bv);
+  window._retLate={ed:safeDate(_bb.endDate),et:safeTime(_bb.endTime),pd:_lpd,rate:Math.round(_lpd/4*100)/100,ex:_retLateExtra(_bb),plat:_platK(_bb.platform)!=='sinapp'};
   // Nivel de combustible (D9): selector segmentado que escribe en el mismo <select> (oculto) que leen _calcReturnSummary y _confirmReturn
   const _fuSeg=(id,sel)=>'<div class="d-seg al-fu" role="group" data-for="'+id+'">'+['Reserva','1/4','1/2','3/4','Lleno (100%)'].map(f=>'<button type="button" aria-pressed="'+(f===sel)+'" data-v="'+f+'" onclick="_retSeg(this)">'+({'1/4':'¼','1/2':'½','3/4':'¾','Lleno (100%)':'Lleno'}[f]||f)+'</button>').join('')+'</div>';
   openSheet('<div class="stitle">Registrar devolución</div>'
@@ -3809,6 +3812,11 @@ function openReturnModal(bookingId){
     +'</select></div>'
     +'<div id="retSummary" class="al-rs" style="display:none"></div>'
     +'<div class="al-h"><span class="q ac">04</span><h3>Cargos</h3></div>'
+    +'<div class="d-2"><div class="d-f"><label class="q" for="retAtD">Devuelto el</label><input id="retAtD" type="date" value="'+_lrd+'" max="'+_lrd+'" oninput="_retLateSync()" onchange="_retLateSync()"/></div>'
+    +'<div class="d-f"><label class="q" for="retAtT">A las</label><input id="retAtT" type="time" value="'+_lrt+'" oninput="_retLateSync()" onchange="_retLateSync()"/></div></div>'
+    +'<div class="d-2"><div class="d-f"><label class="q" for="retLateH">Horas de retraso</label><input id="retLateH" type="text" inputmode="numeric" value="0" oninput="_retLateAmtSync()"/></div>'
+    +'<div class="d-f"><label class="q" for="retLateAmt">Importe retraso</label><div class="d-pre"><span>€</span><input id="retLateAmt" type="number" min="0" step="0.01" inputmode="decimal" value="0" oninput="_retTotUpd()"/></div></div></div>'
+    +'<div id="retLateInfo" class="d-hint al-mb"></div>'
     +'<div class="d-2"><div class="d-f"><label class="q" for="retKmExtra">Km extra</label><input id="retKmExtra" type="text" inputmode="numeric" value="0" oninput="_retKmAmtSync()"/></div>'
     +'<div class="d-f"><label class="q" for="retKmAmt">Importe km</label><div class="d-pre"><span>€</span><input id="retKmAmt" type="number" min="0" step="0.01" inputmode="decimal" value="0" oninput="_retTotUpd()"/></div></div></div>'
     +(fuelProd==='elec'
@@ -3826,10 +3834,49 @@ function openReturnModal(bookingId){
     +('<div class="d-acts al-end"><button class="btn-pri" onclick="_confirmReturn()">'+ico('check-circle')+' Confirmar devolución</button>')
     +'<button class="btn-sec" onclick="closeSheet()">Cancelar</button></div>');
   if(fuelProd!=='elec')_retLoadMunis();
+  _retLateSync(); // retraso (13/12/2026)
   _retFzUpd(); // #138
   _fxMount(bookingId,'devolucion');
 }
 
+// Retraso en la devolución (Rafael, 13/12/2026). Fin acordado = endDate + endTime vigentes (una ampliación ya los cambia). Minutos de reloj (#150) hasta la
+// devolución; hasta 30 min de cortesía, nada; después, cada hora o fracción contada desde la hora acordada a precio/día ÷ 4, sin tope ni paso a días.
+// Solo alquileres Sin app; con el extra «Devolución fuera de horario», nada. Sin hora de fin o sin fecha/hora de devolución válidas: null. IVA incluido.
+function _retLateCalc(ed,et,rd,rt,pd){
+  ed=safeDate(ed);et=safeTime(et);rd=safeDate(rd);rt=safeTime(rt);if(!ed||!et||!rd||!rt)return null;
+  const min=_wallMins(ed,et,rd,rt),h=min>30?Math.ceil(min/60):0,rate=Math.round(Math.max(0,Number(pd)||0)/4*100)/100;
+  return {min:min,h:h,rate:rate,amt:Math.round(h*rate*100)/100};
+}
+// Precio/día del alquiler: priceDay (el de calcRentalPrice); si no, (importe + ampliaciones) ÷ días cobrados, como «Ampliar» (#153); sin importe, 30 € turismo / 45 € furgoneta
+function _retLatePd(b,v){
+  const p=Number(b&&b.priceDay)||0;if(p>0)return p;
+  const sd=safeDate(b&&b.startDate),ed=safeDate(b&&b.endDate);
+  const base=Number(b&&b.amount||0)+((b&&b.finance)||[]).filter(f=>f&&f.type==='income'&&String(f.concept||'').startsWith('Ampliaci')).reduce((s,f)=>s+Number(f.amount||0),0);
+  const u=sd&&ed?_extUnits(sd,safeTime(b.startTime),ed,safeTime(b.endTime)).u:0;
+  return base>0&&u>0?Math.round(base/u*100)/100:(String((v&&v.vehicle_type)||'turismo').startsWith('l')?45:30);
+}
+function _retLateExtra(b){return ((b&&b.extras)||[]).some(e=>e&&e.id==='exDevolucionFueraHorario')||((b&&b.finance)||[]).some(f=>f&&f._autoExtra&&_catKey(f.concept)==='devolucion fuera de horario');}
+function _retLateSync(){
+  const s=window._retLate,g=id=>document.getElementById(id),hI=g('retLateH'),aI=g('retLateAmt'),info=g('retLateInfo');if(!s||!hI||!aI)return;
+  const f=x=>fmtF(x),r=_retLateCalc(s.ed,s.et,g('retAtD')?.value,g('retAtT')?.value,s.pd);let t;
+  if(s.plat){hI.value=0;aI.value=0;t='Alquiler de plataforma: sin cargo por retraso. Si corresponde, escribe las horas ('+f(s.rate)+'/h).';}
+  else if(s.ex){hI.value=0;aI.value=0;t='Tiene contratada «Devolución fuera de horario»: sin cargo por retraso.';}
+  else if(!s.ed||!s.et){hI.value=0;aI.value=0;t='El alquiler no tiene hora de fin: no se calcula el retraso. Si corresponde, escribe las horas ('+f(s.rate)+'/h).';}
+  else if(!r)t='Indica la fecha y la hora de devolución.';
+  else{hI.value=r.h;aI.value=r.amt;
+    const m=r.min,mt=Math.floor(m/60)>0?Math.floor(m/60)+' h '+(m%60)+' min':m+' min';
+    t='Fin acordado '+fmtDMY(s.ed).slice(0,5)+' '+s.et+' · '+(m<=0?'a tiempo':m<=30?mt+' de retraso, dentro de la cortesía (30 min)':mt+' de retraso → '+r.h+' h')+' · '+f(s.rate)+'/h ('+f(s.pd)+'/día ÷ 4)';}
+  if(info)info.textContent=t;
+  _retTotUpd();
+}
+function _retLateAmtSync(){
+  const s=window._retLate,a=document.getElementById('retLateAmt');if(!s||!a)return;
+  const h=_parseKm(document.getElementById('retLateH')?.value)||0;a.value=Math.round(Math.max(0,h)*s.rate*100)/100;_retTotUpd();
+}
+function _retLateNotes(h,amt,rd,rt){
+  const s=window._retLate||{},f=x=>fmtF(x).replace(/[  ]/g,' '),dm=x=>fmtDMY(x).slice(0,5);
+  return (h>0?h+' h a '+f(s.rate)+'/h ('+f(s.pd)+'/día entre 4)':'Retraso')+(s.ed&&s.et?' · fin '+dm(s.ed)+' '+s.et:' · alquiler sin hora de fin')+' · devuelto '+dm(rd)+' '+rt+(h>0&&Math.round(h*(s.rate||0)*100)/100!==amt?' · importe editado':'');
+}
 // Fracción del depósito por nivel. Reserva = 10 %.
 function _fuelFrac(s){if(!s)return 1;s=s.toLowerCase();if(s.includes('100')||s.includes('lleno'))return 1;if(s.includes('3/4'))return 0.75;if(s.includes('1/2'))return 0.5;if(s.includes('1/4'))return 0.25;return 0.1;}
 function _retKmAmtSync(){
@@ -3846,10 +3893,10 @@ function _retFuelAmtSync(){
   else if(L<=0)i.value=0;
   if(typeof _retTotUpd==='function')_retTotUpd(); // solo pinta «A cobrar»
 }
-// Solo presentación: «A cobrar» en Doto = importe km + importe combustible tal como están escritos (lo mismo que _confirmReturn convierte en cobros)
+// Solo presentación: «A cobrar» en Doto = importe km + importe combustible + importe retraso tal como están escritos (lo mismo que _confirmReturn convierte en cobros)
 function _retTotUpd(){
   const e=document.getElementById('retTot');if(!e)return;
-  const n=['retKmAmt','retFuelAmt'].reduce((s,id)=>s+Math.max(0,parseFloat(document.getElementById(id)?.value)||0),0);
+  const n=['retKmAmt','retFuelAmt','retLateAmt'].reduce((s,id)=>s+Math.max(0,parseFloat(document.getElementById(id)?.value)||0),0);
   const t=fmtF(Math.round(n*100)/100).split(',');
   e.innerHTML=esc(t[0].replace(/\./g,''))+'<small>'+esc(t.length>1?','+t.slice(1).join(','):'')+'</small>';
   _retFzUpd(); // #138 «Fianza»: se recalcula con los mismos importes
@@ -3922,10 +3969,13 @@ function _confirmReturn(){
   if(!_kmOrAlert(_parseKm(document.getElementById('retKmExtra')?.value)))return;
   if(_kmEndBelowStart(window._retKmStart||'',kmEnd)){alert('Los km de fin no pueden ser menores que los de inicio');return;}
   if(!retFuel){alert('Selecciona el nivel de combustible.');return;}
+  const _lD=safeDate(document.getElementById('retAtD')?.value),_lT=safeTime(document.getElementById('retAtT')?.value),_lAt=new Date(_lD+'T'+_lT+':00'); // retraso (13/12/2026): hora real de devolución
+  if(!_lD||!_lT||isNaN(_lAt.getTime())){alert('Indica la fecha y la hora de devolución.');return;}
+  if(_lAt.getTime()>Date.now()+60000){alert('La fecha y la hora de devolución no pueden ser posteriores a ahora.');return;}
   const _fzR=_retFzCalc(); // #138 fianza: mismas comprobaciones que setBookingFianzaStatus, antes de guardar nada
   if(_fzR&&_fzR.m==='ret'){if(!(_fzR.R>0)||_fzR.R>_fzR.fz){alert('El importe retenido debe ser mayor que 0 y no superar la fianza ('+fmtF(_fzR.fz)+')');return;}if(!_fzR.why&&!_fzSinMotivoOk()){const w=document.getElementById('retFzRsn');if(w)w.focus();return;}} // #193
   V.forEach(v=>{(v.bookings||[]).forEach(b=>{if(b.id===bookingId){
-    b.returned=true;b.returnedAt=new Date().toISOString();
+    b.returned=true;b.returnedAt=_lAt.toISOString(); // hora real (la de la hoja; por defecto, la de abrirla)
     b.kmEnd=kmEnd;b.returnedFuelLevel=retFuel;
     const dl=document.getElementById('retDeliv')?.value;if(dl)b.deliveredFuelLevel=dl;
     // Cobros de devolución: sustituyen a los de una devolución previa (_returnCharge) para no duplicar
@@ -3936,11 +3986,14 @@ function _confirmReturn(){
     const fuAmt=Math.max(0,parseFloat(document.getElementById('retFuelAmt')?.value)||0);
     const fuL=Math.max(0,parseFloat(document.getElementById('retFuelL')?.value)||0);
     const fuP=Math.max(0,parseFloat(document.getElementById('retFuelPrice')?.value)||0);
+    const laAmt=Math.max(0,parseFloat(document.getElementById('retLateAmt')?.value)||0);
+    const laH=Math.max(0,_parseKm(document.getElementById('retLateH')?.value)||0);
     if(kmAmt>0)b.finance.push({id:uid(),type:'income',concept:'Exceso de km',amount:kmAmt,date:todayStr(),notes:kmEx+' km extra en devolución',_returnCharge:true});
     if(fuAmt>0)b.finance.push({id:uid(),type:'income',concept:'Combustible faltante',amount:fuAmt,date:todayStr(),notes:(fuL>0?'Faltan '+fuL+' L ('+(b.deliveredFuelLevel||'?')+' → '+retFuel+')'+(fuP>0?' · '+fuP+' €/L + '+(window._retRecargo??2)+' €/L de recargo':''):'Combustible en devolución: '+retFuel),_returnCharge:true});
+    if(laAmt>0)b.finance.push({id:uid(),type:'income',concept:'Retraso en la devolución',amount:laAmt,date:todayStr(),notes:_retLateNotes(laH,laAmt,_lD,_lT),_returnCharge:true});
     if(kmEnd>Number(v.km||0))v.km=String(kmEnd);
     _fzRetSync(b); // #195: si la fianza ya estaba retenida, los cargos nuevos cambian «Fianza retenida»
-    _fxOnReturn(b.id,kmEnd,retFuel);
+    _fxOnReturn(b.id,kmEnd,retFuel,b.returnedAt);
     save();closeSheet();renderDetail(document.getElementById('PC'));
   }});});
   _retFzApply(bookingId,_fzR); // #138
@@ -3952,7 +4005,7 @@ function _confirmReturn(){
 // y no estaba en lo recibido, o se devuelve la que sí estaba y quedan cargos, la cantidad recibida se ajusta con _bkSetRec (lo pagado del alquiler
 // + lo que la fianza paga de km y combustible), para que «Por cobrar» diga lo que de verdad falta. «Daños u otros» no se apunta
 // por sí solo: lo que la fianza retiene de más sobre km y combustible es el ingreso «Fianza retenida» (#195). Amovens/Getaround: la fianza la gestiona la plataforma (sin «Retener» ni ajuste de cobro).
-function _retFzWhy(km,fu,dn){return [km>0?'Exceso de km '+fmtF(km):'',fu>0?'Combustible faltante '+fmtF(fu):'',dn>0?'Daños u otros '+fmtF(dn):''].filter(Boolean).join(' · ').replace(/\u00a0/g,' ');} // espacios normales: el motivo sale en la ficha, el recibo y el WhatsApp
+function _retFzWhy(km,fu,dn,la){return [km>0?'Exceso de km '+fmtF(km):'',fu>0?'Combustible faltante '+fmtF(fu):'',la>0?'Retraso '+fmtF(la):'',dn>0?'Daños u otros '+fmtF(dn):''].filter(Boolean).join(' · ').replace(/\u00a0/g,' ');} // espacios normales: el motivo sale en la ficha, el recibo y el WhatsApp
 function _retFzHtml(b){
   window._retFz=null;
   const fz=b.cancelled?0:Math.max(0,Number(b.fianza)||0);if(!(fz>0))return '';
@@ -3966,6 +4019,7 @@ function _retFzHtml(b){
   h+='<div class="al-l rf-l"><div class="al-li"><span>Fianza</span><b>'+fmtF(fz)+'</b></div>'
     +'<div class="al-li" id="retFzKmL" style="display:none"><span>− Exceso de km</span><b id="retFzKm"></b></div>'
     +'<div class="al-li" id="retFzFuL" style="display:none"><span>− Combustible</span><b id="retFzFu"></b></div>'
+    +'<div class="al-li" id="retFzLaL" style="display:none"><span>− Retraso</span><b id="retFzLa"></b></div>'
     +(pl?'':'<div class="al-li rf-dn"><label for="retFzDn">− Daños u otros</label><div class="d-pre"><span>€</span><input id="retFzDn" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0" oninput="_retFzUpd()"/></div></div>')+'</div>';
   if(pl)h+='<p class="rf-n">La fianza la gestiona '+esc(c.plat)+': los cargos se reclaman en la plataforma y no cuentan en «Por cobrar».</p>';
   else h+='<div class="d-tot al-pd"><span class="q">A devolver</span><b id="retFzRes">'+fmtF(fz)+'</b><p id="retFzMsg"></p></div>';
@@ -3978,25 +4032,25 @@ function _retFzHtml(b){
 function _retFzCalc(){
   const s=window._retFz;if(!s||s.bid!==window._retBookingId||s.m==='none')return null;
   const r2=x=>Math.round(x*100)/100,n=id=>Math.max(0,parseFloat(document.getElementById(id)?.value)||0);
-  const km=r2(n('retKmAmt')),fu=r2(n('retFuelAmt')),dn=s.plat?0:r2(n('retFzDn')),C=r2(km+fu),T=r2(C+dn);
+  const km=r2(n('retKmAmt')),fu=r2(n('retFuelAmt')),la=r2(n('retLateAmt')),dn=s.plat?0:r2(n('retFzDn')),C=r2(km+fu+la),T=r2(C+dn); // la: retraso (13/12/2026)
   const m=s.mU?s.m:(T>0?(s.plat?'tarde':'ret'):'dev');
   const auto=r2(Math.min(T,s.fz)),R=m==='ret'?(s.aU?r2(n('retFzAmt')):auto):0;
-  const why=m==='ret'?(s.rU?String(document.getElementById('retFzRsn')?.value||'').trim():_retFzWhy(km,fu,dn)):'';
+  const why=m==='ret'?(s.rU?String(document.getElementById('retFzRsn')?.value||'').trim():_retFzWhy(km,fu,dn,la)):'';
   const nada=s.plat||s.old,x=_fzCalc({rec:s.rec,alq0:s.alq0,ep:s.ep,fz:s.fz,C:C,st:m==='ret'?'partial':m==='dev'?'returned':'pending',R:R,nuevos:true}),Rk=x.Rk; // A1: el mismo cálculo que al cerrar la fianza desde la ficha
   const fA=nada?0:Math.max(0,r2(s.alq0+C-_bkCub(s.rec,s.alq0+C,s.ep,s.fz))),fT=nada?fA:x.fT;
-  return {m:m,km:km,fu:fu,dn:dn,C:C,T:T,auto:auto,R:R,why:why,fz:s.fz,plat:s.plat,dev:m==='ret'?Math.max(0,r2(s.fz-R)):m==='dev'?s.fz:null,
+  return {m:m,km:km,fu:fu,la:la,dn:dn,C:C,T:T,auto:auto,R:R,why:why,fz:s.fz,plat:s.plat,dev:m==='ret'?Math.max(0,r2(s.fz-R)):m==='dev'?s.fz:null,
     fT:fT,rec:(nada||m!=='ret'||x.rec===s.rec)?null:x.rec,kfP:r2(Math.max(0,C-x.Cc-Rk)),dnP:r2(Math.max(0,dn-Math.max(0,R-Rk))),rec0:s.rec};
 }
 function _retFzMode(btn){const s=window._retFz;if(!s)return;s.m=btn.getAttribute('data-m');s.mU=1;_retFzUpd();if(s.m==='ret'){const a=document.getElementById('retFzAmt');if(a&&!(parseFloat(a.value)>0))a.focus();}}
 function _retFzUpd(){
   const s=window._retFz,r=_retFzCalc();if(!s||!r)return;
   const g=id=>document.getElementById(id),tx=(id,t)=>{const e=g(id);if(e)e.textContent=t;};
-  [['retFzKmL','retFzKm',r.km],['retFzFuL','retFzFu',r.fu]].forEach(x=>{const l=g(x[0]);if(l)l.style.display=x[2]>0?'':'none';tx(x[1],fmtF(x[2]));});
+  [['retFzKmL','retFzKm',r.km],['retFzFuL','retFzFu',r.fu],['retFzLaL','retFzLa',r.la]].forEach(x=>{const l=g(x[0]);if(l)l.style.display=x[2]>0?'':'none';tx(x[1],fmtF(x[2]));});
   document.querySelectorAll('#retFzSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.getAttribute('data-m')===r.m)));
   const rv=r.m==='ret'?r.R:r.auto;tx('retFzRB',rv>0?fmtF(rv):'');
   const rb=g('retFzRet');if(rb)rb.style.display=r.m==='ret'?'':'none';
   const a=g('retFzAmt');if(a&&!s.aU)a.value=r.auto>0?r.auto:'';
-  const w=g('retFzRsn');if(w&&!s.rU)w.value=_retFzWhy(r.km,r.fu,r.dn);
+  const w=g('retFzRsn');if(w&&!s.rU)w.value=_retFzWhy(r.km,r.fu,r.dn,r.la);
   const res=g('retFzRes');if(res){res.textContent=r.dev==null?'—':fmtF(r.dev);res.style.color=r.dev>0?'var(--green)':'var(--text2)';}
   const dl=Math.max(0,Math.round((r.T-r.R)*100)/100);
   tx('retFzMsg',r.m==='tarde'?'La fianza queda pendiente: se cierra luego en la ficha del alquiler o en «Fianzas» del Inicio.'
@@ -5215,7 +5269,7 @@ function openContractForm(vId,bookingId){
   </div>
   <span class="q al-q ct-pn">Penalizaciones</span><span class="d-hint ct-ph">Figuran siempre en el contrato</span>
   <div class="al-l ct-pen">
-    ${[['broom','Devolución sucia','49€'],['odometer','Exceso de km (sobre base contratada)','0,19€/km'],['clock','Devolución fuera de horario sin suplemento','37,99€']].map(([i,l,p])=>'<div class="al-li"><span>'+ico(i)+' '+l+'</span><b>'+p+'</b></div>').join('')}
+    ${[['broom','Devolución sucia','49€'],['odometer','Exceso de km (sobre base contratada)','0,19€/km'],['clock','Retraso (30 min de cortesía)','precio/día ÷ 4 por hora']].map(([i,l,p])=>'<div class="al-li"><span>'+ico(i)+' '+l+'</span><b>'+p+'</b></div>').join('')}
   </div>
   <div class="d-f al-mt"><label class="q" for="ctObs">Observaciones</label>
     <textarea id="ctObs" class="ct-ta" rows="2">${esc(b.notes||'')}</textarea>
@@ -6102,7 +6156,8 @@ async function generateContractPDF(vId,bookingId){
   const _hasIlim=extrasItems.some(e=>e.label&&e.label.toLowerCase().includes('ilimitados'));
   const _kmBase=_hasIlim?'km ilimitados contratados':_kmCalc+' km incluidos para '+_rentDaysTxt(_dR)+' (progresión logarítmica: 200 km día 1)';
   const _kmExtraRate=_kmXR;
-  para('• Devolución con suciedad extraordinaria (interior o exterior): 49,00 €\n• Exceso de kilómetros sobre la base contratada ('+_kmBase+'): '+_kmExtraRate+' €/km\n• Devolución fuera del horario acordado sin suplemento previo contratado: 37,99 €',{indent:5,size:8.5});
+  const _lrC=Math.round(_retLatePd(b,v)/4*100)/100,_lrS=fmtF(_lrC).replace(/[  ]/g,' '); // retraso (13/12/2026)
+  para('• Devolución con suciedad extraordinaria (interior o exterior): 49,00 €\n• Exceso de kilómetros sobre la base contratada ('+_kmBase+'): '+_kmExtraRate+' €/km\n• Retraso en la devolución sin el extra "Devolución fuera de horario" contratado: 30 minutos de cortesía sobre la fecha y hora de devolución acordadas; superados, cada hora o fracción de retraso, contada desde la hora acordada, se cobra a una cuarta parte del precio por día del alquiler'+(_lrC>0?' ('+_lrS+' por hora)':'')+', sin tope.',{indent:5,size:8.5});
 
   clauseHeader('Séptima','Accidentes y robos');
   para('En caso de siniestro: (i) informar inmediatamente al ARRENDADOR ('+co.telefono+'); (ii) cumplimentar el parte de accidente; (iii) comunicar a las autoridades la existencia de heridos. En caso de robo, presentar denuncia y entregar copia al ARRENDADOR.');
@@ -13193,7 +13248,7 @@ function _fxConfirmDelivery(){
   _actaOffer(bid,'entrega');
 }
 // Devolución confirmada (_confirmReturn): copia del momento en el acta. No cambia nada del alquiler.
-function _fxOnReturn(bid,km,fu){_actaOffer(bid,'devolucion');_fxActa(bid,'devolucion').then(a=>{a.at=new Date().toISOString();a.km=km||null;a.combustible=fu||'';return _fxSaveActa(a);}).then(()=>_fxKick(true)).catch(e=>console.warn('[fotos]',e));}
+function _fxOnReturn(bid,km,fu,at){_actaOffer(bid,'devolucion');_fxActa(bid,'devolucion').then(a=>{a.at=at||new Date().toISOString();a.km=km||null;a.combustible=fu||'';return _fxSaveActa(a);}).then(()=>_fxKick(true)).catch(e=>console.warn('[fotos]',e));}
 // Hoja de fotos desde la ficha (entrega ya hecha o devolución ya registrada)
 function _fxPhotos(bid,fase){
   const vb=_fxVB(bid);if(!vb)return;
@@ -14246,7 +14301,7 @@ async function _actaPDF(bid,fase){
       doc.setDrawColor(...PDFS.LN);doc.setLineWidth(0.15);doc.line(L,y+2.4,R,y+2.4);y+=6.5;});
     if(C.length){doc.setFont('jbm','normal');doc.setFontSize(6);doc.setTextColor(...MID);doc.text('TOTAL CARGOS (DETALLE EN EL RECIBO)',L,y);
       doc.setFont('jbm','bold');doc.setFontSize(9);doc.setTextColor(...INK);doc.text(fmtF(C.reduce((s,f)=>s+(Number(f.amount)||0),0)),R,y,{align:'right'});y+=7;}
-    else{doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(...PDFS.OK);doc.text('Sin cargos de km ni de combustible.',L,y);y+=7;}
+    else{doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(...PDFS.OK);doc.text('Sin cargos de la devolución.',L,y);y+=7;}
     const fz=Number(b.fianza)||0;
     if(fz>0){const st=_fianzaStatus(b),rt=Math.min(fz,Number(b.fianzaRetainedAmount)||0);
       const lb={pending:'PENDIENTE DE DEVOLVER',returned:'DEVUELTA',retained:'RETENIDA',partial:'RETENIDOS '+fmtF(rt)+', SE DEVUELVEN '+fmtF(fz-rt)}[st];

@@ -73,7 +73,7 @@ def run():
     def devolver(bid,km,fu,dn):
         J("([b,k,f,d])=>{openV(__V(b).id);openReturnModal(b);const g=id=>document.getElementById(id),ev=e=>e.dispatchEvent(new Event('input',{bubbles:true}));"
           "g('retKm').value='10500';ev(g('retKm'));document.querySelector('.al-fu[data-for=\"retFuel\"] button[data-v=\"Lleno (100%)\"]').click();"
-          "g('retKmAmt').value=String(k);ev(g('retKmAmt'));g('retFuelAmt').value=String(f);ev(g('retFuelAmt'));if(g('retFzDn')){g('retFzDn').value=String(d);ev(g('retFzDn'));}}",[bid,km,fu,dn]);W()
+          "g('retKmAmt').value=String(k);ev(g('retKmAmt'));g('retFuelAmt').value=String(f);ev(g('retFuelAmt'));const lh=document.getElementById('retLateH');if(lh){lh.value='0';_retLateAmtSync();}if(g('retFzDn')){g('retFzDn').value=String(d);ev(g('retFzDn'));}}",[bid,km,fu,dn]);W()
         pg.locator('#SC button',has_text='Confirmar devolución').click(timeout=3000);W(500)
     devolver('K',24.6,0,100)
     s=S('K');b=J("(()=>{const b=__B('K');return {st:b.fianzaStatus,R:b.fianzaRetainedAmount,rc:b.finance.filter(f=>f._returnCharge).map(f=>[f.concept,f.amount])}})()")

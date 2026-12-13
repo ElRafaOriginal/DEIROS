@@ -157,7 +157,8 @@ with H.playwright() as p:
     print('── 8. Retención sin motivo en la devolución ──')
     J("closeSheet();openV('v7');openReturnModal('bR');0");W(500)
     J("(()=>{const g=id=>document.getElementById(id),ev=e=>e.dispatchEvent(new Event('input',{bubbles:true}));g('retKm').value='10500';ev(g('retKm'));"
-      "document.querySelector('.al-fu[data-for=\"retFuel\"] button[data-v=\"Lleno (100%)\"]').click();g('retKmAmt').value='30';ev(g('retKmAmt'));})();0");W(300)
+      "document.querySelector('.al-fu[data-for=\"retFuel\"] button[data-v=\"Lleno (100%)\"]').click();g('retKmAmt').value='30';ev(g('retKmAmt'));"
+      "const lh=document.getElementById('retLateH');if(lh){lh.value='0';_retLateAmtSync();}})();0");W(300)
     pg.fill('#retFzRsn','');W(100)
     chk(J("document.querySelector('#retFzSeg button[aria-pressed=true]').dataset.m")=='ret','Con cargos, «Retener» marcado')
     if H.CAPTURAS:J("document.getElementById('retFzRsn').scrollIntoView({block:'center'});0");W(200);pg.screenshot(path=os.path.join(H.CAPTURAS,'avisos193-retencion-hoja.png'))

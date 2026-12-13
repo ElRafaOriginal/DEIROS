@@ -269,6 +269,9 @@ def recargar(pg,claves=(),timeout=20000):
         pg.evaluate("o=>{for(const k in o){if(o[k]===null)localStorage.removeItem(k);else localStorage.setItem(k,o[k]);}}",antes)
     return False
 
+# Pruebas que no van de retraso (13/12/2026): en «Registrar devolución», horas de retraso a 0 (sin cargo). Uso: pg.evaluate(H.RET_SIN_RETRASO) tras abrir la hoja
+RET_SIN_RETRASO=r"""(()=>{const h=document.getElementById('retLateH');if(!h)return false;h.value='0';_retLateAmtSync();return true;})()"""
+
 # ───────────────────────── Resultados ─────────────────────────
 OK=[0];BAD=[0];ERRS=[];FALLOS=[]
 def chk(c,m,i=''):
