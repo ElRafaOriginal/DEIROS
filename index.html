@@ -3982,10 +3982,10 @@ function _retFzCalc(){
   const m=s.mU?s.m:(T>0?(s.plat?'tarde':'ret'):'dev');
   const auto=r2(Math.min(T,s.fz)),R=m==='ret'?(s.aU?r2(n('retFzAmt')):auto):0;
   const why=m==='ret'?(s.rU?String(document.getElementById('retFzRsn')?.value||'').trim():_retFzWhy(km,fu,dn)):'';
-  const Rk=Math.min(C,R),rp=_bkCub(s.rec,s.alq0,s.ep,s.fz),nada=s.plat||s.old;
-  const fA=nada?0:Math.max(0,r2(s.alq0+C-_bkCub(s.rec,s.alq0+C,s.ep,s.fz))),fT=(nada||m==='tarde')?fA:Math.max(0,r2(s.alq0+C-rp-Rk));
+  const nada=s.plat||s.old,x=_fzCalc({rec:s.rec,alq0:s.alq0,ep:s.ep,fz:s.fz,C:C,st:m==='ret'?'partial':m==='dev'?'returned':'pending',R:R,nuevos:true}),Rk=x.Rk; // A1: el mismo cálculo que al cerrar la fianza desde la ficha
+  const fA=nada?0:Math.max(0,r2(s.alq0+C-_bkCub(s.rec,s.alq0+C,s.ep,s.fz))),fT=nada?fA:x.fT;
   return {m:m,km:km,fu:fu,dn:dn,C:C,T:T,auto:auto,R:R,why:why,fz:s.fz,plat:s.plat,dev:m==='ret'?Math.max(0,r2(s.fz-R)):m==='dev'?s.fz:null,
-    fT:fT,rec:(nada||m==='tarde'||fT===fA)?null:r2(rp+Rk),kfP:r2(Math.max(0,C-Rk)),dnP:r2(Math.max(0,dn-Math.max(0,R-Rk))),rec0:s.rec};
+    fT:fT,rec:(nada||m!=='ret'||x.rec===s.rec)?null:x.rec,kfP:r2(Math.max(0,C-x.Cc-Rk)),dnP:r2(Math.max(0,dn-Math.max(0,R-Rk))),rec0:s.rec};
 }
 function _retFzMode(btn){const s=window._retFz;if(!s)return;s.m=btn.getAttribute('data-m');s.mU=1;_retFzUpd();if(s.m==='ret'){const a=document.getElementById('retFzAmt');if(a&&!(parseFloat(a.value)>0))a.focus();}}
 function _retFzUpd(){
@@ -4013,9 +4013,10 @@ function _retFzUpd(){
 function _retFzApply(bid,r){
   if(!r||(r.m!=='dev'&&r.m!=='ret'))return;
   const vb=_fxVB(bid);if(!vb||!vb.b.returned||_fianzaStatus(vb.b)!=='pending')return;
-  if(r.rec!=null&&_bkSetRec(bid,r.rec))renderDetail(document.getElementById('PC')); // si se cancela su confirmación, lo recibido no cambia y la fianza se cierra igual
-  if(r.m==='dev')setBookingFianzaStatus(bid,'returned');
-  else setBookingFianzaStatus(bid,r.R>=r.fz?'retained':'partial',r.R,r.why,true); // true: el motivo vacío ya se confirmó en _confirmReturn (#193)
+  // A1: lo recibido lo ajusta setBookingFianzaStatus, igual que desde la ficha; nuevos=true: los cargos son de esta devolución (lo recibido de más es fianza).
+  // Si se cancela su confirmación, lo recibido no cambia y la fianza se cierra igual (como antes)
+  if(r.m==='dev')setBookingFianzaStatus(bid,'returned',0,'',false,true);
+  else setBookingFianzaStatus(bid,r.R>=r.fz?'retained':'partial',r.R,r.why,true,true); // true: el motivo vacío ya se confirmó en _confirmReturn (#193)
 }
 
 
@@ -4088,11 +4089,12 @@ function _bkCobro(b){
   const rec=Math.max(0,Number(b.abonoReserva)||0);
   const old=!!(b.cobrado||b.paid)&&!(rec>0);
   const ep=canc||old?0:_bkAmpSC(b); // ampliaciones con la diferencia sin cobrar
-  const cub=old?alq:_bkCub(rec,alq,ep,fz); // lo recibido que cubre el alquiler
+  const _fzx=!old&&fz>0&&_fianzaStatus(b)==='returned'?_fzCalc({rec:rec,alq0:Math.max(0,Math.round((alq-_fzRc(b))*100)/100),ep:ep,fz:fz,C:_fzRc(b),st:'returned'}):null; // A1: fianza devuelta: la que estaba en lo recibido ya no paga km ni combustible
+  const cub=old?alq:_fzx?Math.min(alq,_fzx.cub):_bkCub(rec,alq,ep,fz); // lo recibido que cubre el alquiler
   const falta=old?0:Math.max(0,Math.round((alq-cub)*100)/100);
   const pk=_platK(b.platform),plat=(pk==='amovens'||pk==='getaround')?PLATS[pk].label:'';
   const st=(old||(rec>0&&falta===0))?'cob':rec>0?'par':alq>0?'pen':'nada';
-  return {canc:canc,alq:alq,fz:fz,rec:rec,old:old,falta:falta,plat:plat,st:st,ep:ep,cub:cub};
+  return {canc:canc,alq:alq,fz:fz,rec:rec,old:old,falta:falta,plat:plat,st:st,ep:ep,cub:cub,fzIn:_fzx?_fzx.fzIn:null}; // fzIn (A10, solo fianza devuelta): la fianza que consta en lo recibido
 }
 // Única escritura del cobro: la cantidad recibida, con cobrado y paid (campo antiguo) coherentes (cobrado = lo recibido cubre el alquiler) para todo lo que ya los lee.
 // Quitar «Cobrado» o poner a 0 lo recibido pide confirmación (como #136); si se cancela devuelve false y no cambia nada.
@@ -4153,20 +4155,53 @@ function _fianzaStatus(b){
 // No cuenta en «Por cobrar» ni para «Cobrado» (_bkCobro): lo paga la fianza. Coches en gestión: ver _fzCompFins.
 function _isFzRetInc(f){return !!f&&f.type==='income'&&_catKey(f.concept)==='fianza retenida';}
 function _fzRetInc(b){if(!b||b.cancelled||!Array.isArray(b.finance))return 0;return Math.round(b.finance.filter(_isFzRetInc).reduce((s,f)=>s+(Number(f.amount)||0),0)*100)/100;}
-function _fzRetSync(b,fecha){ // true si ha cambiado algo
+function _fzRetSync(b,fecha,cc){ // true si ha cambiado algo · cc (A8): cargos de la devolución ya pagados con lo recibido, que la fianza no paga (sin cc: 0, como siempre)
   if(!b)return false;
   const r2=x=>Math.round(x*100)/100,fz=Math.max(0,Number(b.fianza)||0),st=_fianzaStatus(b),fin=Array.isArray(b.finance)?b.finance:[];
   const R=b.cancelled?0:st==='retained'?r2(fz):st==='partial'?r2(Math.min(fz,Math.max(0,Number(b.fianzaRetainedAmount)||0))):0;
   const C=r2(fin.filter(f=>f&&f._returnCharge&&f.type==='income').reduce((s,f)=>s+(Number(f.amount)||0),0));
-  const D=r2(Math.max(0,R-C)),m=fin.find(_isFzRetInc);
+  const Cn=r2(Math.max(0,C-Math.max(0,Number(cc)||0))),D=r2(Math.max(0,R-Cn)),m=fin.find(_isFzRetInc);
   if(!(D>0)){if(m){b.finance=fin.filter(f=>!_isFzRetInc(f));return true;}return false;}
-  const notes=('Retenido '+fmtF(R)+' de la fianza'+(C>0?' menos '+fmtF(C)+' de cargos de la devolución':'')).replace(/[\u00a0\u202f]/g,' '),dt=safeDate(fecha)||todayStr();
+  const notes=('Retenido '+fmtF(R)+' de la fianza'+(Cn>0?' menos '+fmtF(Cn)+' de cargos de la devolución':'')).replace(/[\u00a0\u202f]/g,' '),dt=safeDate(fecha)||todayStr();
   if(!m){b.finance=fin.concat([{id:'fzr_'+b.id,type:'income',concept:'Fianza retenida',amount:D,date:dt,notes:notes}]);return true;}
   const n0=fin.length;b.finance=fin.filter(f=>f===m||!_isFzRetInc(f)); // un solo movimiento
   let ch=b.finance.length!==n0;
   if(r2(Number(m.amount)||0)!==D){m.amount=D;m.date=dt;m.notes=notes;ch=true;}
   return ch;
 }
+// ── A1 / A8 (Rafael, 13/12/2026): cerrar la fianza, desde la ficha o desde «Registrar devolución», con el mismo cálculo ──
+// Cargos de la devolución (km y combustible, _returnCharge) del alquiler
+function _fzRc(b){return Math.round((Array.isArray(b&&b.finance)?b.finance:[]).filter(f=>f&&f._returnCharge&&f.type==='income').reduce((s,f)=>s+(Number(f.amount)||0),0)*100)/100;}
+// Reparto de lo recibido (rec) entre alquiler sin cargos (alq0), cargos (C) y fianza (fz). rp = lo que paga el alquiler (_bkCub, con las ampliaciones sin cobrar ep).
+// Lo que sobra (ex): si llega a la fianza entera, es la fianza y lo que pase de ella paga cargos; si no llega, paga primero los cargos (Cc) y el resto es parte
+// de la fianza. nuevos: los cargos son de esta misma devolución (aún no se han podido pagar): lo que sobra es fianza hasta la fianza entera.
+// st: estado de la fianza al que se va. Retenida (R): paga los cargos sin cubrir (Rk) y «Fianza retenida» = R − Rk (A8); lo recibido pasa a rp + Cc + Rk
+// (la fianza sale de lo recibido). Devuelta: lo recibido no cambia y la fianza que había en él no paga nada (cub = rp + Cc). Pendiente: como siempre (_bkCub).
+// fzIn = la fianza que consta en lo recibido. fT = lo que quedará por cobrar del alquiler. Solo calcula: no cambia datos.
+function _fzCalc(o){
+  const r2=x=>Math.round(x*100)/100,fz=Math.max(0,Number(o.fz)||0),C=Math.max(0,Number(o.C)||0),rec=Math.max(0,Number(o.rec)||0),alq0=Math.max(0,Number(o.alq0)||0);
+  const rp=_bkCub(rec,alq0,o.ep||0,fz),ex=Math.max(0,r2(rec-rp));
+  const Cc=r2(Math.min(C,o.nuevos?Math.max(0,ex-fz):ex<fz?ex:ex-fz)),Cu=r2(C-Cc),fzIn=r2(Math.max(0,Math.min(fz,ex-Cc)));
+  const ret=o.st==='retained'||o.st==='partial',R=ret?r2(Math.min(fz,Math.max(0,Number(o.R)||0))):0,Rk=r2(Math.min(Cu,R));
+  const nrec=ret?r2(rp+Cc+Rk):rec,cub=ret?nrec:o.st==='returned'?r2(rp+Cc):_bkCub(rec,alq0+C,o.ep||0,fz);
+  return {rp:rp,ex:ex,Cc:Cc,Cu:Cu,fzIn:fzIn,R:R,Rk:Rk,fzr:r2(R-Rk),rec:nrec,cub:cub,fT:Math.max(0,r2(alq0+C-cub))};
+}
+// Cambio de estado de la fianza (st, retenido R): lo recibido nuevo (rec; null = no cambia) y los cargos ya pagados (cc, para _fzRetSync).
+// Si la fianza estaba retenida, antes se deshace su cierre: lo que pagó de cargos (retenido − «Fianza retenida») sale de lo recibido y la fianza vuelve a él,
+// salvo que lo recibido ya la tenga dentro (cierres anteriores a este cambio, que no la sacaban).
+function _fzCambio(b,st,R,nuevos){
+  const r2=x=>Math.round(x*100)/100,c=_bkCobro(b),fz=c.fz,C=_fzRc(b),alq0=Math.max(0,r2(c.alq-C)),st0=_fianzaStatus(b);
+  let rec=c.rec;
+  if((st0==='retained'||st0==='partial')&&!c.plat&&!c.old&&!c.canc){
+    const R0=st0==='retained'?fz:Math.min(fz,Math.max(0,Number(b.fianzaRetainedAmount)||0)),rp0=_bkCub(rec,alq0,c.ep,fz);
+    if(r2(rec-rp0)<fz)rec=r2(rec-Math.min(C,Math.max(0,R0-_fzRetInc(b)),Math.max(0,r2(rec-rp0)))+fz); // fix1b: no más de lo que hay en lo recibido por encima del alquiler
+  }
+  const x=_fzCalc({rec:rec,alq0:alq0,ep:c.ep,fz:fz,C:C,st:st,R:R,nuevos:!!nuevos});
+  return {rec:(c.plat||c.old||c.canc||x.rec===c.rec)?null:x.rec,cc:x.Cc,x:x};
+}
+// fix1b: cargos de la devolución pagados con lo recibido (no por la fianza) en una fianza ya retenida: C − (retenido − «Fianza retenida»). 0 si no está retenida.
+function _fzCc(b){const st=_fianzaStatus(b);if(st!=='retained'&&st!=='partial')return 0;const fz=Math.max(0,Number(b.fianza)||0),R=st==='retained'?fz:Math.min(fz,Math.max(0,Number(b.fianzaRetainedAmount)||0)),C=_fzRc(b);
+  return Math.round(Math.max(0,C-Math.min(C,Math.max(0,R-_fzRetInc(b))))*100)/100;}
 // Fecha de una retención ya hecha (migración): el día en Madrid de fianzaReturnedAt (se escribe al cerrar la fianza); si falta, el de la devolución
 // (returnedAt) y, si tampoco, el fin del alquiler.
 function _fzRetFecha(b){
@@ -4204,7 +4239,7 @@ function _fzCompFins(v,fins){
   return out;
 }
 function _fzSinMotivoOk(){return confirm('No has escrito el motivo de la retención. ¿Continuar sin motivo?\n\nAceptar: guardar sin motivo (el recibo, el WhatsApp y el acta no dirán por qué se retiene). Cancelar: volver para escribirlo.');}
-function setBookingFianzaStatus(bookingId,status,amount,reason,sinMotivoOk){
+function setBookingFianzaStatus(bookingId,status,amount,reason,sinMotivoOk,nuevos){ // nuevos: desde «Registrar devolución» (_retFzApply)
   let _bb=null;
   V.forEach(v=>{(v.bookings||[]).forEach(b=>{if(b.id===bookingId)_bb=b;});});
   if(!_bb)return;
@@ -4218,12 +4253,17 @@ function setBookingFianzaStatus(bookingId,status,amount,reason,sinMotivoOk){
     if(!(amount>0)||amount>fz){alert('El importe retenido debe ser mayor que 0 y no superar la fianza ('+fmtF(fz)+')');return;}
   }
   if((status==='retained'||status==='partial')&&!reason&&!sinMotivoOk&&!_fzSinMotivoOk())return; // #193: aviso, no bloqueo
+  // A1: lo recibido se ajusta igual que en «Registrar devolución» (_fzCambio), con la confirmación de siempre (_bkSetRec); desde la ficha, si se cancela, la fianza no cambia
+  const _pl=_fzCambio(_bb,status,amount,nuevos);
+  if(_pl.rec!=null&&!_bkSetRec(bookingId,_pl.rec)&&!nuevos)return;
   _bb.fianzaStatus=status;
   if(status==='retained'||status==='partial'){_bb.fianzaRetainedAmount=amount;_bb.fianzaRetainedReason=reason;}
   else{delete _bb.fianzaRetainedAmount;delete _bb.fianzaRetainedReason;}
   if(status==='pending')delete _bb.fianzaReturnedAt;
   else _bb.fianzaReturnedAt=new Date().toISOString();
-  _fzRetSync(_bb); // #195
+  _fzRetSync(_bb,'',_pl.cc); // #195 · A8: sin los cargos que ya pagó lo recibido
+  {const _c=_bkCobro(_bb);if(_c.rec>0){_bb.cobrado=_c.falta===0;_bb.paid=_bb.cobrado;}} // «Cobrado» coherente con el nuevo estado de la fianza
+  if(_pl.rec!=null){const _pc=document.getElementById('PC');if(_pc&&_pc.querySelector('.fl-tabs'))renderDetail(_pc);}
   save();showBookingById(bookingId);
 }
 function retainFianzaFull(bookingId){
@@ -5509,8 +5549,9 @@ async function generateReceiptPDF(bookingId){
   const receiptNum='REC-'+new Date().getFullYear()+'-'+((b.id||'').replace(/[^A-Za-z0-9]/g,'').slice(-6).toUpperCase()||'000000');
   const alqPagado=_cb.old?totAlq:Math.round((totAlq-_cb.falta)*100)/100; // antiguo marcado cobrado (o paid) sin cantidad: cobrado. Pagado = total − lo que falta (ficha): una ampliación sin cobrar no la paga la fianza; #195: «Fianza retenida» no está en lo que falta (la paga la fianza)
   const alqPendiente=_cb.falta;
-  const fianzaPagada=fianza>0?(_fzCerrada?fianza:Math.max(0,Math.min(abono-alqPagado,fianza))):0;
-  const fianzaPendiente=Math.max(0,fianza-fianzaPagada);
+  const fianzaPagada=fianza>0?(_fzSt==='returned'&&_cb.fzIn!=null?_cb.fzIn:_fzCerrada?fianza:Math.max(0,Math.min(abono-alqPagado,fianza))):0; // A10: devuelta = solo la que consta en lo recibido
+  const fianzaPendiente=_fzCerrada?0:Math.max(0,fianza-fianzaPagada);
+  const _fzNoCob=_fzSt==='returned'&&fianzaPagada===0; // A10: devuelta sin constar cobrada («no consta cobrada»)
   const pendiente=alqPendiente; // #137: la fianza no es pendiente del alquiler; tiene su propio bloque (05 Fianza)
   const paidFull=totTotal>0&&pendiente===0;
   const conceptoPendiente=alqPendiente>0&&fianzaPendiente>0?'alquiler y fianza':alqPendiente>0?'alquiler':fianzaPendiente>0?'fianza reembolsable':'';
@@ -5657,14 +5698,14 @@ const _plCob=(!_isCanc&&_cb.plat&&_cb.st==='pen')?'LO COBRA '+_cb.plat.toUpperCa
   if(fianza>0){
     if(y+26>PDFS.BOT){doc.addPage();y=PDFS.TOP+4;}
     _pdfLbl(doc,y,_nF++,'Fianza');
-    row(_fzSt==='returned'?'Fianza (depositada y devuelta)':_fzSt==='retained'?'Fianza (retenida íntegra)':_fzSt==='partial'?'Fianza (retención parcial)':'Fianza reembolsable',fmtM(fianza),fmtM(fianzaPagada),fianzaPendiente>0?fmtM(fianzaPendiente):'—');
-    const _fzEst=_fzSt==='returned'?'DEVUELTA':_fzSt==='retained'?'RETENIDA':_fzSt==='partial'?'RETENCIÓN PARCIAL':fianzaPendiente===0?'COBRADA':fianzaPagada>0?'COBRADA EN PARTE':'PENDIENTE DE COBRO';
+    row(_fzNoCob?'Fianza (no consta cobrada)':_fzSt==='returned'?'Fianza (depositada y devuelta)':_fzSt==='retained'?'Fianza (retenida íntegra)':_fzSt==='partial'?'Fianza (retención parcial)':'Fianza reembolsable',fmtM(fianza),_fzNoCob?'—':fmtM(fianzaPagada),fianzaPendiente>0?fmtM(fianzaPendiente):'—');
+    const _fzEst=_fzNoCob?'NO CONSTA COBRADA':_fzSt==='returned'?'DEVUELTA':_fzSt==='retained'?'RETENIDA':_fzSt==='partial'?'RETENCIÓN PARCIAL':fianzaPendiente===0?'COBRADA':fianzaPagada>0?'COBRADA EN PARTE':'PENDIENTE DE COBRO';
     doc.setFont('jbm','bold');doc.setFontSize(6.8);doc.setTextColor(...PDFS.P);
     doc.text('ESTADO DE LA FIANZA: '+_fzEst,L,y);
     doc.setFont('jbm','normal');doc.setTextColor(...SOFT);doc.text('NO SE SUMA AL ALQUILER',R,y,{align:'right'});
     y+=4.5;
     // Detalle: devuelta / retenida (importe y motivo) o, si sigue abierta, la nota de reembolso. Lo retenido sale arriba como ingreso «Fianza retenida» (#195), menos lo que paga de km y combustible.
-    const _fzTxt=_fzSt==='returned'?'Devuelta al cliente: '+fmtM(fianza)+(b.fianzaReturnedAt?' el '+fmtDate(String(b.fianzaReturnedAt).slice(0,10)):'')+'. No hay importe pendiente.'
+    const _fzTxt=_fzNoCob?'Fianza: no consta como cobrada en lo recibido. No hay nada que devolver.':_fzSt==='returned'?'Devuelta al cliente: '+fmtM(fianzaPagada)+(b.fianzaReturnedAt?' el '+fmtDate(String(b.fianzaReturnedAt).slice(0,10)):'')+'. No hay importe pendiente.'
       :(_fzSt==='retained'||_fzSt==='partial')?'Retenido: '+fmtM(_fzRet)+(fianza-_fzRet>0?' · Devuelto: '+fmtM(fianza-_fzRet):'')+(b.fianzaRetainedReason?' · Motivo: '+b.fianzaRetainedReason:'')
       :'* La fianza de '+fmtM(fianza)+' es reembolsable al finalizar el alquiler, previa comprobación del estado del vehículo.';
     doc.setFontSize(6.8);doc.setFont('helvetica','normal');doc.setTextColor(...MID);
@@ -8832,7 +8873,7 @@ function submitEditBooking(id){
   }
   b.notes=(document.getElementById('rNotes')?.value||'').trim();
   b.deliveryPlace=(document.getElementById('rDelP')?.value||'').trim();b.returnPlace=(document.getElementById('rRetP')?.value||'').trim()||b.deliveryPlace;
-  {const _fz0=Number(b.fianza)||0;b.fianza=parseFloat(document.getElementById('rFianza')?.value||'0')||0;if(b.fianza!==_fz0)_fzRetSync(b);} // #195
+  {const _fz0=Number(b.fianza)||0,_cc0=_fzCc(b);b.fianza=parseFloat(document.getElementById('rFianza')?.value||'0')||0;if(b.fianza!==_fz0)_fzRetSync(b,'',_cc0);} // #195 · fix1b: con los cargos ya pagados (A8)
   b.kmStart=kmStart;b.kmEnd=kmEnd;
   const _pdEdit=parseFloat(document.getElementById('rPriceDay')?.value);if(!isNaN(_pdEdit)&&_pdEdit>0)b.priceDay=_pdEdit;
 
