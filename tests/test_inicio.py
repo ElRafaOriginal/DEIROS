@@ -43,7 +43,7 @@ KEYS="Object.fromEntries(['deiros_dashHide','deiros_dashAlOpen','deiros_dashAlSe
 def recarga(pg):
     antes=pg.evaluate(KEYS)
     for i in range(3):
-        pg.wait_for_timeout(1500);pg.reload();pg.wait_for_timeout(2000)
+        pg.wait_for_timeout(1500);pg.reload();H.esperar_carga(pg)  # A15: espera a la carga, no un tiempo fijo
         if pg.evaluate(KEYS)==antes:break
         print('AVISO: el navegador de pruebas perdió localStorage al recargar; se repone y se recarga otra vez',flush=True)
         pg.evaluate("(o=>{for(const k in o){if(o[k]===null)localStorage.removeItem(k);else localStorage.setItem(k,o[k]);}})(%s)"%json.dumps(antes))
