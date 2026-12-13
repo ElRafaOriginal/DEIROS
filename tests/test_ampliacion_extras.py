@@ -2,7 +2,9 @@
 # conductor adicional con su escala y los de furgoneta) se cobran por los días añadidos con la regla de días de #199 (_rentDays): lo que cuestan
 # del inicio al nuevo fin menos lo que costaban hasta el fin anterior. Van dentro de la misma «Ampliación» (importe y nota « · Extras por día: …»,
 # sin campos nuevos), antes de la marca « · Diferencia sin cobrar» (#197). La hoja los suma a la diferencia y al total; el precio/día sugerido no
-# los lleva; el recibo y el anexo los muestran en filas aparte. Datos inventados; fecha fija 20/11/2026. Uso: python3 tests/test_ampliacion_extras.py
+# los lleva; el recibo y el anexo los muestran en filas aparte.
+# fix2b: al EDITAR el alquiler con las fechas cambiadas, b.extras = extras de todo el período − los que ya están en sus ampliaciones (no se cobran
+# dos veces); sin cambiar fechas (_exKeep, #199) no cambian; no se puede acortar por debajo del fin de una ampliación (hay que borrarla antes). Datos inventados; fecha fija 20/11/2026. Uso: python3 tests/test_ampliacion_extras.py
 import sys,os,json
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import harness as H
@@ -76,6 +78,32 @@ def run():
     hoja('A','2026-11-15',diff='40');chk(J("window._extEx.tot")==0 and g('extDiff')=='40','Amovens: sin extras por día (los gestiona la plataforma)',J("window._extEx"))
     J("_confirmExtend()");W(300);a=J("__AMP('A')");chk(a and 'Extras' not in a[0]['notes'] and a[0]['amount']==40,'Amovens: nota de siempre',a)
     hoja('N','2026-11-19',pd='30');chk(g('extDiff')=='60,00' and 'Incluye' not in hoja('N','2026-11-19',pd='30'),'Sin extras: diferencia 60 como siempre',g('extDiff'))
+    # ── 6. fix2b: editar después de ampliar ──
+    PER=r"""(id=>{const b=__B(id),q={};(b.extras||[]).forEach(e=>{q[e.label.replace(/\s*×[\d.,]+d$/,'')]=e.amount;});(b.finance||[]).filter(f=>String(f.concept||'').startsWith('Ampliaci')).forEach(f=>_ampEx(f).items.forEach(i=>{q[i.label]=Math.round(((q[i.label]||0)+i.amt)*100)/100;}));
+      const d=_rentDaysU(_rentDays(b.startDate,b.startTime,b.endDate,b.endTime)),f={};['exProteccionDeiros','exPackOcio','exConductorAdicional'].forEach(x=>{const e=b.extras.find(y=>y.id===x);if(e)f[e.label.replace(/\s*×[\d.,]+d$/,'')]=_exDiaAmt(x,d,false);});
+      return {q:Object.fromEntries(Object.keys(f).map(k=>[k,q[k]])),full:f,silla:(b.extras.find(e=>e.id==='exSillaBebe')||{}).amount,ext:b.extras.map(e=>[e.id,e.amount])};})"""
+    def editar(bid,**k):
+      J("b=>{openV('v1');editBooking(b);}",bid);W(400)
+      J("o=>{const g=id=>document.getElementById(id);for(const k in o){g(k).value=o[k];}if(Object.keys(o).length)_recalcRentalExtras();}",k);W(200)
+      J("window.__AL=[]");J("b=>submitEditBooking(b)",bid);W(400);return J("window.__AL||[]")
+    J("(()=>{const v=V.find(v=>v.id==='v1');v.bookings=v.bookings.filter(b=>b.id!=='S');v.finances=v.finances.filter(f=>(f.bookingId||f._bookingId)!=='S');_invalidateRsCache();})()") # S (del 05/11) ya no hace falta: así T se puede editar sin choque
+    x0=J("(%s)('T')"%PER)
+    editar('T')
+    chk(sorted(J("(%s)('T')"%PER)['ext'])==sorted(x0['ext']),'Abrir y guardar sin tocar las fechas: los extras no cambian (_exKeep, #199)',[x0['ext'],J("(%s)('T')"%PER)['ext']])
+    editar('T',rST='09:00')
+    x=J("(%s)('T')"%PER)
+    chk(x['q']==x['full'] and x['silla']==39,'Editar la hora de inicio (09:00): alta + ampliación = extras de todo el período (5 d 1 h), sin cobrar dos veces los días ampliados; la silla (fija) igual',x)
+    chk([e for e in x['ext'] if e[0]=='exProteccionDeiros']==[['exProteccionDeiros',31.64]],'Protección del alta = 51,62 (5 d 1 h) − 19,98 ya en la ampliación = 31,64 (antes de fix2b: 51,62)',x['ext'])
+    al=editar('T',rED='2026-11-05')
+    chk(len(al)==1 and 'ampliación hasta el 06/11/2026' in al[0] and J("__B('T').endDate")=='2026-11-06','Acortar por debajo del fin de la ampliación: aviso y no cambia nada',al)
+    # borrar la ampliación, acortar y volver a ampliar
+    J("(()=>{openV('v1');const f=__B('T').finance.find(f=>String(f.concept).startsWith('Ampliaci'));delBookingFinance('T',f.id);})()");W(300)
+    editar('T',rED='2026-11-05');x=J("(%s)('T')"%PER)
+    chk(J("__B('T').endDate")=='2026-11-05' and x['q']==x['full'],'Sin la ampliación se puede acortar (al 05/11): los extras del alta son los de todo el período',x)
+    hoja('T','2026-11-07',pd='30');J("_confirmExtend()");W(400);x=J("(%s)('T')"%PER)
+    chk(x['q']==x['full'] and len(J("__AMP('T')"))==1,'Volver a ampliar (al 07/11): alta + ampliación = extras de todo el período',x)
+    editar('T',rED='2026-11-08');x=J("(%s)('T')"%PER)
+    chk(x['q']==x['full'],'Alargar editando (al 08/11, más allá de la ampliación): alta + ampliación = todo el período',x)
     J("closeSheet()")
     br.close()
 run();H.fin()

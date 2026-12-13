@@ -3598,6 +3598,18 @@ function _ampEx(f){
     if(m){const a=Number(m[2].replace(/\./g,'').replace(',','.'));out.items.push({label:m[1],amt:a});out.tot=Math.round((out.tot+a)*100)/100;}});
   return out;
 }
+// fix2b: fin de la última ampliación del alquiler ('' si no tiene), sacado del concepto «Ampliación alquiler (A → B)»
+function _ampHasta(b){let z='';(Array.isArray(b&&b.finance)?b.finance:[]).forEach(f=>{if(!f||f.type!=='income'||!String(f.concept||'').startsWith('Ampliaci'))return;
+  const m=String(f.concept).match(/\((\d{4}-\d{2}-\d{2})\s*\S+\s*(\d{4}-\d{2}-\d{2})\)/);if(m&&safeDate(m[2])&&m[2]>z)z=m[2];});return z;}
+// fix2b: al editar con las fechas cambiadas, los extras por día de b.extras son los de todo el alquiler (X, de _calcExtrasTotal) menos lo que ya cobraron
+// sus ampliaciones (nota « · Extras por día», por etiqueta sin el «×Nd»). Así alta + ampliaciones = extras de todo el período, sin cobrar dos veces. Cambia X.
+function _ampExRestar(b,X){
+  const lb=s=>String(s||'').replace(/\s*×[\d.,]+d$/,''),q={};
+  (Array.isArray(b&&b.finance)?b.finance:[]).forEach(f=>{if(f&&f.type==='income'&&String(f.concept||'').startsWith('Ampliaci'))_ampEx(f).items.forEach(i=>{q[i.label]=Math.round(((q[i.label]||0)+i.amt)*100)/100;});});
+  Object.keys(X.items).forEach(id=>{const it=X.items[id],y=q[lb(it.label)];if(!y||(EX_DIA[id]==null&&EX_DIA_FURG[id]==null))return;
+    const a=Math.max(0,Math.round((it.amt-y)*100)/100);X.total=Math.round((X.total-it.amt+a)*100)/100;it.amt=a;});
+  return X;
+}
 // #153 Días cobrables entre dos fechas+horas con el criterio de calcRentalPrice (horas de reloj, #150): cada 24 h = 1 día;
 // horas sueltas: desde 6 h, un día más; menos de 6 h, a 1/6 del precio/día cada hora. Sin horas: daysBetween. u = días equivalentes.
 function _extUnits(sd,st,ed,et){const r=calcRentalPrice(sd,st&&et?st:'',ed,st&&et?et:'',0);return {u:r.extraHours>=6?r.chargeDays:r.fullDays+r.extraHours/6,full:r.fullDays,h:r.extraHours,charge:r.chargeDays};}
@@ -8867,6 +8879,7 @@ function submitEditBooking(id){
   const ns=new Date(sd+'T'+st),ne=new Date(ed+'T'+et);
   if(ne<=ns){alert('La fecha/hora de fin debe ser posterior al inicio');return;}
   if(isNaN(amt)||amt<0){alert('Introduce un importe válido');return;}
+  {const _ah=_ampHasta(b);if(_ah&&ed<_ah){alert('Este alquiler tiene una ampliación hasta el '+fmtDMY(_ah)+'. Para terminarlo antes, borra primero esa ampliación en «Ingresos y gastos» del alquiler.');return;}} // fix2b
   const _clD=_clFormVals('rClientPicker');_clD.dni=(_clD.dni||'').toUpperCase();
   const _pkE=document.getElementById('rClientPicker')?.dataset?.clId||'';
   const _curE=(_pkE&&CL.find(x=>x.id===_pkE))||CL.find(x=>Array.isArray(x.bookingIds)&&x.bookingIds.includes(id))||null;
@@ -8917,6 +8930,7 @@ function submitEditBooking(id){
   if(window._exKeep&&window._exKeep.k!==[safeDate(sd),safeTime(st),safeDate(ed),safeTime(et)].join('|'))window._exKeep=null;
   const _editDur=_rentDaysU(_rentDays(sd,st,ed,et));
   const _extDataEdit=_calcExtrasTotal(_editDur,(targetV.vehicle_type||'').startsWith('l'));
+  if(!window._exKeep)_ampExRestar(b,_extDataEdit); // fix2b: fechas cambiadas: los extras por día de los días ampliados ya están en su «Ampliación»
   // Método de pago (IVA): el del alquiler lo escrito en el formulario; cada extra conserva el suyo y uno nuevo empieza con el del alquiler
   const _payE=_ivaPartsOk(b.payParts)?_ivaPayOk(b.payMethod):_ivaPayOk(document.getElementById('rPay')?.value); // con pago dividido manda la ficha
   if(_payE)b.payMethod=_payE;else delete b.payMethod;
