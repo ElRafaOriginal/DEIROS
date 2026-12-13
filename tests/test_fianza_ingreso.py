@@ -9,6 +9,7 @@
 # fecha de la retención, en un solo guardado por el camino de siempre; idempotente (la marca es el propio movimiento, id 'fzr_'+alquiler)
 # y sin conflicto con dos móviles a la vez.
 # Datos inventados. Fecha fija: 20/11/2026 (Madrid).
+# fix1 (A8, 13/12/2026): solo se restan los cargos que NO estaban ya pagados con lo recibido (caso C: 350 = 300 + 50 de km → no se restan).
 # Uso: python3 tests/test_fianza_ingreso.py
 import sys,os,re,json
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
@@ -86,10 +87,10 @@ def run():
     chk(st=='retained' and s['m']==[],'Cargos 250 > fianza 200: retenida entera, sin «Fianza retenida» (todo lo retenido ya son cargos)',[st,s['m']])
     # ── 4. Retención desde la ficha con cargos ya apuntados ──
     J("setBookingFianzaStatus('C','partial',30,'Km',true)");W()
-    chk(S('C')['m']==[],'Ficha: retener 30 con 50 de cargos → sin movimiento (nunca negativo)',S('C')['m'])
+    chk([x['amount'] for x in S('C')['m']]==[30],'Ficha: retener 30 con los 50 de cargos ya pagados con lo recibido (350) → 30 (A8: la fianza no los paga)',S('C')['m'])
     J("setBookingFianzaStatus('C','retained',null,'Km y rayón',true)");W()
     s=S('C')
-    chk(len(s['m'])==1 and s['m'][0]['amount']==150,'Ficha: retenerla entera (200) con 50 de cargos → 150',s['m'])
+    chk(len(s['m'])==1 and s['m'][0]['amount']==200,'Ficha: retenerla entera (200) con los 50 de cargos ya pagados → 200 (A8; antes 150)',s['m'])
     # ── 5. Cambios de estado y deshacer (mismo id mientras exista) ──
     J("setBookingFianzaStatus('S','partial',80,'Limpieza',true)");W();s1=S('S')['m']
     J("setBookingFianzaStatus('S','retained',null,'Daños',true)");W();s2=S('S')['m']
@@ -150,10 +151,10 @@ def run():
     # ── 7. Coches propios: Analítica, Negocio, informe e Inicio cuadran ──
     A=J("__NUM()")
     J("setBookingFianzaStatus('P','partial',80,'Limpieza',true)")  # sin cambio de importe (sigue 80)
-    J("setBookingFianzaStatus('C','partial',120,'Km',true)");W()   # 150 → 70
+    J("setBookingFianzaStatus('C','partial',120,'Km',true)");W()   # 200 → 120 (A8)
     B=J("__NUM()")
     chk(round(A['v1']-B['v1'],2)==80 and round(A['fac']-B['fac'],2)==80 and round(A['inc']-B['inc'],2)==80 and round(A['bizI']-B['bizI'],2)==80,
-        'Propio: bajar la retención de C (150 → 70) baja 80 en el coche, Analítica (facturado y beneficio) y Negocio',[A,B])
+        'Propio: bajar la retención de C (200 → 120) baja 80 en el coche, Analítica (facturado y beneficio) y Negocio',[A,B])
     dash=H.N(J("nav('dashboard');document.getElementById('PC').innerText"))
     m=re.search(r'INGRESOS MES\s*([\d.,]+ €)',dash)
     eq=J(r"""(()=>{let t=BF.filter(e=>e.type==='income'&&!_isDepositInc(e)&&String(e.date).startsWith('2026-11')).reduce((s,e)=>s+Number(e.amount),0);
@@ -162,7 +163,7 @@ def run():
     chk(m and m.group(1)==eq,'Inicio: «INGRESOS MES» incluye lo retenido (misma cuenta que siempre)',[m and m.group(1),eq])
     tot=J(r"""(()=>{const vs=V.filter(v=>!v.archived);let t=0;vs.forEach(v=>_getVehicleAllFinancesDisplay(v).forEach(e=>{if(e.type==='income'&&!e._bfEntry&&!_isDepositInc(e)&&String(e.date).startsWith('2026-11')&&_isFzRetInc({type:'income',concept:e.category}))t+=Number(e.amount);}));return __R2(t);})()""")
     exp=J("__R2(['T','P','K','C','S','E','Q','M','G','X'].reduce((s,id)=>s+_fzRetInc(__B(id)),0))")
-    chk(tot==exp and exp==200+80+100+70+60+150+200,'Los ingresos «Fianza retenida» del mes que ven Inicio y la rentabilidad por plataforma son los de los alquileres (860)',[tot,exp])
+    chk(tot==exp and exp==200+80+100+120+60+150+200,'Los ingresos «Fianza retenida» del mes que ven Inicio y la rentabilidad por plataforma son los de los alquileres (910; C = 120 por A8)',[tot,exp])
     # ── 7b. Coche en gestión con daños (Rafael, 04/12/2026): la parte que cubre «Daño cliente»/«Franquicia» del alquiler se compensa ──
     GEST=r"""([fz,ret,km,dmg,cat])=>{const v=V.find(v=>v.id==='v2');v.bookings=[];v.finances=[];
       const b={id:'GD',startDate:'2026-11-05',startTime:'10:00',endDate:'2026-11-08',endTime:'10:00',platform:'sinapp',amount:300,clientName:'Cliente GD',finance:[],extras:[],

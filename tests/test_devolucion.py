@@ -143,12 +143,12 @@ def run():
     tap(pg.locator('#SC button',has_text='Retener parte'));W(500);s=S('rL')
     chk(s['st']=='partial' and s['amt']==50 and s['why']=='Arañazo en el paragolpes','Cerrada después desde la ficha («Retener una parte»), igual que siempre',s)
     J("closeSheet()")
-    # ── 6. «Todo» cobrado y devolver entera con cargos: pide confirmación al bajar lo recibido ──
+    # ── 6. «Todo» cobrado y devolver entera con cargos: lo recibido no cambia (consta la fianza, fix1 A10) y los cargos salen en «Por cobrar» (A1) ──
     ret('rDC',24.6,0);tap(pg.locator('#retFzSeg button[data-m=dev]'));W(200)
-    chk('se cobran aparte' in msg() and N(F(500))+' → '+N(F(300)) in cob() and N(F(24.6)) in cob(),'Devolver entera con cargos: avisa (500 → 300 y quedan 24,60 por cobrar)',(msg(),cob()))
+    chk('se cobran aparte' in msg() and '→' not in cob() and N(F(24.6)) in cob(),'Devolver entera con cargos: avisa (quedan 24,60 por cobrar; lo recibido no cambia)',(msg(),cob()))
     J("__CF=[];__CFans=true");confirm();W(600);cf=J("__CF.slice()");J("__CFans=false");s=S('rDC')
-    chk(len(cf)==1 and 'Quitar «Cobrado»' in cf[0],'Pide la confirmación de siempre (#137) antes de bajar lo recibido',cf)
-    chk(s['st']=='returned' and s['rec']==300 and s['falta']==24.6,'Aceptada: fianza «Devuelta», recibido 300 y 24,60 en «Por cobrar»',s)
+    chk(cf==[],'No baja lo recibido: no hace falta confirmar',cf)
+    chk(s['st']=='returned' and s['rec']==500 and s['falta']==24.6,'Fianza «Devuelta», recibido 500 (consta la fianza devuelta) y 24,60 en «Por cobrar»',s)
     J("closeSheet()")
     # ── 7. Validación: retener sin motivo avisa (#193: «¿Continuar sin motivo?»); con «Cancelar» no guarda nada ──
     ret('rV',30,0);pg.fill('#retFzRsn','');W(100);J("window.__AL=[];__CF=[];__CFans=false");confirm();W(400);s=S('rV');cf=J("__CF.slice()")
