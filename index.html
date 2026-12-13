@@ -3785,7 +3785,7 @@ function openReturnModal(bookingId){
   window._retFuelProd=fuelProd;window._retTankL=tankL;window._retRecargo=recargo;
   // Retraso (13/12/2026): fin acordado vigente, precio/día, extra y plataforma; «Devuelto el / A las» empiezan con el momento de abrir la hoja
   const _ln=new Date(),_lrd=ymd(_ln),_lrt=String(_ln.getHours()).padStart(2,'0')+':'+String(_ln.getMinutes()).padStart(2,'0'),_lpd=_retLatePd(_bb,_bv);
-  window._retLate={ed:safeDate(_bb.endDate),et:safeTime(_bb.endTime),pd:_lpd,rate:Math.round(_lpd/4*100)/100,ex:_retLateExtra(_bb),plat:_platK(_bb.platform)!=='sinapp'};
+  window._retLate={ed:safeDate(_bb.endDate),et:safeTime(_bb.endTime),pd:_lpd,rate:Math.round(_lpd/4*100)/100,ex:_retLateExtra(_bb),plat:['amovens','getaround'].includes(_platK(_bb.platform))}; // solo Amovens y Getaround no cobran retraso (sin plataforma o «direct» = Sin app)
   // Nivel de combustible (D9): selector segmentado que escribe en el mismo <select> (oculto) que leen _calcReturnSummary y _confirmReturn
   const _fuSeg=(id,sel)=>'<div class="d-seg al-fu" role="group" data-for="'+id+'">'+['Reserva','1/4','1/2','3/4','Lleno (100%)'].map(f=>'<button type="button" aria-pressed="'+(f===sel)+'" data-v="'+f+'" onclick="_retSeg(this)">'+({'1/4':'¼','1/2':'½','3/4':'¾','Lleno (100%)':'Lleno'}[f]||f)+'</button>').join('')+'</div>';
   openSheet('<div class="stitle">Registrar devolución</div>'

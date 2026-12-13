@@ -13,7 +13,7 @@ const b3=JSON.parse(JSON.stringify(G('v3').bookings.find(x=>x.id==='b3')));
 V.forEach(v=>{v.bookings=[];v.finances=(v.finances||[]).filter(f=>!f.bookingId&&!f._bookingId);});
 const bk=(id,e,et,x)=>Object.assign({id,startDate:A(-5),startTime:'10:00',endDate:e,endTime:et,platform:'sinapp',priceDay:40,amount:200,clientName:'Cliente '+id,finance:[],extras:[],fianza:200,delivered:true,paid:false,kmStart:10000,deliveredFuelLevel:'Lleno (100%)'},x||{});
 G('v4').bookings.push(bk('rA',A(0),'09:30'),bk('rB',A(0),'09:29'),bk('rX',A(0),'09:29',{extras:[{id:'exDevolucionFueraHorario',qty:1}]}),
-  bk('rAm',A(0),'09:29',{platform:'amovens'}),bk('rG',A(0),'09:29',{platform:'getaround'}),bk('rD',A(0),'09:29',{platform:'direct'}),
+  bk('rAm',A(0),'09:29',{platform:'amovens'}),bk('rG',A(0),'09:29',{platform:'getaround'}),bk('rD',A(0),'09:29',{platform:'direct'}),bk('rV',A(0),'09:29',{platform:''}),bk('rU',A(0),'09:29',{platform:undefined}),
   bk('rN',A(0),'',{}),bk('rE',A(-2),'09:29'),bk('rY',A(-1),'10:00'),bk('rF',A(0),'09:29'),bk('rU',A(0),'09:29'),bk('rZ',A(-2),'10:00'),bk('rP',A(-1),'09:00',{priceDay:0,amount:0}));
 G('v3').bookings.push(b3);
 G('v2').bookings.push(bk('rM',A(-1),'08:00',{clientName:'Rita Retraso',fianza:200}));
@@ -102,6 +102,8 @@ with H.playwright() as p:
     for b,nm in (('rAm','Amovens'),('rG','Getaround')):
         abrir(b);chk(val('retLateAmt')=='0' and 'plataforma' in info(),nm+' → 0 € con aviso «plataforma»',info());J("closeSheet()")
     abrir('rD');chk(val('retLateAmt')=='10','Sin app antiguo «direct» sí cobra (10 €)',val('retLateAmt'));J("closeSheet()")
+    abrir('rV');chk(val('retLateAmt')=='10','Sin plataforma (vacía) sí cobra (10 €)',val('retLateAmt'));J("closeSheet()")
+    abrir('rU');chk(val('retLateAmt')=='10','Sin plataforma (ausente) sí cobra (10 €)',val('retLateAmt'));J("closeSheet()")
     # ── 9. Sin hora de fin ──
     abrir('rN')
     chk(val('retLateAmt')=='0' and 'no tiene hora de fin' in info(),'Sin hora de fin → 0 € y aviso',info())
