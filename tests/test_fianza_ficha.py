@@ -4,7 +4,8 @@
 #     (sale en «Por cobrar») y una retenida paga los cargos sin cubrir (no se piden dos veces).
 # A8: «Fianza retenida» = retenido − solo los cargos que NO estaban ya pagados con lo recibido.
 # A10: el recibo de una fianza devuelta que no consta en lo recibido dice «no consta cobrada» (no «recibida 200 €» ni «Devuelta al cliente: 200 €»).
-# Sin campos nuevos. Datos inventados; fecha fija 20/11/2026. Uso: python3 tests/test_fianza_ficha.py
+# fix1b (QA de #209): una fianza cerrada desde la ficha con la versión anterior (lo recibido = solo alquiler) se reabre bien, y cambiar el importe de
+# la fianza ya retenida conserva A8. Sin campos nuevos. Datos inventados; fecha fija 20/11/2026. Uso: python3 tests/test_fianza_ficha.py
 import sys,os,json
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import harness as H
@@ -23,6 +24,8 @@ add(km(bk('P',290),50));                 // «Todo» y 50 de km → Retenida →
 add(bk('N',90));                         // sin cargos y fianza no cobrada → Devuelta (recibo «no consta cobrada»)
 add(bk('X',290));                        // sin cargos y fianza cobrada con «Todo» → Devuelta (recibo «Devuelta al cliente: 200»)
 add(km(bk('C',290),50));                 // confirmación cancelada: nada cambia
+add(km(bk('O',90,{fianzaStatus:'retained',fianzaRetainedAmount:200,fianzaRetainedReason:'x',fianzaReturnedAt:'2026-11-15T10:00:00.000Z'}),50));  // fix1b: retenida desde la ficha con la versión anterior
+v1.bookings.find(b=>b.id==='O').finance.push({id:'fzr_O',type:'income',concept:'Fianza retenida',amount:150,date:'2026-11-15',notes:''}); // (lo recibido = solo alquiler, sin ajustar)
 _invalidateRsCache();_saveToCloud=async()=>{};
 window.__CF=[];window.__CFans=true;window.confirm=m=>{__CF.push(String(m));return __CFans;};window.alert=()=>{};
 window.__B=id=>V.find(v=>v.id==='v1').bookings.find(b=>b.id===id);
@@ -34,7 +37,7 @@ def run():
     br=H.launch(p);ctx,pg=H.open_app(br)
     J=lambda js,a=None:pg.evaluate(js,a);W=lambda ms=250:pg.wait_for_timeout(ms)
     J(SETUP);J(H.PDFTEXT);S=lambda i:J("__S(%s)"%json.dumps(i))
-    K0={i:S(i)['keys'] for i in 'DREPNXC'}
+    K0={i:S(i)['keys'] for i in 'DREPNXCO'}
     rec=lambda i:[H.N(t) for t in J("async(b)=>await __pdfText(()=>generateReceiptPDF(b),true)",i)]
     # ── 1. A1: «Todo» + km con la fianza pendiente → «Devuelta» desde la ficha ──
     s=S('D');chk(s['falta']==0 and s['pc']==[],'Antes: con la fianza pendiente, la que está en lo recibido paga el km (como siempre)',s)
@@ -80,8 +83,18 @@ def run():
     J("__CF=[];__CFans=true");J("setBookingFianzaStatus('C','partial',20,'x',true)");W();s=S('C')
     chk(s['st']=='partial' and s['rec']==110 and s['falta']==30 and s['pc']==[30] and s['fzr']==[],'Aceptada: retenidos 20 pagan parte del km; quedan 30 en «Por cobrar» y no hay «Fianza retenida»',s)
     J("__CFans=true")
+    # ── 8. fix1b: cierre de la versión anterior desde la ficha (lo recibido = solo alquiler, 150 de «Fianza retenida») ──
+    J("__CF=[];__CFans=true");J("setBookingFianzaStatus('O','returned')");W();s=S('O')
+    chk(s['falta']==50 and s['pc']==[50] and s['fzr']==[],'Cierre antiguo → Devuelta: el km (50) sale en «Por cobrar» (sin fix1b: 0)',s)
+    J("setBookingFianzaStatus('O','partial',80,'x',true)");W();s=S('O')
+    chk(s['fzr']==[30] and s['falta']==0,'→ Retener 80: la fianza paga el km y «Fianza retenida» = 30 (sin fix1b: 80)',s)
+    # ── 9. fix1b: cambiar el importe de la fianza ya retenida conserva A8 ──
+    J("(()=>{openV('v1');editBooking('E');document.getElementById('rFianza').value='250';submitEditBooking('E');})()");W(400);s=S('E')
+    chk(s['st']=='partial' and s['fzr']==[30],'Fianza 200 → 250 con 30 retenidos y el km pagado aparte: «Fianza retenida» sigue en 30',s)
+    J("setBookingFianzaStatus('E','retained',null,'x',true)");W();J("(()=>{openV('v1');editBooking('E');document.getElementById('rFianza').value='300';submitEditBooking('E');})()");W(400);s=S('E')
+    chk(s['fzr']==[300] and s['falta']==0,'Retenida entera y fianza 250 → 300 al editar: «Fianza retenida» 300 (el km ya estaba pagado; sin fix1b: 250)',s)
     # ── 7. Sin campos nuevos ──
-    ok=all(set(S(i)['keys'].split(','))-set(K0[i].split(','))<={'fianzaStatus','fianzaReturnedAt','fianzaRetainedAmount','fianzaRetainedReason'} for i in K0)
+    ok=all(set(S(i)['keys'].split(','))-set(K0[i].split(','))<={'fianzaStatus','fianzaReturnedAt','fianzaRetainedAmount','fianzaRetainedReason'} for i in K0 if i!='E')  # E se editó con el formulario (escribe sus campos de siempre)
     chk(ok,'Los alquileres no llevan campos nuevos',{i:S(i)['keys'] for i in K0})
     br.close()
 run();H.fin()
