@@ -252,6 +252,23 @@ def open_app(br,data=None,extra='',theme='dark',company=True,wait=2000,errs=None
     pg.goto('file://'+INDEX);pg.wait_for_timeout(wait);pg.evaluate(MT_LOCAL)
     return ctx,pg
 
+# A15 (auditoría 13/12/2026): tras recargar, esperar a que la app termine de arrancar en vez de un tiempo fijo.
+# Lista = sesión abierta, datos de la nube cargados (_loadedOK) y pantalla de carga oculta (después viene nav('dashboard') en la misma tarea).
+LISTA="typeof _loadedOK!=='undefined'&&_loadedOK===true&&typeof _uid!=='undefined'&&!!_uid&&!!document.getElementById('loadingScreen')&&document.getElementById('loadingScreen').style.display==='none'"
+def esperar_carga(pg,timeout=20000):
+    """Espera a que la app esté cargada (LISTA). Falla con TimeoutError si no lo está en timeout ms."""
+    pg.wait_for_function(LISTA,timeout=timeout)
+def recargar(pg,claves=(),timeout=20000):
+    """Recarga la app y espera a que esté cargada. claves: entradas de localStorage que la app lee al arrancar; si el navegador de pruebas
+    las pierde al recargar (Chromium las guarda en segundo plano), se reponen y se recarga otra vez (hasta 3 veces). Devuelve True si las vio."""
+    k=list(claves);antes=pg.evaluate("ks=>Object.fromEntries(ks.map(k=>[k,localStorage.getItem(k)]))",k)
+    for i in range(3):
+        pg.reload();esperar_carga(pg,timeout)
+        if pg.evaluate("ks=>Object.fromEntries(ks.map(k=>[k,localStorage.getItem(k)]))",k)==antes:return True
+        print('AVISO: el navegador de pruebas perdió localStorage al recargar; se repone y se recarga otra vez',flush=True)
+        pg.evaluate("o=>{for(const k in o){if(o[k]===null)localStorage.removeItem(k);else localStorage.setItem(k,o[k]);}}",antes)
+    return False
+
 # ───────────────────────── Resultados ─────────────────────────
 OK=[0];BAD=[0];ERRS=[];FALLOS=[]
 def chk(c,m,i=''):

@@ -44,7 +44,7 @@ def reload_keep_cloud(ctx,pg,ms=4500):
     """Recarga como si Android hubiera cerrado la app: la nube (Firestore falso) y el móvil (localStorage, IndexedDB) se conservan."""
     fs=pg.evaluate("JSON.stringify(window.__FS)");F=json.loads(fs)
     ctx.add_init_script("window.__DATA=%s;window.__ACTAS=%s;"%(json.dumps(F['users/demo/data/main']),json.dumps({k:v for k,v in F.items() if k!='users/demo/data/main'})))
-    pg.reload();pg.wait_for_timeout(ms)
+    pg.reload();H.esperar_carga(pg);pg.wait_for_timeout(ms-1500)  # A15: espera a la carga y después a _fxBoot (2,5 s tras cargar)
 
 with sync_playwright() as p:
     br=H.launch(p)

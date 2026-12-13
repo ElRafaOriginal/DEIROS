@@ -107,7 +107,7 @@ def sync(br):
     le=json.loads(E.evaluate("localStorage.getItem('deiros_company')"))
     chk(STORE['doc']['settings']=={'resenasUrl':LL} and E.evaluate("_rvUrl()")==LL,'Migración: el enlace local sube limpio a la nube (estaba vacía)',STORE['doc']['settings'])
     chk('resenasUrl' not in le and le.get('nombre')=='DEIROS' and le.get('ciudad')=='Pinto','Migración: tras subirlo se borra la copia local; el resto de datos de empresa sigue',le)
-    E.reload();E.wait_for_timeout(2200);w0=STORE['writes']
+    E.reload();H.esperar_carga(E);E.wait_for_timeout(1000);w0=STORE['writes']  # A15: espera a la carga; 1 s más para ver que no migra otra vez
     chk(E.evaluate("_rvUrl()")==LL and STORE['writes']==w0,'Al volver a abrir: sin migrar otra vez')
     cF,Fp=device(br);chk(Fp.evaluate("_rvUrl()")==LL,'Otro dispositivo ve el enlace migrado')
     # La nube ya tiene enlace: la copia local de otro dispositivo no lo pisa y se borra al guardar
