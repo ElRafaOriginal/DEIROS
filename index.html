@@ -15648,8 +15648,12 @@ function _qwGo(n){
 
 function _kmDia(d, cfg){
   // km incluidos el día d-ésimo del alquiler (d empieza en 1)
+  // Cada 30 días = cfg.total30 (Rafael, 14/12/2026): la curva vuelve a empezar el día 31, 61, 91…; el día 30 de cada bloque ajusta el redondeo (63 → 62 km: 3.001 → 3.000)
   if(d<1)d=1;
-  return Math.max(15, Math.round(cfg.base - cfg.b * Math.log(d)));
+  const j=(d-1)%30+1,k=x=>Math.max(15, Math.round(cfg.base - cfg.b * Math.log(x)));
+  if(j<30||!cfg.total30)return k(j);
+  let s=0;for(let x=1;x<30;x++)s+=k(x);
+  return cfg.total30-s;
 }
 // #150 Minutos de reloj (hora de pared) entre dos fechas+horas locales: el cambio de hora no suma ni resta (10:00 → 10:00 del día siguiente = 1440 siempre)
 function _wallMins(sd,st,ed,et){const w=s=>{const d=new Date(s);return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate(),d.getHours(),d.getMinutes(),d.getSeconds());};return Math.round((w(ed+'T'+et)-w(sd+'T'+st))/60000);}
