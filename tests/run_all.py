@@ -20,6 +20,7 @@ TODAS=[('test_galeria.py',[],False),('test_matriculas.py',[],False),('test_fotos
 ('test_fianzas_porcobrar.py',[],False),('test_analitica_cifras.py',[],True),('test_analitica_pantalla.py',[],False),('test_analitica_pdf.py',[],True),('test_analitica_anual.py',[],True),('test_presupuestos_estado.py',[],True),('test_presupuesto_convertir.py',[],True),('test_convertir_datos.py',[],True),('test_avisos_edad.py',[],True),('test_fianza_ingreso.py',[],True),('test_fianza_ficha.py',[],True),('test_pdf_nombres.py',[],True),('test_pdf_margenes.py',[],True),('test_guardado_reintento.py',[],True),('test_pdf_no_suma.py',[],True),('test_recuperar_password.py',[],True),('test_giro_pantalla.py',[],True),('test_codigo_muerto.py',[],True),('test_zoom_letra.py',[],True),('test_empresa_nube.py',[],True),('test_contrato_comision.py',[],True),('test_main_size.py',[],True),('test_archivo.py',[],True),('test_csp.py',[],True),('test_supresion_cliente.py',[],True),('test_flujo_completo.py',[],False)]
 TODAS+=[('test_km_incluidos.py',[],True)] # km incluidos (13/12/2026): línea aparte para no chocar con otras PR
 TODAS+=[('test_km_30dias.py',[],True)] # km incluidos: cada 30 días = 3.000 km (14/12/2026)
+TODAS+=[('test_datos_ocultos.py',[],True)] # datos personales ocultos en las fichas (15/12/2026)
 RAPIDO=[(f,a,r) for f,a,r in TODAS if r]+[('test_pantallas.py',['--rapido'],True)]
 def args():
     a=sys.argv[1:];o={'rapido':'--rapido' in a,'jobs':3,'solo':[]}
