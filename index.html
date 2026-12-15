@@ -1607,6 +1607,16 @@ button.qt-so{all:unset;box-sizing:border-box;display:grid;grid-template-columns:
 .cl-c .spec,.ow-hc .spec{margin-top:0;}
 .cl-sp b{white-space:normal;overflow-wrap:anywhere;}
 .btn-sec.cl-ed{width:auto;min-height:44px;padding:0 18px;}
+/* Datos personales ocultos (15/12/2026): máscara por defecto y ojo por ficha (44 px); dorado (morado en claro) mientras se ven */
+.sx-eye{all:unset;box-sizing:border-box;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;border-radius:50%;color:var(--text2);cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.sx-eye .ico{width:22px;height:22px;}
+.sx-eye:active{background:var(--bg3);}
+.sx-eye:focus-visible{outline:2px solid var(--amber);outline-offset:-2px;}
+.sx-eye[aria-pressed="true"]{color:var(--amber);}
+.sx-r{display:inline-flex;align-items:center;gap:6px;flex-shrink:0;}
+.d-ch .sx-r>.sx-eye{margin:-12px 0;}
+.d-ch .sx-r>.sx-eye:last-child{margin-right:-10px;}
+.al-h>.sx-eye{align-self:center;margin:-12px -10px -12px 0;}
 .cl-rate{display:grid;gap:6px;}
 .cl-stars{display:flex;gap:0;margin-left:-10px;color:var(--amber);}
 .cl-stars>span{display:grid;place-items:center;width:44px;height:44px;cursor:pointer;font-size:24px;}
@@ -2510,6 +2520,33 @@ function _ctClPickToggle(){
   if(open){const i=document.getElementById('ctClPick');if(i){i.value='';i.focus();_clPickerFilter('ctClPick');}}
 }
 // ── fin ficha única de cliente ──
+// Datos personales ocultos (15/12/2026): en fichas y listas se ven con máscara; el ojo de la ficha los muestra hasta salir de ella o de la app.
+// Solo cambia lo que se VE: Llamar/WhatsApp, PDF, mensajes, búsquedas, formularios, Excel y la copia usan el dato real. No se guarda nada.
+function _sxM(k,v){
+  const s=String(v==null?'':v).trim();if(!s)return '';
+  if(k==='dni'){const t=s.replace(/[\s.\-]/g,'').toUpperCase();if(t.length<6)return '•'.repeat(Math.max(1,t.length-1))+t.slice(-1);return (/^[A-Z]/.test(t)?t[0]:'•')+'•'.repeat(t.length-5)+t.slice(-4);}
+  if(k==='tel'){const raw=s.replace(/[^\d+]/g,'');let t=s.replace(/\D/g,'').replace(/^00/,'');let pre='';if(t.length===11&&t.startsWith('34')){pre='+34 ';t=t.slice(2);}else if(/^(\+|00)/.test(raw))pre='+•• ';if(t.length<4)return '•••';const l=t.slice(-4);return pre+'••• •• '+l.slice(0,2)+' '+l.slice(2);}
+  if(k==='email'){const i=s.indexOf('@');return s[0]+'•••'+(i>0?s.slice(i):'');}
+  if(k==='dir'){const p=s.split(',').map(x=>x.trim()).filter(Boolean);const w=(p[0]||'').split(/\s+/)[0];const tipo=/^(C\/|C\.|Calle|Avda\.?|Av\.?|Avenida|Pza\.?|Plaza|Pº|Paseo|Ctra\.?|Camino|Ronda|Urb\.?)$/i.test(w)?w+' ':'';const city=p.length>1?p[p.length-1].replace(/\b\d{5}\b/g,'').trim():'';return tipo+'•••'+(city?', '+city:'');}
+  if(k==='iban'){const t=s.replace(/\s/g,'').toUpperCase();return t.length<8?'••••':t.slice(0,2)+'•• •••• … '+t.slice(-4);}
+  if(k==='fecha'){ // en vez de la fecha se ve la edad («36 años»); si la fecha no vale, «••/••/••••»
+    const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
+    if(m){const d=+m[1],mo=+m[2],y=+m[3],n=new Date(),dt=new Date(y,mo-1,d);
+      if(dt.getFullYear()===y&&dt.getMonth()===mo-1&&dt.getDate()===d&&dt<=n){let a=n.getFullYear()-y;if(n.getMonth()+1<mo||(n.getMonth()+1===mo&&n.getDate()<d))a--;return a+(a===1?' año':' años');}}
+    return '••/••/••••';
+  }
+  return '•••';
+}
+let _sxN=0;const _sxR=new Map(); // id del hueco → [tipo, dato real] (solo en memoria; los 200 últimos)
+function _sx(k,v){const s=String(v==null?'':v).trim();if(!s)return '';const id='sx'+(++_sxN);_sxR.set(id,[k,s]);if(_sxR.size>200){for(const x of _sxR.keys()){if(+x.slice(2)>_sxN-200)break;_sxR.delete(x);}}return '<span class="sx" data-sx="'+id+'">'+esc(_sxM(k,s))+'</span>';}
+function _sxEye(has){return has?'<button type="button" class="sx-eye" onclick="event.stopPropagation();_sxToggle(this)" aria-pressed="false" aria-label="Mostrar datos personales">'+ico('eye-off')+'</button>':'';}
+function _sxSet(box,on){
+  box.querySelectorAll('[data-sx]').forEach(e=>{const r=_sxR.get(e.dataset.sx);if(r)e.textContent=on?r[1]:_sxM(r[0],r[1]);});
+  box.querySelectorAll('.sx-eye').forEach(b=>{b.setAttribute('aria-pressed',String(on));b.setAttribute('aria-label',on?'Ocultar datos personales':'Mostrar datos personales');b.innerHTML=ico(on?'eye':'eye-off');});
+}
+function _sxToggle(btn){const box=btn.closest('#SC')||document.getElementById('PC');if(box)_sxSet(box,btn.getAttribute('aria-pressed')!=='true');}
+function _sxHideAll(){['SC','PC'].forEach(i=>{const b=document.getElementById(i);if(b&&b.querySelector('.sx-eye[aria-pressed="true"]'))_sxSet(b,false);});}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')_sxHideAll();}); // al salir de la app, se vuelven a ocultar
 function renderClientsBody(){
   const res=document.getElementById('clients-results');if(!res)return;
   // Modo de vista: el activo con aria-pressed (antes colores en línea); mismos modos y onclick
@@ -2531,7 +2568,7 @@ function renderClientsBody(){
     filtered.forEach(cl=>{
       const bks=_clientsGetBks(cl);const total=bks.reduce((s,b)=>s+(b.cancelled||b.cancellation?_bookingRealTotal(b):Number(b.amount)||0),0);const nBk=bks.filter(b=>!b.cancelled&&!b.cancellation).length; // cancelado: no cuenta como alquiler; suma su penalización neta (_bookingRealTotal), como el informe PDF
       h+=`<div class="d-card s cl-gc" onclick="${open(cl)}">
-        <div><div class="cl-gn">${esc(cl.name||'Sin nombre')}</div><div class="d-meta cl-gm">${esc(cl.dni||cl.phone||'Sin datos')}</div></div>
+        <div><div class="cl-gn">${esc(cl.name||'Sin nombre')}</div><div class="d-meta cl-gm">${esc(cl.dni?_sxM('dni',cl.dni):cl.phone?_sxM('tel',cl.phone):'Sin datos')}</div></div>
         <div class="spec cl-gs"><div>Total<b class="cl-in">${fmt(total)}</b></div><div>Alq.<b>${nBk}</b></div></div>
         <div class="cl-gr">${ico('star',null,'ico-fill').repeat(cl.rating||0)+ico('star').repeat(5-(cl.rating||0))}</div>
       </div>`;
@@ -2542,7 +2579,7 @@ function renderClientsBody(){
     h+=`<div class="d-list cl-l">`;
     filtered.forEach((cl,i)=>{
       const bks=_clientsGetBks(cl);const total=bks.reduce((s,b)=>s+(b.cancelled||b.cancellation?_bookingRealTotal(b):Number(b.amount)||0),0);const nBk=bks.filter(b=>!b.cancelled&&!b.cancellation).length; // cancelado: no cuenta como alquiler; suma su penalización neta (_bookingRealTotal), como el informe PDF
-      const ids=[cl.dni,cl.phone].filter(Boolean).map(x=>esc(x)).join(' · ');const ult=bks.find(b=>!b.cancelled&&!b.cancellation); // «Último»: el último no cancelado
+      const ids=[_sxM('dni',cl.dni),_sxM('tel',cl.phone)].filter(Boolean).map(x=>esc(x)).join(' · ');const ult=bks.find(b=>!b.cancelled&&!b.cancellation); // «Último»: el último no cancelado
       h+=`<div class="d-row cl-r${_clientsMode==='compact'?' cl-rc':''}" onclick="${open(cl)}">
         <span class="q">${String(i+1).padStart(2,'0')}</span>
         <div class="al-b"><div class="t ell">${esc(cl.name||'Sin nombre')}</div><div class="s ell">${ids||'Sin datos'}${_clientsMode==='compact'?'':' '+stars(cl)}</div>${_clientsMode!=='compact'&&ult?`<div class="s ell">Último ${esc(fmtDMY(ult.startDate))} · ${esc(ult.vname)}</div>`:''}${_clientsMode!=='compact'&&cl.notes?`<div class="cl-nt">${esc(cl.notes)}</div>`:''}</div>
@@ -2580,17 +2617,17 @@ function renderClientDetail(el){
   const total=bks.reduce((s,b)=>s+(b.cancelled||b.cancellation?_bookingRealTotal(b):Number(b.amount)||0),0);const nBk=bks.filter(b=>!b.cancelled&&!b.cancellation).length; // cancelado: no cuenta como alquiler; suma su penalización neta (_bookingRealTotal), como el informe PDF
   const avgAmount=nBk?Math.round(total/nBk):0;
   const _tS=fmt(total).split(','),_tE=_tS[0].replace(/\./g,''),_tD=_tS.length>1?','+_tS.slice(1).join(','):'';
-  const _sp=(l,v,w)=>v?`<div${w?' class="w2"':''}>${l}<b>${esc(v)}</b></div>`:'';
+  const _sp=(l,v,w,k)=>v?`<div${w?' class="w2"':''}>${l}<b>${k?_sx(k,v):esc(v)}</b></div>`:'';
 
   // Ficha del cliente: tarjeta con rótulo, nombre, ficha técnica de sus datos, valoración y total facturado en Doto tras línea discontinua
   let h=`<div class="anim cl-det">
   <div class="back" onclick="_clientDetail=null;renderClients(document.getElementById('PC'))"><span style="font-size:18px">${ico('arrow-left')}</span>Volver a clientes</div>
   <div class="d-card xl cl-c">
-    <div class="d-ch"><span class="q ac">Cliente</span><button class="btn-sec cl-ed" onclick="openEditClient('${escJs(cl.id)}')">${ico('edit')} Editar</button></div>
+    <div class="d-ch"><span class="q ac">Cliente</span><span class="sx-r">${_sxEye(cl.dni||cl.phone||cl.email||cl.address||cl.birthdate)}<button class="btn-sec cl-ed" onclick="openEditClient('${escJs(cl.id)}')">${ico('edit')} Editar</button></span></div>
     <div class="d-ct al-ct">${esc(cl.name||'Sin nombre')}</div>
     <div class="spec cl-sp">
-      ${_sp('DNI / NIE',cl.dni)}${_sp('Teléfono',cl.phone)}${_sp('Email',cl.email,1)}${_sp('Domicilio',cl.address,1)}
-      ${_sp('Nacimiento',cl.birthdate?fmtDMY(cl.birthdate):'')}${_sp('Carnet caduca',cl.licenseExp?fmtDMY(cl.licenseExp):'')}
+      ${_sp('DNI / NIE',cl.dni,0,'dni')}${_sp('Teléfono',cl.phone,0,'tel')}${_sp('Email',cl.email,1,'email')}${_sp('Domicilio',cl.address,1,'dir')}
+      ${_sp('Nacimiento',cl.birthdate?fmtDMY(cl.birthdate):'',0,'fecha')}${_sp('Carnet caduca',cl.licenseExp?fmtDMY(cl.licenseExp):'')}
       ${!cl.dni&&!cl.phone&&!cl.email?'<div class="w2">Datos<b>Sin datos de contacto</b></div>':''}
     </div>
     ${_waBtns(cl.phone,'c',cl.id)}
@@ -3387,7 +3424,7 @@ function _clPickerFilter(inputId){
       style="padding:10px 14px;cursor:pointer;border-bottom:1px solid var(--border)"
       onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background=''">
       <div style="font-size:14px;font-weight:600">${esc(cl.name||'Sin nombre')}</div>
-      ${cl.dni||cl.phone?`<div style="font-size:10px;color:var(--text3);margin-top:2px">${esc([cl.dni,cl.phone].filter(Boolean).join(' · '))}</div>`:''}
+      ${cl.dni||cl.phone?`<div style="font-size:10px;color:var(--text3);margin-top:2px">${esc([_sxM('dni',cl.dni),_sxM('tel',cl.phone)].filter(Boolean).join(' · '))}</div>`:''}
     </div>`;
   });
   // Option to use typed name as new client
@@ -6290,7 +6327,6 @@ function openMgmtContractForm(ownerId,vId){
   const startDate=todayStr();
   const _finContrato=new Date();_finContrato.setFullYear(_finContrato.getFullYear()+1);
   const endDate=ymd(_finContrato);
-  const ibanMasked=owner.iban?owner.iban.slice(0,4)+' **** **** **** **** '+owner.iban.slice(-4):'—';
 
   openSheet(`<div class="stitle">Contrato de gestión</div>
   <div class="ssub">Propietario: <strong>${esc(owner.name)}</strong>${owner.iban?' · IBAN registrado '+ico('check'):' · '+ico('alert')+' Sin IBAN'}</div>
@@ -6308,12 +6344,12 @@ function openMgmtContractForm(ownerId,vId){
     <div class="d-f"><label class="q" for="mgFecha">Fecha</label><input id="mgFecha" value="${today}" autocomplete="off"/></div>
   </div>
 
-  <div class="al-h"><span class="q ac">02</span><h3>El propietario</h3></div>
+  <div class="al-h"><span class="q ac">02</span><h3>El propietario</h3>${_sxEye(owner.dni||owner.phone||owner.iban)}</div>
   <div class="spec ct-sp ct-ow">
     <div class="w2">Nombre<b>${esc(owner.name)}</b></div>
-    <div>DNI<b>${esc(owner.dni||'Sin DNI')}</b></div>
-    <div>Teléfono<b>${esc(owner.phone||'—')}</b></div>
-    ${owner.iban?`<div class="w2">IBAN<b>${esc(ibanMasked)}</b></div>`:('<div class="w2 ct-er">'+ico('alert')+' IBAN no registrado</div>')}
+    <div>DNI<b>${owner.dni?_sx('dni',owner.dni):'Sin DNI'}</b></div>
+    <div>Teléfono<b>${owner.phone?_sx('tel',owner.phone):'—'}</b></div>
+    ${owner.iban?`<div class="w2">IBAN<b>${_sx('iban',owner.iban)}</b></div>`:('<div class="w2 ct-er">'+ico('alert')+' IBAN no registrado</div>')}
   </div>
   <div class="d-f"><label class="q" for="mgOwnerDir">Domicilio del propietario</label><input id="mgOwnerDir" value="${esc(owner.address||'')}" autocomplete="off"/></div>
 
@@ -8353,7 +8389,7 @@ function renderCal(v){
         // Fila fina: cliente e importe · fechas y horas con la duración, estado (chip con icono) · teléfono o plataforma
         '<div class="fl-bh"><span class="t">'+esc(b.clientName||'Sin nombre')+'</span><b>'+fmtF(total)+'</b></div>'+
         '<div class="fl-bs"><span>'+esc(fmtDMY(b.startDate).slice(0,5))+(b.startTime?' '+esc(b.startTime):'')+' → '+esc(fmtDMY(b.endDate).slice(0,5))+(b.endTime?' '+esc(b.endTime):'')+' · '+dur+'</span><span class="chip" style="color:'+safeColor(col)+'">'+lbl+'</span></div>'+
-        '<div class="fl-bm">'+esc(b.clientPhone||p.label)+(b.clientPhone?' · '+esc(p.label):'')+(multiMonth?' · +2 meses':'')+(total>Number(b.amount||0)?' · '+fmtF(b.amount)+' base':'')+'</div>'+
+        '<div class="fl-bm">'+esc(b.clientPhone?_sxM('tel',b.clientPhone):p.label)+(b.clientPhone?' · '+esc(p.label):'')+(multiMonth?' · +2 meses':'')+(total>Number(b.amount||0)?' · '+fmtF(b.amount)+' base':'')+'</div>'+
         // Action buttons
         '<div class="g8 ck-a">'+
           '<button class="tap44'+(b.delivered?' on':'')+'" onclick="event.stopPropagation();toggleDelivery(\''+escJs(bId)+'\');renderDetail(document.getElementById(\'PC\'))">'+
@@ -8456,9 +8492,9 @@ function showBooking(k,_overrideId){
   const _tV=_bookingClientTotal(b),_tS=fmtF(_tV).split(','),_tE=_tS[0].replace(/\./g,''),_tD=_tS.length>1?','+_tS.slice(1).join(','):'';
   const _PL='<svg class="ico" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>';
   const _hasKm=!!(b.kmStart||b.kmEnd);
-  openSheet(`<div class="d-ch al-ch"><span class="q ac">Detalle del alquiler</span>${_stChip}</div>
+  openSheet(`<div class="d-ch al-ch"><span class="q ac">Detalle del alquiler</span><span class="sx-r">${_stChip}${_sxEye(b.clientPhone||b.clientDni)}</span></div>
     <div class="d-ct al-ct">${esc(b.clientName||'Sin cliente')}</div>
-    <div class="d-meta al-mt6">${esc(v.name)} · ${esc(v.plate)}${b.clientPhone?' · '+esc(b.clientPhone):''}${b.clientDni?' · '+esc(b.clientDni):''}</div>
+    <div class="d-meta al-mt6">${esc(v.name)} · ${esc(v.plate)}${b.clientPhone?' · '+_sx('tel',b.clientPhone):''}${b.clientDni?' · '+_sx('dni',b.clientDni):''}</div>
     ${_waBtns(_waPhB(b),'b',b.id)}
     ${b.cancelled?`<div class="al-cx">
       <div>${b.cancellation?.by==='client'?'Cancelado por el <strong>cliente</strong>':'Cancelado por <strong>DEIROS</strong>'}${b.cancellation?.date?' · '+esc(fmtDMY(safeDate(b.cancellation.date))):''}</div>
@@ -9762,15 +9798,15 @@ function renderInfo(v){
   if(isD)return '<div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start;margin-bottom:16px">'+fichaPanel+alertsPanel+'</div>';
   return fichaPanel+alertsPanel;
   })()}
-  ${isM?`<div class="fl-sec"><div class="al-h"><h3>Propietario</h3></div>
+  ${isM?`<div class="fl-sec"><div class="al-h"><h3>Propietario</h3>${(()=>{const o=OW.find(o=>o.id===v.ownerId);return o?_sxEye(o.phone||o.email):'';})()}</div>
   ${(()=>{
     const owner=OW.find(o=>o.id===v.ownerId);
     if(owner){
       return '<div class="fl-or">'
         +'<div class="fl-ol">'
         +'<div class="t">'+esc(owner.name)+'</div>'
-        +(owner.phone?('<div class="s">'+ico('phone')+' ')+esc(owner.phone)+'</div>':'')
-        +(owner.email?('<div class="s">'+ico('mail')+' ')+esc(owner.email)+'</div>':'')
+        +(owner.phone?('<div class="s">'+ico('phone')+' ')+_sx('tel',owner.phone)+'</div>':'')
+        +(owner.email?('<div class="s">'+ico('mail')+' ')+_sx('email',owner.email)+'</div>':'')
         +'</div>'
         +'<button class="btn-sec" onclick="openOwnerReport(\''+escJs(owner.id)+('\')">'+ico('doc')+' Informe</button>')
         +'</div>';
@@ -10651,7 +10687,7 @@ function renderOwnersBody(){
       const avgComm=vehicles.length?Math.round(vehicles.reduce((s,v)=>s+((v.commission==null||v.commission===''?30:Number(v.commission))),0)/vehicles.length):0;
       const toOwner=vehicles.reduce((s,v)=>s+_settleTotals(v,_getVehicleAllFinances(v)).toOwner,0);
       h+=`<div class="d-card s cl-gc" onclick="openOwnerProfile('${escJs(owner.id)}')">
-        <div><div class="cl-gn">${esc(owner.name)}</div>${owner.dni?`<div class="d-meta cl-gm">${esc(owner.dni)}</div>`:''}</div>
+        <div><div class="cl-gn">${esc(owner.name)}</div>${owner.dni?`<div class="d-meta cl-gm">${esc(_sxM('dni',owner.dni))}</div>`:''}</div>
         <div class="spec cl-gs"><div>Ingresos<b class="cl-in">${fmt(totalI)}</b></div><div>Al prop.<b class="${toOwner<0?'ow-neg':''}">${fmt(toOwner)}</b></div></div>
         <div class="ow-chs">
           ${vehicles.map(v=>`<span class="chip no-dot ow-vc" onclick="event.stopPropagation();openV('${escJs(v.id)}')">${_vdot(v)}${esc(v.name)}</span>`).join('')}
@@ -10670,7 +10706,7 @@ function renderOwnersBody(){
       const avgComm=vehicles.length?Math.round(vehicles.reduce((s,v)=>s+((v.commission==null||v.commission===''?30:Number(v.commission))),0)/vehicles.length):0;
       const toOwner=vehicles.reduce((s,v)=>s+_settleTotals(v,_getVehicleAllFinances(v)).toOwner,0);
       h+=`<div class="d-row ow-rc">
-        <div class="al-b"><div class="t ell">${esc(owner.name)}</div><div class="s ell">${vehicles.length} vehículo${vehicles.length!==1?'s':''}${owner.dni?' · '+esc(owner.dni):''}</div></div>
+        <div class="al-b"><div class="t ell">${esc(owner.name)}</div><div class="s ell">${vehicles.length} vehículo${vehicles.length!==1?'s':''}${owner.dni?' · '+esc(_sxM('dni',owner.dni)):''}</div></div>
         <div class="r"><b class="${toOwner<0?'ow-neg':''}">${fmt(toOwner)}</b><span class="mono2">al prop.</span></div>
         <div class="ow-ia">
           <button class="d-ib tap44" onclick="openOwnerReport('${escJs(owner.id)}')" aria-label="Informe">${ico('doc')}</button>
@@ -10696,7 +10732,7 @@ function renderOwnersBody(){
             <button class="d-ib tap44 ow-del" onclick="event.stopPropagation();deleteOwner('${escJs(owner.id)}')" aria-label="Eliminar">${ico('trash')}</button>
           </div>
         </div>
-        <div><div class="d-ct al-ct">${esc(owner.name)}</div><div class="d-meta al-mt6">${[owner.dni,owner.phone,owner.email].filter(Boolean).map(x=>esc(x)).join(' · ')||'Sin datos de contacto'}</div></div>
+        <div><div class="d-ct al-ct">${esc(owner.name)}</div><div class="d-meta al-mt6">${[_sxM('dni',owner.dni),_sxM('tel',owner.phone),_sxM('email',owner.email)].filter(Boolean).map(x=>esc(x)).join(' · ')||'Sin datos de contacto'}</div></div>
         <div class="spec c3 ow-s">
           <div>Vehículos<b>${vehicles.length}</b></div>
           <div>Ingresos<b class="cl-in">${fmt(totalI)}</b></div>
@@ -10788,13 +10824,13 @@ function renderOwnerProfile(el){
   <div class="back" onclick="nav('owners')"><span style="font-size:18px">${ico('arrow-left')}</span>Volver a propietarios</div>
 
   <div class="d-card xl ow-hc">
-    <div class="d-ch"><span class="q ac">Propietario</span><span class="q">${String(vehicles.length).padStart(2,'0')} vehículo${vehicles.length!==1?'s':''}</span></div>
+    <div class="d-ch"><span class="q ac">Propietario</span><span class="sx-r"><span class="q">${String(vehicles.length).padStart(2,'0')} vehículo${vehicles.length!==1?'s':''}</span>${_sxEye(owner.dni||owner.phone||owner.email||owner.iban)}</span></div>
     <div class="d-ct al-ct">${esc(owner.name)}</div>
     <div class="spec cl-sp">
-      ${owner.dni?`<div>DNI / NIE<b>${esc(owner.dni)}</b></div>`:''}
-      ${owner.phone?`<div>Teléfono<b>${esc(owner.phone)}</b></div>`:''}
-      ${owner.email?`<div class="w2">Email<b>${esc(owner.email)}</b></div>`:''}
-      ${owner.iban?`<div class="w2 ow-ib">IBAN<b><span id="ibanDisplay">${esc(owner.iban.slice(0,4)+' ****  ****  ****  ****  '+owner.iban.slice(-4))}</span><span class="d-ib ow-eye" onclick="const d=document.getElementById('ibanDisplay');d.textContent=d.textContent.includes('*')?'${escJs(owner.iban)}':'${escJs(owner.iban.slice(0,4)+' ****  ****  ****  ****  '+owner.iban.slice(-4))}';">${ico('eye')}</span></b></div>`:''}
+      ${owner.dni?`<div>DNI / NIE<b>${_sx('dni',owner.dni)}</b></div>`:''}
+      ${owner.phone?`<div>Teléfono<b>${_sx('tel',owner.phone)}</b></div>`:''}
+      ${owner.email?`<div class="w2">Email<b>${_sx('email',owner.email)}</b></div>`:''}
+      ${owner.iban?`<div class="w2">IBAN<b>${_sx('iban',owner.iban)}</b></div>`:''}
       ${!owner.dni&&!owner.phone&&!owner.email&&!owner.iban?'<div class="w2">Datos<b>Sin datos de contacto</b></div>':''}
     </div>
     ${_waBtns(owner.phone,'o',owner.id)}
