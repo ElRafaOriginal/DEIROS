@@ -25,10 +25,19 @@ jobs:
       - name: Descargar precios y generar precios.json
         run: |
           mkdir -p out
+          pip install -q xlrd==2.0.1
           python3 - <<'PY'
           # Si algo falla, el script sale con error: el job falla y la rama datos-carburantes conserva los datos anteriores.
+          # Fuente principal (15/12/2026): el fichero oficial del Geoportal de Gasolineras del Ministerio (todas las gasolineras, se
+          # regenera cada hora). El servicio REST de siempre responde 503 a los servidores en la nube desde el 03/12/2026: queda de reserva.
           import datetime, json, math, sys, time, urllib.request
           URL = 'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/'
+          XLS_URL = 'https://geoportalgasolineras.es/resources/files/preciosEESS_es.xls'
+          # Columnas del XLS → claves del REST (mismo build y mismo precios.json)
+          XLS_COLS = {'Provincia': 'Provincia', 'Municipio': 'Municipio', 'Latitud': 'Latitud', 'Longitud': 'Longitud (WGS84)',
+                      'Precio gasolina 95 E5': 'Precio Gasolina 95 E5', 'Precio gasóleo A': 'Precio Gasoleo A',
+                      'Precio gases licuados del petróleo': 'Precio Gases licuados del petróleo'}
+          MINUS = {'de', 'del', 'la', 'las', 'los', 'el', 'y', 'e', 'i', 'a', 'en'}
           PROD = [('e5', 'Precio Gasolina 95 E5'), ('ga', 'Precio Gasoleo A'), ('glp', 'Precio Gases licuados del petróleo')]
           MIN_ESTACIONES = 5000
           MAX_BYTES = 600 * 1024
@@ -41,7 +50,49 @@ jobs:
                   return None
               return x if math.isfinite(x) else None
 
+          def nombre(s):
+              # «ALCALÁ DE HENARES» → «Alcalá de Henares», «ROZAS DE MADRID (LAS)» → «Rozas de Madrid (Las)» (como lo daba el REST)
+              out = []
+              for i, w in enumerate(str(s or '').strip().lower().split(' ')):
+                  if i and w in MINUS:
+                      out.append(w)
+                  else:
+                      out.append('-'.join(p[:1].upper() + p[1:] if p[:1] != '(' else '(' + p[1:2].upper() + p[2:] for p in w.split('-')))
+              return ' '.join(out)
+
+          def download_xls():
+              import xlrd
+              req = urllib.request.Request(XLS_URL, headers={'User-Agent': 'Mozilla/5.0 (DEIROS precios carburantes)'})
+              with urllib.request.urlopen(req, timeout=120) as r:
+                  data = r.read()
+              sh = xlrd.open_workbook(file_contents=data).sheet_by_index(0)
+              cab = None
+              for r in range(min(10, sh.nrows)):
+                  fila = [str(sh.cell_value(r, c)).strip() for c in range(sh.ncols)]
+                  if 'Provincia' in fila and 'Municipio' in fila:
+                      cab = r
+                      idx = {col: fila.index(col) for col in XLS_COLS if col in fila}
+                      break
+              if cab is None or len(idx) != len(XLS_COLS):
+                  sys.exit('ERROR: el XLS del Geoportal no tiene las columnas esperadas')
+              fecha = str(sh.cell_value(0, 1)).strip() if str(sh.cell_value(0, 0)).strip().startswith('Fecha') else ''
+              lst = []
+              for r in range(cab + 1, sh.nrows):
+                  s = {XLS_COLS[col]: str(sh.cell_value(r, c)).strip() for col, c in idx.items()}
+                  s['Municipio'] = nombre(s['Municipio'])
+                  lst.append(s)
+              return {'ResultadoConsulta': 'OK', 'Fecha': fecha, 'ListaEESSPrecio': lst}
+
           def download():
+              try:
+                  raw = download_xls()
+                  print('Descargado del Geoportal (XLS): %d filas, fecha %s' % (len(raw['ListaEESSPrecio']), raw['Fecha']))
+                  if len(raw['ListaEESSPrecio']) >= MIN_ESTACIONES:
+                      return raw
+              except SystemExit as e:
+                  print(e, file=sys.stderr)
+              except Exception as e:
+                  print('Geoportal (XLS) fallido: %s' % e, file=sys.stderr)
               last = None
               for i in range(3):
                   try:
