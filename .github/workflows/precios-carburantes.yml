@@ -9,15 +9,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Probar fuentes
+      - name: Ver XLS
         run: |
-          UA='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
-          p(){ echo "== $1"; curl -sS -m 60 -A "$UA" -o /tmp/o -w "HTTP %{http_code} %{size_download} bytes %{time_total}s\n" "${@:2}" "$1"; head -c 300 /tmp/o | tr -d '\n'; echo; }
-          p https://geoportalgasolineras.es/geoportal/rest/getProvincias -H 'Accept: application/json'
-          p https://geoportalgasolineras.es/geoportal/rest/busquedaEstaciones -H 'Accept: application/json' -H 'Content-Type: application/json' -X POST --data '{"tipoEstacion":"EESS","idProvincia":"28","idMunicipio":null,"idProducto":4,"rotulo":"","eessEconomicas":false,"conPlanesDescuento":false,"horarioInicial":null,"horarioFinal":null,"calle":"","numero":"","codPostal":"","tipoVenta":"P","idOperador":null,"nombrePlan":"","idTipoDestinatario":null}'
-          p https://geoportalgasolineras.es/resources/files/preciosEESS_es.xls
-          p https://geoportalgasolineras.es/
-          p https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/Listados/Provincias/ -H 'Accept: application/json'
-          p https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/Listados/Provincias/ -H 'Accept: application/json'
-          p https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/FiltroProvincia/28 -H 'Accept: application/json'
-          curl -sS -m 20 https://ipinfo.io/json | head -c 300; echo
+          pip install -q xlrd==2.0.1
+          curl -sS -m 60 -A 'Mozilla/5.0' -o /tmp/p.xls https://geoportalgasolineras.es/resources/files/preciosEESS_es.xls
+          python3 - <<'PY'
+          import xlrd
+          b=xlrd.open_workbook('/tmp/p.xls');sh=b.sheet_by_index(0)
+          print('hojas',b.sheet_names(),'filas',sh.nrows,'cols',sh.ncols)
+          for r in range(0,6): print(r,[sh.cell_value(r,c) for c in range(sh.ncols)])
+          for r in range(sh.nrows):
+              row=[str(sh.cell_value(r,c)) for c in range(sh.ncols)]
+              if any(x.strip().upper()=='PINTO' for x in row): print('PINTO',row); break
+          PY
