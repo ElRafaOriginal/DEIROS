@@ -3,7 +3,8 @@
 # tamaño, quitar y añadir), bloqueo de «Revisa», «Sin tapar», censura irreversible en el fichero enviado (solo quedan 3 colores
 # medios por recuadro), la foto guardada no cambia, primera vez sin conexión, después sin conexión desde la caché, detector que no
 # coincide con su SHA-256 y las actas de entrega y devolución sin tocar. Fotos sintéticas de matriculas_fotos.py (matrículas
-# ficticias, nada real). PR 1 no guarda los recuadros: el índice de la galería no lleva «mat». Uso: python3 tests/test_matriculas.py
+# ficticias, nada real). Guardar y leer «mat» (PR 2) se prueba a fondo en test_matriculas_guardar.py; aquí, que al enviar tapado solo
+# cambia el «mat» de las fotos revisadas y que la segunda vez no se buscan. Uso: python3 tests/test_matriculas.py
 import sys,os
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from galeria_comun import *
@@ -73,7 +74,7 @@ with sync_playwright() as p:
     r=pg.evaluate("[_mtMat({b:[{x:0.123456,y:0.5,w:0.2,h:0.05,c:0.8}]}),_mtFromMat({rev:true,b:[{x:0.1,y:0.2,w:0.3,h:0.04}]}),_mtFromMat({rev:true,b:[{x:0.9,y:0.2,w:0.3,h:0.04}]}),_mtFromMat({b:[]}),_mtFromMat({rev:true,b:[]}),_mtSaved({mat:{rev:true,b:[]}})]")
     ok('_mtMat: {rev:true,b:[{x,y,w,h}]} con 4 decimales y sin confianza',r[0]=={'rev':True,'b':[{'x':0.1235,'y':0.5,'w':0.2,'h':0.05}]},r[0])
     ok('_mtFromMat: válido, fuera de la foto (null), sin rev (null), lista vacía (revisada sin matrículas)',r[1]=={'rev':True,'b':[{'x':0.1,'y':0.2,'w':0.3,'h':0.04}]} and r[2] is None and r[3] is None and r[4]=={'rev':True,'b':[]},r[1:5])
-    ok('PR 1: _mtSaved no lee «mat» (devuelve null)',r[5] is None)
+    ok('PR 2: _mtSaved lee «mat» válido (revisada sin matrículas)',r[5]=={'rev':True,'b':[]},r[5])
     # ───────────── 1 · Primera vez sin conexión: sin detector, las fotos 1–5 en «Revisa» y Enviar no deja seguir
     DET['block']=True
     send_open(pg);done(pg)
@@ -170,6 +171,7 @@ with sync_playwright() as p:
         pg.evaluate("p=>_mtEdit(p)",int(k));wait(pg,300);pg.locator('#mtE button',has_text='Listo').click();wait(pg,200)
     done(pg)
     ok('Todo revisado: «Enviar 6 fotos»',btn(pg)=='Enviar 6 fotos',btn(pg))
+    S4=st(pg);RV4=sorted(int(k) for k,v in S4.items() if v['rev']);MAT4=pg.evaluate("Object.fromEntries(_mt.F.map(f=>[f.pos,_mtMat(_mt.B[f.id])]))")
     pg.locator('#gxSG label').nth(5).click();wait(pg,200)   # quita la 07 (interior)
     pg.locator('#gxSB .btn-pri').click();pg.wait_for_function("window.__SH.length>0",timeout=20000)
     sh=pg.evaluate("window.__SH[0]")
@@ -192,17 +194,20 @@ with sync_playwright() as p:
       const a=A.getContext('2d').getImageData(x0,y0,w,y1-y0).data,f=F.getContext('2d').getImageData(x0,y0,w,y1-y0).data,o=mk().getContext('2d').getImageData(x0,y0,w,y1-y0).data;let mx=0,mo=0;
       for(let i=0;i<a.length;i+=4)for(let c=0;c<3;c++){mx=Math.max(mx,Math.abs(a[i+c]-f[i+c]));mo=Math.max(mo,Math.abs(a[i+c]-o[i+c]));}return [mx,mo];}""",IMG[1])
     ok('Irreversible: tapar la matrícula o 3 franjas lisas de sus colores medios da lo mismo (dif. máx. %d; con la original %d)'%tuple(irr),irr[0]<=2 and irr[1]>100,irr)
-    # La foto guardada no cambia (nube, este móvil e índice sin «mat»)
-    wait(pg,800)
+    # La foto guardada no cambia (nube y este móvil); el índice solo gana el «mat» de las fotos revisadas (PR 2)
+    wait(pg,800);pg.evaluate("_fxKick(true)");[wait(pg,500) for _ in range(30) if qn(pg) or pg.evaluate("_fx.busy")]
     ok('La foto guardada en la nube no cambia',fs(pg,'users/demo/vehiculos/v1/fotos/m1')['img']==IMG[1])
     ok('Ni la de este móvil (IndexedDB)',pg.evaluate("_fxGet('img','m1').then(x=>x||null)") in (None,IMG[1]))
-    ok('PR 1 no guarda recuadros: el índice de la galería igual (sin «mat»)',json.dumps(fs(pg,'users/demo/vehiculos/v1'),sort_keys=True)==IDX0 and 'mat' not in json.dumps(fs(pg,'users/demo/vehiculos/v1')))
-    ok('Ninguna escritura en la nube de la galería',not [k for k in pg.evaluate("window.__FSOPS") if '/vehiculos/' in k])
+    I1=fs(pg,'users/demo/vehiculos/v1');I0=json.loads(IDX0)
+    ok('Índice: «mat» solo en las fotos revisadas %s (incluida la 07 sin enviar si se revisó), igual que sus recuadros'%RV4,sorted(f['pos'] for f in I1['fotos'] if 'mat' in f)==RV4 and all(f['mat']==MAT4[str(f['pos'])] for f in I1['fotos'] if 'mat' in f),[(f['pos'],f.get('mat')) for f in I1['fotos']])
+    ok('Índice: el resto de cada foto igual (id, posición, fecha, tamaño y miniatura)',[{k:v for k,v in f.items() if k!='mat'} for f in I1['fotos']]==I0['fotos'] and I1['kb']==I0['kb'])
+    ok('En la nube de la galería solo se escribe el índice (ninguna foto)',set(k for k in pg.evaluate("window.__FSOPS") if '/vehiculos/' in k)=={'users/demo/vehiculos/v1'},[k for k in pg.evaluate("window.__FSOPS") if '/vehiculos/' in k])
     ok('data/main sin cambios',pg.evaluate("JSON.stringify(window.__FS['users/demo/data/main'])")==M0)
     # ───────────── 5 · Después, sin conexión: el detector sale de la caché
     pg.evaluate("window.__SH=[];window.__MC.det=0");DET['block']=True;DET['n']=0;pg.evaluate("_mtFree()")
     send_open(pg);done(pg)
-    ok('Sin conexión tras la primera descarga: busca igual desde la caché (5 fotos, 0 descargas, sin aviso)',pg.evaluate("window.__MC.det")==5 and 'hace falta conexión' not in pg.evaluate("document.getElementById('gxSB').textContent") and cubre(st(pg)['1']['b'],FT['frente'][1][0]),(pg.evaluate("window.__MC.det"),DET['n']))
+    NB=5-len([p for p in RV4 if p<=5])
+    ok('Sin conexión tras la primera descarga: busca desde la caché solo las no revisadas (%d fotos, 0 descargas, sin aviso); las guardadas no se buscan'%NB,pg.evaluate("window.__MC.det")==NB and all(st(pg)[str(p)]['s']=='sv' for p in RV4) and 'hace falta conexión' not in pg.evaluate("document.getElementById('gxSB').textContent") and cubre(st(pg)['1']['b'],FT['frente'][1][0]),(pg.evaluate("window.__MC.det"),DET['n']))
     pg.evaluate("closeSheet()");DET['block']=False
     # ───────────── 6 · Actas: no se tapan ni pasan por el detector
     pg.evaluate("window.__MC={det:0,cen:0};window.__SH=[]");n0=DET['n']
