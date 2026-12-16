@@ -1124,6 +1124,15 @@ input.ex-calc{border-style:dashed;color:var(--text2);}
 .al-in .btn-sec{width:auto;padding:0 22px;}
 .al-cq{margin-top:8px;} /* #137 atajos «Todo» / «Solo alquiler» y «Quitar cobro» (44 px); el importe en mono */
 .al-cq b{font-family:var(--mono);font-weight:500;}
+/* Cobros sueltos (#218): forma de pago (desplegable) y fecha en dos columnas; lista de cobros con su × */
+.cb-r{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:8px;}
+.cb-r .q{display:block;margin-bottom:6px;}
+.cb-e{color:var(--red);margin:6px 0 0;}
+.cb-l{margin-top:14px;}
+.cb-l .al-mv b{color:var(--green);}
+.cb-l .al-mv b.adj{color:var(--text2);}
+.cb-x{background:none;border:0;padding:0;}
+.fx-cb:not(:empty){margin:4px 0 12px;}
 .al-h>.chip{align-self:center;flex-shrink:0;}
 .al-fz{margin-top:28px;}
 .al-fzs{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;}
@@ -4244,27 +4253,104 @@ function _bkCobro(b){
   const st=(old||(rec>0&&falta===0))?'cob':rec>0?'par':alq>0?'pen':'nada';
   return {canc:canc,alq:alq,fz:fz,rec:rec,old:old,falta:falta,plat:plat,st:st,ep:ep,cub:cub,fzIn:_fzx?_fzx.fzIn:null}; // fzIn (A10, solo fianza devuelta): la fianza que consta en lo recibido
 }
+// ── Cobros sueltos (#218, Rafael 16/12/2026) ── campo opcional b.cobros = [{a:importe > 0, m:forma (IVA_METODOS o '' = sin forma), d:'AAAA-MM-DD' o ''}], en el orden
+// en que se apuntan. Es el DETALLE de lo recibido: b.abonoReserva sigue siendo la cantidad recibida y la única que leen _bkCobro, «Por cobrar», recibo,
+// fianza, Negocio, informes y Excel. Lo que no explica la lista (alquileres de antes, o lo que ajusta la fianza) sale como una fila sin detalle
+// (_cbRows: D = recibido − suma de la lista), sin reescribir datos. Sin lista = como siempre.
+function _cbDate(d){d=String(d==null?'':d).slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(d)&&d<=todayStr()?d:todayStr();}
+function _cbOk(a){
+  if(!Array.isArray(a))return null;
+  const r=[];
+  a.forEach(x=>{if(!x||typeof x!=='object'||typeof x.a!=='number'||!isFinite(x.a))return;const n=Math.round(x.a*100)/100;if(!(n>0))return;
+    r.push({a:n,m:_ivaPayOk(x.m),d:/^\d{4}-\d{2}-\d{2}$/.test(String(x.d||''))?String(x.d):''});});
+  return r.length?r:null;
+}
+function _cbRows(b){
+  const L=_cbOk(b&&b.cobros)||[],rec=Math.max(0,Number(b&&b.abonoReserva)||0);
+  const D=Math.round((rec-L.reduce((s,x)=>s+x.a,0))*100)/100;
+  return {L:L,D:Math.abs(D)<0.005?0:D,rec:rec};
+}
+// Forma propuesta en la ficha: la del último cobro con forma; si no, la del alquiler (Método de pago); si no, ninguna (hay que elegirla)
+function _cbDefM(b){const L=_cbOk(b&&b.cobros)||[];for(let i=L.length-1;i>=0;i--)if(L[i].m)return L[i].m;return _ivaPayOk(b&&b.payMethod);}
+// Lo que falta: alq = del alquiler; todo = alquiler + la fianza pendiente que aún no está en lo recibido. Antiguo «cobrado» sin cantidad: entero, como antes.
+function _cbFalta(b){
+  const c=_bkCobro(b),r2=x=>Math.round(x*100)/100;
+  if(c.old)return {alq:c.alq,todo:r2(c.alq+c.fz)};
+  const fq=c.fz>0&&_fianzaStatus(b)==='pending'?r2(c.fz-Math.max(0,Math.min(c.rec-c.cub,c.fz))):0;
+  return {alq:c.falta,todo:r2(c.falta+fq)};
+}
+// IVA de los cobros: se recorre lo recibido en orden (primero la fila sin detalle, que es lo más antiguo, luego la lista); lo primero cubre el alquiler (cub)
+// y el resto es fianza (#137). p = [{m:forma, mes:'AAAA-MM', u:importe}] de los cobros CON forma y fecha: su IVA va a su forma y al mes de su fecha.
+// r = la parte de cub sin detalle (antiguo, sin forma o sin fecha): como siempre (prorrateo y Método de pago de cada concepto). Sin lista: r = 1.
+function _cbIvaW(b,cub){
+  const R=_cbRows(b),P=(R.D>0?[{a:R.D,m:'',d:''}]:[]).concat(R.L),p=[];
+  let left=cub,s=0;
+  if(cub>0)P.forEach(x=>{const u=Math.min(x.a,Math.max(0,left));left-=u;if(u>0&&x.m&&x.d){p.push({m:x.m,mes:x.d.slice(0,7),u:u});s+=u;}});
+  return {p:p,r:cub>0?Math.max(0,1-s/cub):1};
+}
+// Formulario «Nuevo cobro» (ficha del alquiler y «Antes de entregar», pre = true): importe + Guardar, forma (desplegable) y fecha (hoy, sin futuras)
+function _cbFormHtml(b,pre){
+  const i=esc(b.id),j=escJs(b.id),dm=_cbDefM(b),hoy=todayStr(),sv=`setBookingAbono('${j}'${pre?',1':''})`,eo=`var e=document.getElementById('cbE_${j}');if(e)e.hidden=true`;
+  return `<label class="q" for="abonoInput_${i}">Nuevo cobro</label>
+          <div class="al-in"><div class="d-pre"><span>€</span><input id="abonoInput_${i}" type="number" min="0" step="0.01" inputmode="decimal" value="" placeholder="0,00" oninput="${eo}" onkeydown="if(event.key==='Enter'){event.preventDefault();${sv}}"/></div>
+          <button type="button" class="tap44 btn-sec" onclick="${sv}">Guardar</button></div>
+          <div class="cb-r"><div><label class="q" for="cbM_${i}">Forma de pago</label><select id="cbM_${i}" onchange="${eo}"><option value=""${dm?'':' selected'}>Elegir…</option>${IVA_METODOS.map(m=>`<option value="${m[0]}"${m[0]===dm?' selected':''}>${esc(m[1])}</option>`).join('')}</select></div>
+          <div><label class="q" for="cbD_${i}">Fecha</label><input id="cbD_${i}" type="date" value="${hoy}" max="${hoy}"/></div></div>
+          <p class="d-hint cb-e" id="cbE_${i}" role="alert" hidden></p>`;
+}
+function _cbListHtml(b){
+  const R=_cbRows(b);if(!R.L.length&&!R.D)return '';
+  const id=escJs(b.id),ML=m=>(IVA_METODOS.find(x=>x[0]===m)||['','Sin forma'])[1],pm=_ivaPayOk(b.payMethod);
+  let h='<div class="cb-l"><span class="q al-q">Cobros recibidos</span>';
+  if(R.D>0)h+='<div class="al-mv"><div class="t">'+(R.L.length?'Sin detalle':'Cobro anterior')+'<span>Sin fecha · '+(pm?'forma del alquiler: '+esc(ML(pm).toLowerCase()):'sin forma')+'</span></div><b>+'+fmtF(R.D)+'</b><button type="button" class="al-x cb-x" aria-label="Borrar el cobro sin detalle de '+esc(fmtF(R.D))+'" onclick="_cbDel(\''+id+'\',-1)">×</button></div>';
+  if(R.D<0)h+='<div class="al-mv"><div class="t">Ajuste de lo recibido<span>Fianza devuelta o corregida</span></div><b class="adj">−'+fmtF(-R.D)+'</b><span></span></div>';
+  R.L.forEach((x,i)=>{h+='<div class="al-mv"><div class="t">'+esc(ML(x.m))+'<span>'+(x.d?esc(fmtDMY(x.d)):'Sin fecha')+(IVA_CON_IVA.indexOf(x.m)>=0?' · lleva IVA':'')+'</span></div><b>+'+fmtF(x.a)+'</b><button type="button" class="al-x cb-x" aria-label="Borrar el cobro de '+esc(fmtF(x.a))+'" onclick="_cbDel(\''+id+'\','+i+')">×</button></div>';});
+  return h+'</div>';
+}
+// «Todo» / «Solo alquiler», el botón principal «Cobrar X €», «Cobrar» de la lista del coche y de «Antes de entregar»: rellenan el importe con lo que falta;
+// se guarda con Guardar, con su forma
+function _cbFill(bookingId,mode){
+  const pb=_fxVB(bookingId);if(!pb)return;
+  const f=_cbFalta(pb.b),inp=document.getElementById('abonoInput_'+bookingId);if(!inp)return;
+  const x=mode==='todo'?f.todo:f.alq;inp.value=x>0?String(x):'';
+  const fx=inp.closest('#fxPreCb');(fx||inp.closest('.al-s')||inp).scrollIntoView({block:fx?'center':'start'});
+}
+// × de un cobro (i = posición en la lista; -1 = la fila sin detalle): lo recibido baja ese importe, con una sola confirmación
+function _cbDel(bookingId,i){
+  const pb=_fxVB(bookingId);if(!pb)return;const b=pb.b,R=_cbRows(b),x=i>=0?R.L[i]:null,a=x?x.a:(i<0?R.D:0);
+  if(!(a>0))return;
+  const n=Math.max(0,Math.round((R.rec-a)*100)/100);
+  if(!confirm('¿Borrar el cobro de '+fmtF(a)+'?\n\nLo recibido pasará de '+fmtF(R.rec)+' a '+fmtF(n)+'.'))return;
+  if(x){R.L.splice(i,1);if(R.L.length)b.cobros=R.L;else delete b.cobros;}
+  _bkSetRec(bookingId,n,{ok:true});_bkRepaint(bookingId);
+}
 // Única escritura del cobro: la cantidad recibida, con cobrado y paid (campo antiguo) coherentes (cobrado = lo recibido cubre el alquiler) para todo lo que ya los lee.
 // Quitar «Cobrado» o poner a 0 lo recibido pide confirmación (como #136); si se cancela devuelve false y no cambia nada.
-function _bkSetRec(bookingId,amt){
+// cb (cobros sueltos): {m, d} = si lo recibido sube, la diferencia se apunta como un cobro con esa forma y esa fecha (hoy si no vale);
+// {ok:true} = ya confirmado (× de la lista). Lo recibido a 0 borra la lista.
+function _bkSetRec(bookingId,amt,cb){
   const _pb=_fxVB(bookingId);if(!_pb)return false;
   const b=_pb.b;amt=Math.round(Number(amt)*100)/100;
   if(!isFinite(amt)||amt<0){alert('Importe no válido');return false;}
   const c=_bkCobro(b),cob=amt>=c.alq;
-  if((c.st==='cob'&&!cob)||(amt===0&&c.rec>0)){
+  if(!(cb&&cb.ok)&&((c.st==='cob'&&!cob)||(amt===0&&c.rec>0))){
     const msg=amt===0?('¿Quitar el cobro?\n\n'+(c.rec>0?'La cantidad recibida ('+fmtF(c.rec)+') pasará a 0 € y el alquiler':'El alquiler')+' volverá a «Por cobrar».')
       :('¿Quitar «Cobrado»?\n\nLo recibido pasará de '+(c.rec>0?fmtF(c.rec):'«Cobrado» sin cantidad')+' a '+fmtF(amt)+' y faltarán '+fmtF(c.alq-amt)+' del alquiler.');
     if(!confirm(msg))return false;
   }
   b.abonoReserva=amt;b.cobrado=cob;b.paid=cob;
+  if(amt===0)delete b.cobros;
+  else if(cb&&typeof cb.m==='string'&&amt>c.rec){const L=_cbOk(b.cobros)||[];L.push({a:Math.round((amt-c.rec)*100)/100,m:_ivaPayOk(cb.m),d:_cbDate(cb.d)});b.cobros=L;}
   (Array.isArray(b.finance)?b.finance:[]).forEach(f=>{if(f&&String(f.concept||'').startsWith('Ampliaci')&&typeof f.notes==='string'&&f.notes.indexOf(_AMP_SC)>=0)f.notes=f.notes.split(_AMP_SC).join('');}); // manda lo apuntado
   save();return true;
 }
-// Botón «Cobrar / Cobrado» de la lista de alquileres del coche: también por la cantidad recibida (cobrar = cubrir lo que falta del alquiler; quitar pide confirmación)
+// Botón «Cobrar / Cobrado» de la lista de alquileres del coche. «Cobrar» (#218): abre la ficha del alquiler en «Cobros y fianza» con lo que falta del alquiler
+// en el importe (se elige la forma y se pulsa Guardar). «Cobrado»: quitar el cobro, con confirmación (como siempre).
 function togglePayStatus(bookingId){
   const _pb=_fxVB(bookingId);if(!_pb)return false;
   const c=_bkCobro(_pb.b);
-  return _bkSetRec(bookingId,c.st==='cob'?0:Math.round((c.rec+c.falta)*100)/100); // cobrar = sumar lo que falta del alquiler
+  if(c.st==='cob')return _bkSetRec(bookingId,0);
+  showBookingById(bookingId);_cbFill(bookingId,'alq');return false;
 }
 // Ficha del alquiler: «Todo» (alquiler + fianza), «Solo alquiler» y «Quitar cobro» guardan al momento y la ficha sigue abierta
 function _bkCobrar(bookingId,mode){
@@ -4273,12 +4359,18 @@ function _bkCobrar(bookingId,mode){
   _bkSetRec(bookingId,mode==='todo'?c.alq+c.fz:mode==='alq'?c.alq:0);
   _bkRepaint(bookingId);
 }
-function setBookingAbono(bookingId){
+// Guardar (cobros sueltos, #218): SUMA un cobro (importe + forma + fecha) a lo recibido; se repinta con el campo vacío. pre: desde «Antes de entregar»
+function setBookingAbono(bookingId,pre){
   const inp=document.getElementById('abonoInput_'+bookingId);
   if(!inp)return;
-  const amt=parseFloat(inp.value||'0');
-  if(isNaN(amt)||amt<0){alert('Importe no válido');return;}
-  _bkSetRec(bookingId,amt);_bkRepaint(bookingId); // si se cancela la confirmación, la ficha vuelve a mostrar lo guardado
+  const amt=Math.round((parseFloat(inp.value||'0')||0)*100)/100;
+  const er=t=>{const e=document.getElementById('cbE_'+bookingId);if(e){e.textContent=t;e.hidden=false;}};
+  if(!(amt>0)){er('Escribe el importe recibido.');inp.focus();return;}
+  const m=_ivaPayOk(document.getElementById('cbM_'+bookingId)?.value);
+  if(!m){er('Elige la forma de pago.');return;}
+  const pb=_fxVB(bookingId);if(!pb)return;
+  const ok=_bkSetRec(bookingId,_bkCobro(pb.b).rec+amt,{m:m,d:document.getElementById('cbD_'+bookingId)?.value});
+  if(pre){if(ok)_fxPreDone(bookingId);}else _bkRepaint(bookingId);
 }
 // Repinta lo que hay detrás (ficha del coche o Inicio) y vuelve a abrir la ficha del alquiler
 function _bkRepaint(bookingId){
@@ -7428,6 +7520,7 @@ function _normBooking(b){
   (b.finances||[]).forEach(_normEntry);
   _normEnum(b,'payMethod',IVA_METODOS.map(m=>m[0]),'');
   const _pm=x=>{if(x&&typeof x==='object'&&'payParts' in x){const r=_ivaPartsOk(x.payParts);if(r)x.payParts=r;else{delete x.payParts;_normFixes++;}}};_pm(b);
+  if('cobros' in b){const o=b.cobros,r=_cbOk(o);if(!r){delete b.cobros;_normFixes++;}else{if(r.length!==o.length||r.some((x,i)=>x.a!==o[i].a||x.m!==o[i].m||x.d!==o[i].d))_normFixes++;b.cobros=r;}} // cobros sueltos (#218): fuera lo inválido; lo recibido no cambia
   (b.finance||[]).forEach(x=>{if(x&&typeof x==='object'){_normEnum(x,'payMethod',IVA_METODOS.map(m=>m[0]),'');_pm(x);}});
   (b.extras||[]).forEach(x=>{if(x&&typeof x==='object'){_normNum(x,'amount');_normEnum(x,'payMethod',IVA_METODOS.map(m=>m[0]),'');_pm(x);}});
 }
@@ -8486,7 +8579,7 @@ function showBooking(k,_overrideId){
   const _pri={pro:[`closeSheet();openContractForm('${escJs(v.id)}','${_id}')`,'doc','Contrato'],
     ent:[`toggleDelivery('${_id}');closeSheet();renderDetail(document.getElementById('PC'))`,'car','Marcar entregado'],
     cur:[`toggleReturn('${_id}')`,'key','Registrar devolución'],
-    cob:[`_bkCobrar('${_id}','alq')`,'coins','Cobrar '+fmtF(_cb.falta)], // #137: cubre lo que falta del alquiler y la ficha sigue abierta
+    cob:[`_cbFill('${_id}','alq')`,'coins','Cobrar '+fmtF(_cb.falta)], // #218: rellena lo que falta del alquiler en «Nuevo cobro» (se guarda con su forma)
     fin:[`generateReceiptPDF('${_id}')`,'receipt','Recibo']}[_st];
   // Total (Doto): el mismo _bookingClientTotal que antes se mostraba como «total» en Ingresos y gastos; céntimos en mono
   const _tV=_bookingClientTotal(b),_tS=fmtF(_tV).split(','),_tE=_tS[0].replace(/\./g,''),_tD=_tS.length>1?','+_tS.slice(1).join(','):'';
@@ -8533,17 +8626,17 @@ function showBooking(k,_overrideId){
       const _todo=Math.round((_totAlq+_fianza)*100)/100;
       const _hasFianza=_fianza>0;
       const _hasAbono=_abono>0||_hasFianza||_cobSinImp||(!!_c.plat&&_c.st==='pen');
+      const _fT=_cbFalta(b); // #218: lo que falta (atajos que rellenan el importe)
       const _chip={cob:'<span class="chip chip-green">'+ico('check-circle')+' Cobrado</span>',par:'<span class="chip chip-amber">'+ico('hourglass')+' Parcial</span>',
         pen:_c.plat?'<span class="chip chip-gray">'+ico('card')+' Lo cobra '+esc(_c.plat)+'</span>':'<span class="chip chip-amber">'+ico('hourglass')+' Pendiente</span>',nada:'<span class="chip chip-gray">Sin importe</span>'}[_c.st];
       return `<section class="al-s">
         <div class="al-h"><h3>Cobros y fianza</h3>${_chip}</div>
-        <div class="d-f"><label class="q" for="abonoInput_${esc(b.id)}">Cantidad recibida</label>
-          <div class="al-in"><div class="d-pre"><span>€</span><input id="abonoInput_${esc(b.id)}" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(_abono||'')}" placeholder="0,00" onkeydown="if(event.key==='Enter'){event.preventDefault();setBookingAbono('${_bid}')}"/></div>
-          <button class="tap44 btn-sec" onclick="setBookingAbono('${_bid}')">Guardar</button></div>
-          ${_todo>0?`<div class="r2 al-two al-cq">
-            <button type="button" class="tap44 btn-sec${_abono===_todo?' on-green':''}" aria-pressed="${_abono===_todo}" onclick="_bkCobrar('${_bid}','todo')">Todo <b>${fmtF(_todo)}</b></button>
-            ${_hasFianza&&_totAlq>0?`<button type="button" class="tap44 btn-sec${_abono===_totAlq?' on-green':''}" aria-pressed="${_abono===_totAlq}" onclick="_bkCobrar('${_bid}','alq')">Solo alquiler <b>${fmtF(_totAlq)}</b></button>`:''}
+        <div class="d-f">${_cbFormHtml(b)}
+          ${_fT.todo>0?`<div class="r2 al-two al-cq">
+            <button type="button" class="tap44 btn-sec" onclick="_cbFill('${_bid}','todo')">Todo <b>${fmtF(_fT.todo)}</b></button>
+            ${_hasFianza&&_fT.alq>0&&_fT.alq!==_fT.todo?`<button type="button" class="tap44 btn-sec" onclick="_cbFill('${_bid}','alq')">Solo alquiler <b>${fmtF(_fT.alq)}</b></button>`:''}
           </div>`:''}
+          ${_cbListHtml(b)}
         </div>
         ${_hasAbono?`${(()=>{
           // Distribución: primero cubre el alquiler y luego la fianza; la fianza no cuenta para «Cobrado» ni para «Por cobrar»
@@ -8557,7 +8650,7 @@ function showBooking(k,_overrideId){
               <div${_hasFianza?' class="w2"':''}>Recibido<b style="color:var(--green)">${_cobSinImp?'Cobrado':fmtF(_abono)}</b></div>
             </div>
             <div class="d-tot al-pd"><span class="q">Falta por cobrar</span><b style="color:${_cobSinImp||_plat0?'var(--text2)':_alqPend>0?'var(--amber)':'var(--green)'}">${_cobSinImp||_plat0?'—':fmtF(_alqPend)}</b>
-              ${_cobSinImp?`<p>Marcado como cobrado sin cantidad. Toca «Todo» o escribe la cantidad y pulsa Guardar para registrarla.</p>`:''}
+              ${_cobSinImp?`<p>Marcado como cobrado sin cantidad. Toca «Todo» o escribe la cantidad, elige la forma y pulsa Guardar para registrarla.</p>`:''}
               ${_plat0?`<p>Lo cobra ${esc(_c.plat)}: no cuenta en «Por cobrar».</p>`:''}
               ${_hasFianza&&_fiaPend>0&&!_cobSinImp&&_fianzaStatus(b)==='pending'?`<p>Fianza: ${fmtF(_fiaPend)} no incluida en lo recibido. Si la cobras aparte, no hace falta apuntarla aquí.</p>`:''}
             </div>
@@ -11662,9 +11755,11 @@ function _ivaBkParts(v,b){
   const cb=_bkCobro(b),f=cb.alq>0?Math.min(1,cb.cub/cb.alq):0;
   if(!(f>0))return out;
   const fin=Array.isArray(b.finance)?b.finance.filter(Boolean):[];
-  const push=(date,amt,o)=>{const m=String(date||'').slice(0,7),a=Number(amt)||0;if(!(/^\d{4}-\d{2}$/.test(m)&&a>0))return;
-    const L=_ivaLines(o),t=L.reduce((s,x)=>s+x.a,0);L.forEach(x=>{if(x.a>0)out.push({m:m,amt:a*f*x.a/t,pay:x.m});});};
-  if(b.cancelled){fin.filter(x=>x._cancellation&&x.type==='income').forEach(x=>push(x.date||b.startDate,x.amount,b));return out;}
+  // #218 cobros sueltos: los cobros con forma y fecha van con su forma al mes de su fecha (W.p); lo demás (W.r) se reparte como siempre. Sin lista: W.r = 1
+  const W=_cbIvaW(b,cb.cub),fr=f*W.r,_cbEnd=()=>{W.p.forEach(x=>out.push({m:x.mes,amt:x.u,pay:x.m}));return out;};
+  const push=(date,amt,o)=>{const m=String(date||'').slice(0,7),a=Number(amt)||0;if(!(/^\d{4}-\d{2}$/.test(m)&&a>0&&fr>0))return;
+    const L=_ivaLines(o),t=L.reduce((s,x)=>s+x.a,0);L.forEach(x=>{if(x.a>0)out.push({m:m,amt:a*fr*x.a/t,pay:x.m});});};
+  if(b.cancelled){fin.filter(x=>x._cancellation&&x.type==='income').forEach(x=>push(x.date||b.startDate,x.amount,b));return _cbEnd();}
   const isAmp=x=>String(x.concept||'').startsWith('Ampliaci');
   // base del alquiler (prorrateo mensual de v.finances)
   const base=(v.finances||[]).filter(e=>e&&e.bookingId===b.id&&e.autoFromBooking&&!e._extension);
@@ -11683,7 +11778,7 @@ function _ivaBkParts(v,b){
   else fin.filter(x=>x._autoExtra&&x.type==='income').forEach(x=>push(b.startDate,x.amount,x));
   // otros cargos del alquiler (km, combustible, ingresos adicionales): como el alquiler; la fianza retenida no lleva IVA
   fin.filter(x=>x.type==='income'&&!x._autoExtra&&!x._cancellation&&!isAmp(x)&&!_isFzRetInc(x)).forEach(x=>push(x.date||b.startDate,x.amount,b));
-  return out;
+  return _cbEnd();
 }
 // IVA incluido de un mes (AAAA-MM): all = de todos los cobros; mix = solo los de IVA_CON_IVA (a declarar); gest = parte de mix de coches en gestión
 function _ivaMes(m){
@@ -11741,6 +11836,7 @@ function _ivaRowHtml(bid,w){
 }
 function _ivaFichaHtml(b){
   const rows=_ivaRows(b);if(!rows.length)return '';
+  {const c=_bkCobro(b);if(c.cub>0&&_cbOk(b.cobros)&&_cbIvaW(b,c.cub).r<1e-9)return '';} // #218: todo lo cobrado tiene forma y fecha → el IVA sale de cada cobro
   return `<section class="al-s"><div class="al-h"><h3>Método de pago</h3></div>${rows.map(w=>_ivaRowHtml(b.id,w)).join('')}<p class="d-hint">Llevan IVA: ${esc(_ivaLabels())}. Sin indicar, efectivo y plataforma: sin IVA. Para cobros en dos formas, «+ dividir pago».</p></section>`;
 }
 function _ivaObj(b,kind,idx){return kind==='b'?b:kind==='e'?(b.extras||[])[idx]:(b.finance||[])[idx];}
@@ -13327,12 +13423,16 @@ function _fxPreHtml(bid){
   const n=R.filter(x=>x[0]==='w'||x[0]==='e').length;
   return '<section class="fx-pre" id="fxPre" aria-label="Antes de entregar"><div class="fx-ph"><span class="q">Antes de entregar</span>'
     +(n?'<span class="chip chip-amber">'+ico('alert')+' '+n+' por revisar</span>':'<span class="chip chip-green">'+ico('check-circle')+' Todo en orden</span>')+'</div>'
-    +R.map(x=>x[1]).join('')
+    +R.map(x=>x[1]).join('')+'<div class="fx-cb" id="fxPreCb"></div>'
     +'<button type="button" class="btn-sec" onclick="closeSheet();openContractForm(\''+escJs(v.id)+'\',\''+_id+'\')">'+ico('doc')+' Contrato</button></section>';
 }
+// «Cobrar» / «Todo» (#218): abre «Nuevo cobro» dentro de la franja con lo que falta en el importe (no sale de la hoja de entrega); Guardar → _fxPreDone
 function _fxPreCob(bid,mode){
-  const vb=_fxVB(bid);if(!vb)return;const c=_bkCobro(vb.b);
-  if(!_bkSetRec(bid,mode==='todo'?c.alq+c.fz:Math.round((c.rec+c.falta)*100)/100))return; // «Cobrar»: sumar lo que falta del alquiler
+  const vb=_fxVB(bid);if(!vb)return;
+  const e=document.getElementById('fxPreCb');if(!e)return;
+  e.innerHTML=_cbFormHtml(vb.b,true);_cbFill(bid,mode==='todo'?'todo':'alq');
+}
+function _fxPreDone(bid){
   const pc=document.getElementById('PC');if(pc&&pc.querySelector('.fl-tabs'))renderDetail(pc);else if(pc&&CV==='dashboard')renderDash(pc);
   const e=document.getElementById('fxPre');if(e)e.outerHTML=_fxPreHtml(bid);
 }
