@@ -71,7 +71,8 @@ def run():
     bid=J("_porCobrar().rows[0].b.id");nom=rPc[0][0]
     pg.locator('#SC .fz-r').first.locator('button').tap();W(600)
     chk('Detalle del alquiler' in sc() and nom in sc(),'Por cobrar: «Ver alquiler» abre la ficha',nom)
-    pg.locator('#SC .al-cq button',has_text='Todo').tap();W(600)
+    pg.locator('#SC .al-cq button',has_text='Todo').tap();W(300) # #218: «Todo» rellena; se guarda con su forma
+    pg.select_option('#SC select[id^=cbM_]',label='Efectivo');pg.locator('#SC .al-in button').tap();W(600)
     chk(J("_bkCobro(V.flatMap(v=>v.bookings||[]).find(b=>b.id===%r)).falta"%bid)==0,'Desde la ficha se cobra «Todo»')
     J("closeSheet()");W(300);nav(pg)
     pg.locator('#PC .dh-act').nth(2).tap();W(500)

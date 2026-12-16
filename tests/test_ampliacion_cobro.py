@@ -31,6 +31,9 @@ with H.playwright() as p:
         try: loc.click(timeout=3000)
         except Exception as e: chk(False,'Toque',str(e).split('\n')[0][:140])
     def ficha(bid):J("b=>{try{closeSheet()}catch(e){};showBookingById(b)}",bid);W(500)
+    def guardar(bid,forma='Efectivo',sel='#SC .al-in button'): # cobros sueltos (#218): se elige la forma y Guardar suma el importe relleno
+        pg.select_option('#cbM_'+bid,label=forma);tap(pg.locator(sel).filter(has_text='Guardar'));W(400)
+    def atajo(bid,txt):tap(pg.locator('#SC .al-cq button',has_text=txt));W(200);guardar(bid)
     chip=lambda:N(J("(document.querySelector('#SC .al-s .al-h .chip')||{}).textContent||''")).strip()
     falta=lambda:N(J("(document.querySelector('#SC .al-s .al-pd b')||{}).textContent||''")).strip()
     spec=lambda:N(J("[...document.querySelectorAll('#SC .al-s .spec > div')].map(d=>d.textContent.replace(/\\s+/g,' ').trim()).join(' | ')"))
@@ -45,7 +48,7 @@ with H.playwright() as p:
     pc=lambda vid=None:{r['b']['id']:r['c']['falta'] for r in J("v=>_porCobrar(v||undefined).rows",vid)}
 
     # ── 1. «Todo» cobrado (alquiler 50 + fianza 100 = 150) y después ampliación de 2 días con 50 € de diferencia sin pagar ──
-    ficha('aT');tap(pg.locator('#SC .al-cq button',has_text='Todo'));W(400)
+    ficha('aT');atajo('aT','Todo')
     s=S('aT');chk(s['rec']==150 and s['st']=='cob','Antes: «Todo» 150 € (alquiler 50 + fianza 100) → «Cobrado»',s)
     ampliar('aT','v4',2,'50')
     s=S('aT')
@@ -71,13 +74,13 @@ with H.playwright() as p:
     ax=[N(x) for x in J("async b=>await __pdfText(()=>generateExtensionPDF(b))",'aT')]
     chk(F(50) in ax and F(100) in ax and not any(x.startswith('ERROR') for x in ax),'Anexo de ampliación: 50 € → 100 €, sin errores (la nota nueva no le afecta)')
     # Cobrar la diferencia con «Todo» (alquiler 100 + fianza 100 = 200)
-    ficha('aT');tap(pg.locator('#SC .al-cq button',has_text='Todo'));W(400)
+    ficha('aT');atajo('aT','Todo')
     s=S('aT');chk(s['rec']==200 and s['st']=='cob' and s['falta']==0 and s['amp']==['Total anterior: 50€ · Nuevo total: 100€'],'Después «Todo» 200 €: «Cobrado», fuera de «Por cobrar» y la nota vuelve a la de siempre',s)
     chk('aT' not in pc() and J("document.querySelector('#SC .al-s .al-h .chip').textContent").strip().endswith('Cobrado'),'Ficha «Cobrado» y fuera de «Por cobrar»')
     t=recibo('aT');chk(t[2]=='PAGADO' and 'ESTADO DE LA FIANZA: COBRADA' in t,'Recibo después de cobrar: «PAGADO» y fianza «COBRADA»',t[2:4])
 
     # ── 2. Solo el alquiler cobrado (100, fianza 100 sin cobrar) → ampliación 60 ──
-    ficha('aS');tap(pg.locator('#SC .al-cq button',has_text='Solo alquiler'));W(400)
+    ficha('aS');atajo('aS','Solo alquiler')
     ampliar('aS','v4',2,'60')
     s=S('aS');chk(s['rec']==100 and s['st']=='par' and s['falta']==60 and s['amp']==['Total anterior: 100€ · Nuevo total: 160€'],'Solo alquiler cobrado: «Parcial», faltan 60 y la nota es la de siempre (no hace falta marca)',s)
     ficha('aS');sp=spec();chk('no incluida' in sp and chip().endswith('Parcial'),'Ficha: fianza «no incluida» y «Parcial»',sp)
@@ -91,14 +94,15 @@ with H.playwright() as p:
     ampliar('aD','v4',1,'30');ampliar('aD','v4',2,'20')
     s=S('aD');chk(s['st']=='par' and s['falta']==50 and s['tot']==150 and all(n.endswith(' · Diferencia sin cobrar') for n in s['amp']) and len(s['amp'])==2,'Dos ampliaciones sin cobrar: faltan 30 + 20 = 50',s)
     J("closeSheet();openV('v4')");W(500)
-    J("togglePayStatus('aD')");W(300)
+    J("togglePayStatus('aD')");W(300);guardar('aD') # #218: abre la ficha con lo que falta y se guarda con su forma
     s=S('aD');chk(s['rec']==250 and s['st']=='cob' and not any('sin cobrar' in n for n in s['amp']),'«Cobrar» de la lista: lo recibido pasa a 250 (lo que faltaba se suma) y «Cobrado»',s)
 
-    # ── 5. «Solo alquiler» después de ampliar: lo que se dice es lo que vale ──
+    # ── 5. Después de ampliar: «Todo» rellena lo que falta (la ampliación) y se suma (#218; antes «Solo alquiler» ponía lo recibido = 150) ──
     ampliar('aL','v5',2,'50')
     s=S('aL');chk(s['st']=='par' and s['falta']==50,'aL: tras ampliar, faltan 50',s)
-    ficha('aL');tap(pg.locator('#SC .al-cq button',has_text='Solo alquiler'));W(400)
-    s=S('aL');chk(s['rec']==150 and s['st']=='cob' and not any('sin cobrar' in n for n in s['amp']),'«Solo alquiler» después: 150 y «Cobrado» (sin marca)',s)
+    ficha('aL');chk(J("document.querySelectorAll('#SC .al-cq button').length")==1,'Con la fianza ya en lo recibido, solo hay «Todo» (= la ampliación); «Solo alquiler» sería lo mismo')
+    atajo('aL','Todo')
+    s=S('aL');chk(s['rec']==250 and s['st']=='cob' and not any('sin cobrar' in n for n in s['amp']),'«Todo» después: se suman los 50 de la ampliación (250 = alquiler 150 + fianza 100) y «Cobrado» (sin marca)',s)
 
     # ── 6. Sin fianza: lo recibido de más (110 de 100) sí paga la ampliación, como siempre ──
     ampliar('aF','v5',2,'50')
@@ -106,12 +110,14 @@ with H.playwright() as p:
 
     # ── 7. «Antes de entregar» y su «Cobrar» ──
     ampliar('aK','v5',2,'50')
-    J("document.getElementById('SC').insertAdjacentHTML('beforeend','<div id=\"fxTmp\">'+_fxPreHtml('aK')+'</div>')");W(100)
+    J("closeSheet();document.body.insertAdjacentHTML('beforeend','<div id=\"fxTmp\">'+_fxPreHtml('aK')+'</div>')");W(400) # fuera de la ficha (#218: sin ids repetidos)
     pre=N(J("document.getElementById('fxPre').textContent.replace(/\\s+/g,' ')"))
     chk(('Falta cobrar '+F(50)+' del alquiler') in pre and ('Fianza cobrada · '+F(100)) in pre,'«Antes de entregar»: falta 50 del alquiler y fianza cobrada 100',pre)
     J("_fxPreCob('aK','alq')");W(300)
+    chk(J("document.getElementById('abonoInput_aK').value")=='50' and S('aK')['rec']==200,'«Cobrar» de «Antes de entregar» (#218): rellena 50 en la franja y no guarda solo')
+    guardar('aK',sel='#fxPreCb button')
     s=S('aK');chk(s['rec']==250 and s['st']=='cob','«Cobrar» de «Antes de entregar»: 250 (200 + 50) y «Cobrado»',s)
-    J("closeSheet()")
+    J("document.getElementById('fxTmp').remove();closeSheet()")
 
     # ── 8. Devolución tras ampliar sin cobrar (alquiler 50 + ampliación 50, recibido 150 con la fianza 100) ──
     ampliar('aR','v5',2,'50')
