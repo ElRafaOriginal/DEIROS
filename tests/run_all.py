@@ -23,6 +23,7 @@ TODAS+=[('test_km_30dias.py',[],True)] # km incluidos: cada 30 días = 3.000 km 
 TODAS+=[('test_matriculas_guardar.py',[],False)] # matrículas: recuadros guardados en la galería (#172, PR 2)
 TODAS+=[('test_datos_ocultos.py',[],True)] # datos personales ocultos en las fichas (15/12/2026)
 TODAS+=[('test_cobros_sueltos.py',[],True)] # cobros sueltos (#218): importe + forma + fecha, lista e IVA por forma y mes del cobro
+TODAS+=[('test_presupuesto_ocupado.py',[],True)] # presupuesto con coche ocupado (17/12/2026): avisa sin bloquear; convertir no crea solapes
 RAPIDO=[(f,a,r) for f,a,r in TODAS if r]+[('test_pantallas.py',['--rapido'],True)]
 def args():
     a=sys.argv[1:];o={'rapido':'--rapido' in a,'jobs':3,'solo':[]}

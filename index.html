@@ -1511,6 +1511,9 @@ button.qt-so{all:unset;box-sizing:border-box;display:grid;grid-template-columns:
 .qt-si{display:grid;place-items:center;font-size:20px;}
 .qt-so:active{opacity:.6;}
 .qt-sc{border-top:0;}
+.qt-vw:not([hidden]){display:flex;align-items:flex-start;gap:10px;margin:8px 0 4px;padding:10px 14px;border:1px solid var(--acc-b);border-radius:var(--r-in);font-size:13px;line-height:1.45;color:var(--text2);}
+.qt-vw>.ico{flex:none;margin-top:2px;font-size:18px;color:var(--amber);}
+.qt-vw b{display:block;margin-bottom:2px;font-weight:700;color:var(--text);}
 /* Formulario del presupuesto: extras con la fila del asistente (activa = data-active, pintada por _toggleQExtra) */
 .al-ex.qt-ex{border:0!important;border-bottom:1px solid var(--border)!important;border-radius:0!important;margin:0!important;}
 .qt-ex[data-active="0"] .al-ck{background:transparent!important;border-color:var(--border2)!important;}
@@ -15561,6 +15564,7 @@ function showQuoteDetail(el){
       <div>Fianza<b>${q.fianza?fmtF(q.fianza):'—'}</b></div>
       ${q.clientName?'<div class="w2">Cliente<b>'+esc(q.clientName)+'</b></div>':''}
     </div>
+    ${_qtOccBox(q,v)}
     ${_waBtns(_waPhQ(q),'q',q.id)}
     <div class="al-l">
       <div class="al-li"><span>Base alquiler (${esc(q.basePriceBreakdown||((q.dur||0)+'d × '+fmtF(q.dailyRate||0)))})</span><b>${fmtF(q.baseAmount||0)}</b></div>`;
@@ -15681,7 +15685,8 @@ function _openQuoteForm(q){
     <div class="wiz-bar">${['Vehículo','Extras','Total'].map((l,i)=>'<div class="wiz-stp'+(i===0?' active':'')+'" id="qwS'+(i+1)+'"><div class="wiz-dot">'+String(i+1).padStart(2,'0')+'</div><div class="wiz-lbl">'+l+'</div></div>').join('')}</div>
     <div data-qw="1">
     <div class="d-f"><label class="q" for="qVehicle">Vehículo</label>
-      <select id="qVehicle" onchange="_loadQuoteExtrasUpdate()"><option value="">— Seleccionar —</option>${vOpts}</select></div>
+      <select id="qVehicle" onchange="_loadQuoteExtrasUpdate()"><option value="">— Seleccionar —</option>${vOpts}</select>
+      <div id="qVehWarn" class="qt-vw" role="status" hidden></div></div>
     <div class="d-f"><span class="q">Inicio</span>
       <div class="d-2"><input type="date" id="qStart" value="${esc(safeDate(q?q.startDate:today))}" onchange="_calcQuoteTotal()"/><input type="time" id="qStartT" value="${esc(safeTime(q?q.startTime||'09:00':'09:00')||'09:00')}" oninput="_calcQuoteTotal()"/></div></div>
     <div class="d-f"><span class="q">Fin</span>
@@ -15896,6 +15901,7 @@ function _toggleQExtra(row){
 }
 
 function _calcQuoteTotal(){
+  _qtVehWarnUpd(); // aviso «coche ocupado» del paso 1 (no bloquea)
   try{
   const start=document.getElementById('qStart')?.value;
   const end=document.getElementById('qEnd')?.value;
@@ -15997,11 +16003,9 @@ function _saveQuote(){
   if([...document.querySelectorAll('[id^="qkm_"]')].some(el=>String(el.value||'').trim()&&_kmBad(_parseKm(el.value)))){alert('Km no válidos');return;}
   const existing=_quoteEditId?QT.find(q=>q.id===_quoteEditId):null;
   {
-    const _qv=V.find(x=>x.id===vId);
     const _qSt=document.getElementById('qStartT')?.value||'09:00',_qEt=document.getElementById('qEndT')?.value||'09:00';
     if(new Date(end+'T'+_qEt)<=new Date(start+'T'+_qSt)){alert('La fecha/hora de fin debe ser posterior al inicio');return;}
-    const _qc=_findBookingConflict(_qv,start,_qSt,end,_qEt,existing?.bookingId||_qtBooking(existing)?.id);
-    if(_qc){alert('Conflicto en '+(_qv?.name||'el vehículo')+':\n'+_conflictText(_qc)+'\nEl presupuesto no se ha guardado.');return;}
+    // Coche ocupado (p. ej. una reserva de Amovens o Getaround que se piensa cancelar): ya no bloquea; lo avisan el formulario y la ficha (_qtOcc). Convertir sí exige el coche libre
   }
   _calcQuoteTotal();
   const calc=window._qCalc||{};
@@ -16079,6 +16083,37 @@ function _qtBooking(q){
   const v=V.find(x=>x.id===q.vehicleId),p='Generado desde presupuesto '+(q.num||'');
   if(!v||!q.num||!q.startDate)return null;
   return (v.bookings||[]).find(b=>b&&b.startDate===q.startDate&&typeof b.notes==='string'&&(b.notes===p||b.notes.startsWith(p+' · ')))||null;
+}
+// Presupuesto con un coche ocupado (Rafael, 17/12/2026): a veces compensa cancelar una reserva de Amovens o Getaround para dárselo a un cliente por fuera.
+// _qtOccTxt: textos del choque que devuelve _findBookingConflict (t: qué choca; f: qué hará falta para convertir; g: lo mismo, en imperativo). Sin campos nuevos.
+function _qtOccTxt(c){
+  if(!c)return null;
+  if(c.calendarBlock){const m=c.status==='maintenance'?'mantenimiento':'bloqueado';return {t:'El '+fmtDMY(c.date)+' está en '+m+'.',f:'tendrás que quitar ese día del calendario del coche',g:'quita antes ese día del calendario del coche'};}
+  const p=PLATS[_platK(c.platform)],pl=p?p.label:String(c.platform||''),cl=String(c.clientName||'').trim();
+  return {t:'Ocupado del '+fmtDMY(c.startDate)+' '+(c.startTime||'')+' al '+fmtDMY(c.endDate)+' '+(c.endTime||'')+(pl?' en '+pl:'')+(cl?' ('+cl+')':'')+'.',f:'tendrás que cancelar esa reserva',g:'cancela antes esa reserva'};
+}
+function _qtOcc(v,sd,st,ed,et,exId){return v&&safeDate(sd)&&safeDate(ed)?_qtOccTxt(_findBookingConflict(v,sd,safeTime(st)||'09:00',ed,safeTime(et)||'09:00',exId)):null;}
+function _qtOccMsg(v,c){const o=_qtOccTxt(c);return 'No se ha creado el alquiler.\n'+(v.name||'El vehículo')+': '+o.t+'\nPara convertirlo, '+o.g+'.';}
+// Ficha del presupuesto: el aviso mientras no esté convertido ni rechazado
+function _qtOccBox(q,v){
+  if(!v||q.status==='rechazado'||_qtBooking(q))return '';
+  const o=_qtOcc(v,q.startDate,q.startTime,q.endDate,q.endTime,q.bookingId);
+  return o?'<div class="qt-vw" role="status">'+ico('alert')+'<span><b>'+esc(o.t)+'</b>Para convertirlo en alquiler '+esc(o.f)+'.</span></div>':'';
+}
+// Formulario (paso 1): aviso debajo del selector, al cambiar coche, fechas u horas
+function _qtVehWarnUpd(){
+  const el=document.getElementById('qVehWarn');if(!el)return;
+  const g=id=>document.getElementById(id)?.value||'';
+  const v=V.find(x=>x.id===g('qVehicle')),ex=_quoteEditId?QT.find(x=>x.id===_quoteEditId):null;
+  const o=v&&g('qStart')&&g('qEnd')>=g('qStart')?_qtOcc(v,g('qStart'),g('qStartT'),g('qEnd'),g('qEndT'),ex?(ex.bookingId||_qtBooking(ex)?.id):undefined):null;
+  el.hidden=!o;el.innerHTML=o?ico('alert')+'<span><b>'+esc(o.t)+'</b>Puedes hacer el presupuesto; para convertirlo en alquiler '+esc(o.f)+'.</span>':'';
+}
+// Al convertir: si choca con una reserva, ofrece abrirla (para cancelarla) en vez de solo avisar; un día bloqueado o en mantenimiento, solo el aviso
+function _qtOccGo(v,c){
+  const m=_qtOccMsg(v,c);
+  if(c.calendarBlock||!c.id){alert(m);return;}
+  if(!confirm(m+'\n\nAceptar: abrir esa reserva. Cancelar: seguir en el presupuesto.'))return;
+  closeSheet();AV=v.id;CV='vehicles';renderDetail(document.getElementById('PC'));setTimeout(()=>showBooking(c.id),400);
 }
 // Al convertir un presupuesto: si falta la fecha de nacimiento o el DNI/NIE, un diálogo de la app
 // (mismo estilo que .d-dlg, no alert) pide solo lo que falta. Obligatorio: nacimiento y DNI/NIE (y el nombre si no
@@ -16173,7 +16208,7 @@ function convertQuoteToBooking(id){
   if(_qtBooking(q)){alert('Este presupuesto ya está convertido en alquiler: no se crea otro.');return;}
   const v=V.find(v=>v.id===q.vehicleId);if(!v)return;
   const _cc=_findBookingConflict(v,q.startDate,q.startTime||'09:00',q.endDate,q.endTime||'09:00',q.bookingId);
-  if(_cc){alert('Conflicto en '+(v.name||'el vehículo')+':\n'+_conflictText(_cc)+'\nNo se ha creado el alquiler.');return;}
+  if(_cc){_qtOccGo(v,_cc);return;}
   const found=_qtConvClient(q);
   if(found.many&&!found.cl){_qtConvMsg('Hay varios clientes con el nombre «'+(q.clientName||'')+'». Ábrelo en su ficha o enlázalo en el presupuesto y vuelve a convertir.');return;}
   const miss=_qtConvMissing(found.cl,q);
@@ -16188,7 +16223,7 @@ function _convertQuoteToBookingDo(id){
   if(_qtBooking(q)){alert('Este presupuesto ya está convertido en alquiler: no se crea otro.');return;}
   const v=V.find(v=>v.id===q.vehicleId);if(!v)return;
   const _cc=_findBookingConflict(v,q.startDate,q.startTime||'09:00',q.endDate,q.endTime||'09:00',q.bookingId);
-  if(_cc){alert('Conflicto en '+(v.name||'el vehículo')+':\n'+_conflictText(_cc)+'\nNo se ha creado el alquiler.');return;}
+  if(_cc){alert(_qtOccMsg(v,_cc));return;}
   if(!v.bookings)v.bookings=[];
   const bId=uid();
   const _qCl=q.clientId?(CL.find(c=>c.id===q.clientId)||null):null; // presupuestos antiguos (sin clientId): por nombre
