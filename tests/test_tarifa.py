@@ -1,0 +1,128 @@
+# Tarifa por tramos de deiros.net (Rafael, 18/12/2026): precio por defecto del alquiler y del presupuesto (TARIFA, _tarifa).
+# Turismo 29 €/día (1–6), 25 (7–13), 20 (14–20), 17 (21–29), 450 €/30 días; furgoneta 35, 200/7 (redondeo en el total), 24, 21, 550 €/30 días.
+# Más de 30 días: meses + días sobrantes con su tramo. Horas sueltas (< 6 h) a €/día del tramo ÷ 6, sin cambiar de tramo; 6 h o más = un día (#199).
+# Precio/día escrito a mano = días × precio (calcRentalPrice, como antes); total escrito a mano = manda. Lo guardado antes no se recalcula.
+# Uso: python3 tests/test_tarifa.py
+import sys,os,math
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+import harness as H
+chk,N=H.chk,H.N
+TT={False:(450,[(1,29),(7,25),(14,20),(21,17)]),True:(550,[(1,35),(7,200/7),(14,24),(21,21)])}
+def esp(D,h,f):
+    mes,tr=TT[f];m,r=divmod(D,30);pd=[p for d,p in tr if d<=max(1,r)][-1]
+    return math.floor((m*mes+r*pd+h*pd/6)*100+0.5)/100
+with H.playwright() as p:
+    br=H.launch(p)
+    ctx,pg=H.open_app(br)
+    J=lambda js,a=None:pg.evaluate(js,a)
+    W=lambda ms=250:pg.wait_for_timeout(ms)
+    TF=lambda D,f,et='10:00':J("([D,f,et])=>_tarifa('2027-03-01','10:00',addDays('2027-03-01',D),et,f).total",[D,f,et])
+    # ── 1. Tabla completa (1 a 95 días), turismo y furgoneta ──
+    for f in (False,True):
+        mal=[(D,TF(D,f),esp(D,0,f)) for D in range(1,96) if abs(TF(D,f)-esp(D,0,f))>0.001]
+        chk(not mal,'%s: tabla de 1 a 95 días = tramos + meses de 30 días'%('Furgoneta' if f else 'Turismo'),mal[:5])
+    fijos=[(1,False,29),(6,False,174),(7,False,175),(13,False,325),(14,False,280),(20,False,400),(21,False,357),(29,False,493),(30,False,450),(35,False,595),(45,False,750),(60,False,900),(67,False,1075),
+           (1,True,35),(7,True,200),(8,True,228.57),(13,True,371.43),(14,True,336),(21,True,441),(30,True,550),(35,True,725),(37,True,750)]
+    for D,f,e in fijos:chk(TF(D,f)==e,'%s %d días = %s €'%('Furgoneta' if f else 'Turismo',D,e),TF(D,f))
+    chk(J("TARIFA.turismo.tramos.length===4&&TARIFA.furgoneta.mes===550"),'TARIFA: constante única con los dos tipos')
+    # ── 2. Horas sueltas (regla de #199) ──
+    H4=lambda D,f,et:J("([D,f,et])=>{const t=_tarifa('2027-03-01','10:00',addDays('2027-03-01',D),et,f);return [t.total,t.dias,Math.round(t.horas*100)/100,t.nombre]}",[D,f,et])
+    chk(H4(3,False,'14:00')[:3]==[106.33,3,4],'3 días + 4 h: 3 × 29 + 4 × 29/6 = 106,33',H4(3,False,'14:00'))
+    chk(H4(6,False,'15:00')[0]==198.17 and H4(6,False,'15:00')[3]=='Tarifa diaria · 29 €/día','6 días + 5 h: tramo diario (las horas no cambian de tramo) = 198,17',H4(6,False,'15:00'))
+    chk(H4(6,False,'16:00')[:2]==[175,7] and 'semanal' in H4(6,False,'16:00')[3],'6 días + 6 h = 7 días: tarifa semanal 175',H4(6,False,'16:00'))
+    chk(H4(7,False,'13:00')[0]==187.5,'7 días + 3 h: 175 + 3 × 25/6 = 187,50',H4(7,False,'13:00'))
+    chk(H4(7,True,'13:00')[0]==214.29,'Furgoneta 7 días + 3 h: 200 + 3 × 200/42 = 214,29',H4(7,True,'13:00'))
+    chk(H4(30,False,'13:00')[0]==464.5,'30 días + 3 h: 450 + 3 × 29/6 = 464,50 (sin días sobrantes: primer tramo)',H4(30,False,'13:00'))
+    chk(J("_tarifa('2027-03-01','10:00','2027-03-01','14:00',false).total")==19.33,'Solo 4 h: 4 × 29/6 = 19,33')
+    chk(J("_tarifa('2027-03-01','','2027-03-08','',false).total")==175,'Sin horas: días de calendario (7 → 175)')
+    chk(J("_tarifa('2027-03-27','10:00','2027-04-03','10:00',false).total")==175,'Cambio de hora (28/03): 7 días de reloj = 175')
+    chk(J("_tarifa('2027-03-01','10:00','2027-04-05','10:00',false).nombre")=='Tarifa mensual · 450 €/mes + 5 días a 29 €/día','Nombre con meses: «Tarifa mensual · 450 €/mes + 5 días a 29 €/día»')
+    chk(J("_tarifa('2027-03-01','10:00','2027-03-08','10:00',true).nombre")=='Tarifa semanal · 28,57 €/día (200 €/semana)','Furgoneta: «Tarifa semanal · 28,57 €/día (200 €/semana)»')
+    # ── 3. Nuevo alquiler (turismo v4) ──
+    S=lambda i,x:J("([i,x])=>{const e=document.getElementById(i);e.value=x;e.dispatchEvent(new Event('input',{bubbles:true}))}",[i,x])
+    V_=lambda i:J("i=>document.getElementById(i).value",i)
+    HT=lambda:N(J("document.getElementById('rAmtHint').innerText"))
+    J("closeSheet();openV('v4');openNewRental()");W(500)
+    # Plataforma por defecto (Amovens): sin tarifa, como antes (30 €/día turismo, 45 furgoneta)
+    S('rSD',H.d(150));S('rST','10:00');S('rED',H.d(157));S('rET','10:00');W()
+    chk(V_('rAmt')=='210.00' and 'Precio/día por defecto · 30 €/día' in HT() and J("document.getElementById('rPriceDay').placeholder")=='30','Amovens (por defecto): 7 días = 210,00 a 30 €/día, sin tarifa',(V_('rAmt'),HT()))
+    J("selPlat('sinapp')");W()
+    chk(V_('rAmt')=='175.00' and 'Tarifa semanal' in HT(),'Al elegir Sin app: pasa a la tarifa (175,00)',(V_('rAmt'),HT()))
+    J("selPlat('getaround')");W()
+    chk(V_('rAmt')=='210.00','Al volver a Getaround: otra vez 30 €/día (210,00)',V_('rAmt'))
+    J("_updatePlatFromCustom('')");W()
+    chk(J("_plat")=='sinapp' and V_('rAmt')=='175.00','Plataforma vacía = Sin app: tarifa (175,00)',(J("_plat"),V_('rAmt')))
+    J("selPlat('sinapp')");S('rAmt','');J("document.getElementById('rAmt').dataset.autoCalc='1'")
+    # Píldora «1 mes» = 30 días exactos, misma hora
+    J("document.querySelectorAll('#SC .d-pills.dur button')[5].click()");W()
+    chk(V_('rED')==J("(s=>addDays(s,30))(document.getElementById('rSD').value)") and V_('rET')==V_('rST') and V_('rAmt')=='450.00','Píldora «1 mes»: fin = inicio + 30 días, misma hora, importe 450,00',(V_('rSD'),V_('rED'),V_('rAmt')))
+    J("closeSheet();openV('v4');openNewRental()");W(500)
+    J("selPlat('sinapp')")
+    pos=J("(()=>{const y=i=>document.getElementById(i).getBoundingClientRect().top;return [y('rED')<y('rPriceDay'),Math.abs(y('rPriceDay')-y('rAmt'))<2,y('rAmt')<y('rDelP')]})()")
+    chk(pos==[True,True,True],'Formulario: Precio/día e Importe juntos, debajo de las fechas',pos)
+    S('rSD',H.d(150));S('rST','10:00');S('rED',H.d(157));S('rET','10:00');W()
+    chk(V_('rAmt')=='175.00' and J("document.getElementById('rAmt').classList.contains('ex-calc')"),'7 días: importe 175,00 calculado (borde discontinuo)',V_('rAmt'))
+    chk('Tarifa semanal · 25 €/día · 7 días = 175,00 €' in HT() and 'a mano' not in HT(),'Pista: «Tarifa semanal · 25 €/día · 7 días = 175,00 €»',HT())
+    chk(J("document.getElementById('rPriceDay').placeholder")=='25','Precio/día vacío con el €/día del tramo de ejemplo (25)')
+    S('rED',H.d(164));W();chk(V_('rAmt')=='280.00','14 días: 280,00 (tramo 2 semanas)',V_('rAmt'))
+    S('rED',H.d(185));W();chk(V_('rAmt')=='595.00' and 'Tarifa mensual' in HT(),'35 días: 450 + 5 × 29 = 595,00',(V_('rAmt'),HT()))
+    S('rED',H.d(157));S('rPriceDay','30');W()
+    chk(V_('rAmt')=='210.00' and 'Precio/día a mano · 30 €/día' in HT(),'Precio/día escrito (30): 7 × 30 = 210,00',(V_('rAmt'),HT()))
+    S('rET','13:00');W();chk(V_('rAmt')=='225.00','Precio/día 30 con 7 días + 3 h: 210 + 15 = 225,00 (como antes)',V_('rAmt'))
+    S('rET','10:00');S('rPriceDay','');W();chk(V_('rAmt')=='175.00','Vaciar el precio/día: vuelve la tarifa (175,00)',V_('rAmt'))
+    S('rAmt','160');W()
+    chk(V_('rAmt')=='160' and 'Importe a mano.' in HT() and 'Usar 175,00 €' in HT() and not J("document.getElementById('rAmt').classList.contains('ex-calc')"),'Total escrito (160): manda; pista «Importe a mano» con «Usar 175,00 €»',HT())
+    S('rED',H.d(158));W();chk(V_('rAmt')=='160','Total escrito: al cambiar las fechas no se pisa',V_('rAmt'))
+    b=J("document.querySelector('#rAmtHint button').getBoundingClientRect().height");chk(b>=44,'Botón «Usar …» de 44 px',b)
+    J("document.querySelector('#rAmtHint button').click()");W()
+    chk(V_('rAmt')=='200.00','«Usar»: vuelve a calcularse (8 días = 200,00)',V_('rAmt'))
+    S('rED',H.d(157));W()
+    J("""(()=>{const g=id=>document.getElementById(id);g('rClientPicker').value='Tarifa Prueba';g('rCN').value='Tarifa Prueba';g('rClBirth').value='1980-01-01';selPlat('sinapp');submitRental()})()""");W(600)
+    bk=J("(()=>{const b=V.find(v=>v.id==='v4').bookings.find(b=>b.clientName==='Tarifa Prueba');return b?[b.amount,b.priceDay]:null})()")
+    chk(bk==[175,None],'Guardado con tarifa: importe 175, sin precio/día (priceDay vacío)',bk)
+    chk(J("(()=>{const v=V.find(v=>v.id==='v4'),b=v.bookings.find(b=>b.clientName==='Tarifa Prueba');return _retLatePd(b,v)})()")==25,'Retraso (#211): precio/día = el del tramo (175 ÷ 7 = 25)')
+    J("(()=>{const v=V.find(v=>v.id==='v4'),b=v.bookings.find(b=>b.clientName==='Tarifa Prueba');closeSheet();openV('v4');openExtendBooking(b.id)})()");W(500)
+    chk(V_('extPd')=='25,00','Ampliar: precio/día sugerido = 25,00 (el del tramo)',V_('extPd'))
+    J("closeSheet()");W()
+    # Furgoneta (v2, l1h1)
+    J("closeSheet();openV('v2');openNewRental()");W(500)
+    S('rSD',H.d(150));S('rST','10:00');S('rED',H.d(157));S('rET','10:00');W()
+    chk(V_('rAmt')=='315.00' and J("document.getElementById('rPriceDay').placeholder")=='45','Furgoneta en Amovens (por defecto): 7 días a 45 €/día = 315,00, sin tarifa',V_('rAmt'))
+    J("selPlat('sinapp')");W()
+    S('rSD',H.d(150));S('rST','10:00');S('rED',H.d(157));S('rET','10:00');W()
+    chk(V_('rAmt')=='200.00' and 'Tarifa semanal · 28,57 €/día (200 €/semana)' in HT(),'Furgoneta 7 días: 200,00 · «28,57 €/día (200 €/semana)»',(V_('rAmt'),HT()))
+    S('rED',H.d(158));W();chk(V_('rAmt')=='228.57','Furgoneta 8 días: 228,57 (redondeo en el total)',V_('rAmt'))
+    J("closeSheet()");W()
+    chk(J("[_retLatePd({platform:'amovens',startDate:'2027-03-01',endDate:'2027-03-08'},{vehicle_type:'turismo'}),_retLatePd({platform:'getaround',startDate:'2027-03-01',endDate:'2027-03-08'},{vehicle_type:'l1h1'}),_retLatePd({platform:'direct',startDate:'2027-03-01',endDate:'2027-03-08'},{vehicle_type:'turismo'}),_retLatePd({startDate:'2027-03-01',endDate:'2027-03-08'},{vehicle_type:'turismo'})]")==[30,45,25,25],'Sin importe: Amovens/Getaround 30/45 como antes; Sin app, «direct» y sin plataforma, el tramo (25)')
+    # ── 4. Editar un alquiler guardado: no se recalcula ──
+    J("openV('v3');editBooking('b3')");W(500)
+    chk(V_('rAmt')=='414.99' and 'Importe a mano.' in HT() and 'Tarifa mensual' in HT(),'Editar b3: importe guardado 414,99 y pista con la tarifa',HT())
+    J("submitEditBooking('b3')");W(500)
+    chk(J("V.find(v=>v.id==='v3').bookings.find(b=>b.id==='b3').amount")==414.99,'Guardar sin tocar: 414,99 (sin recalcular)')
+    # ── 5. Presupuesto ──
+    def qform(): J("closeSheet();_quoteEditId=null;_openQuoteForm(null)");W(400)
+    qform()
+    J("([s,e])=>{const g=id=>document.getElementById(id);g('qVehicle').value='v4';g('qStart').value=s;g('qStartT').value='10:00';g('qEnd').value=e;g('qEndT').value='10:00';_calcQuoteTotal()}",[H.d(150),H.d(157)]);W()
+    c=J("[window._qCalc.baseAmt,window._qCalc.basePriceBreakdown,document.getElementById('qTarHint').textContent,document.getElementById('qBaseMan').placeholder,document.getElementById('qCustomRate').placeholder]")
+    chk(c[0]==175 and c[1]=='Tarifa semanal: 7d × 25€' and 'Tarifa semanal · 25 €/día · 7 días = 175,00' in N(c[2]) and c[3]=='175' and c[4]=='25','Presupuesto 7 días: base 175 (tarifa semanal), pista y casillas vacías con lo calculado',c)
+    S('qCustomRate','30');W();chk(J("window._qCalc.baseAmt")==210,'Presupuesto con precio/día 30: 210')
+    S('qBaseMan','150');W()
+    chk(J("[window._qCalc.baseAmt,window._qCalc.basePriceBreakdown]")==[150,'Importe a mano'],'Total escrito 150: manda sobre el precio/día')
+    J("_saveQuote()");W(500)
+    q=J("(()=>{const q=QT.find(q=>q.id===_quoteEditId);return [q.baseAmount,q.basePriceBreakdown,q.customRate]})()")
+    chk(q==[150,'Importe a mano',30],'Guardado: base 150, «Importe a mano»',q)
+    J("openEditQuote(_quoteEditId)");W(500)
+    chk(V_('qBaseMan')=='150','Editar: el total escrito vuelve a su casilla',V_('qBaseMan'))
+    S('qBaseMan','');S('qCustomRate','');W()
+    chk(J("window._qCalc.baseAmt")==175,'Vaciar total y precio/día: tarifa (175)')
+    J("closeSheet()");W()
+    # Presupuesto antiguo (7 días a 30 €/día = 210) sin precio/día escrito: no se recalcula mientras no cambien coche, fechas ni horas
+    J("([s,e])=>{QT.push({id:'qT',num:'PRE-T-1',vehicleId:'v4',clientName:'',clientId:'',createdAt:s+'T09:00:00',startDate:s,startTime:'10:00',endDate:e,endTime:'10:00',dur:7,dailyRate:30,baseAmount:210,extras:[],discount:0,fianza:200,status:'pendiente',totalAmount:210,basePriceBreakdown:'7d × 30€'})}",[H.d(170),H.d(177)])
+    J("openEditQuote('qT')");W(500)
+    chk(J("(()=>{_calcQuoteTotal();return window._qCalc.baseAmt})()")==210 and 'Precio guardado' in J("document.getElementById('qTarHint').textContent"),'Presupuesto antiguo: base 210 guardada (no se recalcula)')
+    J("_saveQuote()");W(400);chk(J("QT.find(q=>q.id==='qT').baseAmount")==210,'Guardarlo sin tocar: 210')
+    J("openEditQuote('qT')");W(500);S('qEndT','11:00');J("_calcQuoteTotal()");W()
+    chk(J("window._qCalc.baseAmt")==179.17,'Al cambiar la hora: tarifa (175 + 1 h × 25/6 = 179,17)',J("window._qCalc.baseAmt"))
+    J("closeSheet()");W()
+    br.close()
+H.fin()
