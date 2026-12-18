@@ -2292,6 +2292,16 @@ const KM_RATE_CFG={
   turismo:  {base:200, b:40.18, kmPre:0.15, kmExtra:0.19, total30:3000},
   furgoneta:{base:200, b:40.18, kmPre:0.15, kmExtra:0.19, total30:3000},
 };
+// ── Tarifa por tramos de la calculadora de deiros.net (Rafael, 18/12/2026). IVA incluido. Constante de código, no es un dato guardado ──
+// Precio por defecto del alquiler y del presupuesto si no se escribe a mano un precio/día ni un total (_tarifa). d = desde cuántos días vale el tramo;
+// pd = € por día de TODOS los días (7 días de turismo = 7 × 25 = 175 €); s = precio de la semana que se enseña (furgoneta: 200/7 €/día, redondeo a
+// céntimos solo en el total); mes = cada bloque de 30 días. Turismo: vehicle_type 'turismo'; furgoneta: los que empiezan por «l».
+const TARIFA={
+  turismo:  {mes:450, tramos:[{d:1,pd:29,n:'diaria'},{d:7,pd:25,n:'semanal'},{d:14,pd:20,n:'2 semanas'},{d:21,pd:17,n:'3 semanas'}]},
+  furgoneta:{mes:550, tramos:[{d:1,pd:35,n:'diaria'},{d:7,pd:200/7,s:200,n:'semanal'},{d:14,pd:24,n:'2 semanas'},{d:21,pd:21,n:'3 semanas'}]},
+};
+// Texto que marca, en q.basePriceBreakdown (campo de texto de siempre), un presupuesto con el total del alquiler escrito a mano (#tarifa)
+const Q_MANO='Importe a mano';
 const MON_ES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 const MON_S=['En','Fe','Ma','Ab','My','Jn','Jl','Ag','Se','Oc','No','Di'];
 const INC_CATS=['Alquiler','Venta','Seguro','Extra km','Limpieza','Otros ingresos'];
@@ -3589,11 +3599,11 @@ function openExtendBooking(bookingId){
 
   const _curTotal=_bookingClientTotal(_bb);
   // #153 Precio/día sugerido = el de este alquiler: (importe base + ampliaciones anteriores) ÷ días cobrados hasta hoy, con el mismo criterio que calcRentalPrice;
-  // sin importe, la tarifa por defecto del alta (30 € turismo, 45 € furgoneta). En Amovens/Getaround/otra plataforma no se rellena: se escribe lo que paga la plataforma.
+  // sin importe, el €/día del tramo de la TARIFA para esos días. En Amovens/Getaround/otra plataforma no se rellena: se escribe lo que paga la plataforma.
   const _oT=safeTime(_bb.endTime);
   const _base0=Number(_bb.amount||0)+(_bb.finance||[]).filter(f=>f&&f.type==='income'&&String(f.concept||'').startsWith('Ampliaci')).reduce((s,f)=>s+Number(f.amount||0)-_ampEx(f).tot,0); // A7: sin los extras por día de ampliaciones anteriores
   const _u0=safeDate(_bb.startDate)&&safeDate(origEnd)?_extUnits(_bb.startDate,safeTime(_bb.startTime),origEnd,_oT).u:0;
-  const _sugPd=_base0>0&&_u0>0?Math.round(_base0/_u0*100)/100:(String(_bv.vehicle_type||'turismo').startsWith('l')?45:30);
+  const _sugPd=_base0>0&&_u0>0?Math.round(_base0/_u0*100)/100:(_bb.platform&&_platK(_bb.platform)!=='sinapp')?(String(_bv.vehicle_type||'turismo').startsWith('l')?45:30):Math.round(_tarifa(_bb.startDate,safeTime(_bb.startTime),origEnd,_oT,String(_bv.vehicle_type||'turismo').startsWith('l')).pd*100)/100;
   const _isPlat=!!_bb.platform&&_platK(_bb.platform)!=='sinapp';
   const _platL=_isPlat?(PLATS[_bb.platform]?PLATS[_bb.platform].label:String(_bb.platform)):'';
   const _sugS=_sugPd.toFixed(2).replace('.',',');
@@ -3963,13 +3973,14 @@ function _retLateCalc(ed,et,rd,rt,pd){
   const min=_wallMins(ed,et,rd,rt),h=min>30?Math.ceil(min/60):0,rate=Math.round(Math.max(0,Number(pd)||0)/4*100)/100;
   return {min:min,h:h,rate:rate,amt:Math.round(h*rate*100)/100};
 }
-// Precio/día del alquiler: priceDay (el de calcRentalPrice); si no, (importe + ampliaciones) ÷ días cobrados, como «Ampliar» (#153); sin importe, 30 € turismo / 45 € furgoneta
+// Precio/día del alquiler: priceDay (el escrito a mano); si no, (importe + ampliaciones) ÷ días cobrados, como «Ampliar» (#153) (con la TARIFA, el €/día del tramo); sin importe, el €/día del tramo de la TARIFA (Sin app) o 30 € turismo / 45 € furgoneta (Amovens/Getaround)
 function _retLatePd(b,v){
   const p=Number(b&&b.priceDay)||0;if(p>0)return p;
   const sd=safeDate(b&&b.startDate),ed=safeDate(b&&b.endDate);
   const base=Number(b&&b.amount||0)+((b&&b.finance)||[]).filter(f=>f&&f.type==='income'&&String(f.concept||'').startsWith('Ampliaci')).reduce((s,f)=>s+Number(f.amount||0),0);
   const u=sd&&ed?_extUnits(sd,safeTime(b.startTime),ed,safeTime(b.endTime)).u:0;
-  return base>0&&u>0?Math.round(base/u*100)/100:(String((v&&v.vehicle_type)||'turismo').startsWith('l')?45:30);
+  const fu=String((v&&v.vehicle_type)||'turismo').startsWith('l');
+  return base>0&&u>0?Math.round(base/u*100)/100:(b&&b.platform&&_platK(b.platform)!=='sinapp')?(fu?45:30):Math.round(_tarifa(sd,safeTime(b&&b.startTime),ed,safeTime(b&&b.endTime),fu).pd*100)/100;
 }
 function _retLateExtra(b){return ((b&&b.extras)||[]).some(e=>e&&e.id==='exDevolucionFueraHorario')||((b&&b.finance)||[]).some(f=>f&&f._autoExtra&&_catKey(f.concept)==='devolucion fuera de horario');}
 function _retLateSync(){
@@ -8912,20 +8923,20 @@ function editBooking(id){
       value="${esc((!PLATS[_plat]&&_plat!=='sinapp')?_plat:'')}"
       oninput="_updatePlatFromCustom(this.value)"/>
     </div>
-    <div class="d-f"><label class="q" for="rPriceDay">Precio/día</label>
-      <div class="d-pre"><span>€</span><input type="number" id="rPriceDay" value="${esc(b.priceDay||'')}" step="0.01" inputmode="decimal" placeholder="${(v.vehicle_type||'turismo').startsWith('l')?'45':'30'}" oninput="_recalcRentalExtras()"/></div>
-      <span class="d-hint">Base para el cálculo por horas</span></div>
     <div class="d-f"><span class="q">Inicio</span>
       <div class="d-2"><input type="date" id="rSD" value="${esc(safeDate(b.startDate))}" oninput="_recalcRentalExtras()"/><input type="time" id="rST" value="${esc(safeTime(b.startTime))}" oninput="_recalcRentalExtras()"/></div></div>
     <div class="d-f"><span class="q">Fin</span>
       <div class="d-2"><input type="date" id="rED" value="${esc(safeDate(b.endDate))}" oninput="_recalcRentalExtras()"/><input type="time" id="rET" value="${esc(safeTime(b.endTime))}" oninput="_recalcRentalExtras()"/></div></div>${_durPills('rSD','rST','rED','rET')}
+    <div class="d-f"><div class="d-2 ex-2">
+      <div class="d-f"><label class="q" for="rPriceDay">Precio/día</label>
+        <div class="d-pre"><span>€</span><input type="number" id="rPriceDay" value="${esc(b.priceDay||'')}" step="0.01" inputmode="decimal" placeholder="Tarifa" oninput="_recalcRentalExtras()"/></div></div>
+      <div class="d-f"><label class="q" for="rAmt">Importe alquiler</label>
+        <div class="d-pre"><span>€</span><input type="number" id="rAmt" value="${esc(b.amount)}" step="0.01" inputmode="decimal"${(b.finance||[]).some(f=>f&&f.type==='income'&&String(f.concept||'').startsWith('Ampliaci'))?' data-amp="1"':''}/></div></div>
+      </div><p class="d-hint" id="rAmtHint" aria-live="polite"></p></div>
     <div class="d-2">
       <div class="d-f"><label class="q" for="rDelP">Lugar de entrega</label><input id="rDelP" type="text" placeholder="Dirección o punto" autocomplete="off" value="${esc(b.deliveryPlace||'')}" oninput="_bkPlaceSync(this)"/></div>
       <div class="d-f"><label class="q" for="rRetP">Lugar de devolución</label><input id="rRetP" type="text" placeholder="Igual que la entrega" autocomplete="off" value="${esc(b.returnPlace||'')}" data-same="${!b.returnPlace||b.returnPlace===b.deliveryPlace?'1':'0'}" oninput="_bkPlaceSync(this)"/></div>
     </div>
-    <div class="d-f"><label class="q" for="rAmt">Importe alquiler</label>
-      <div class="d-pre"><span>€</span><input type="number" id="rAmt" value="${esc(b.amount)}" step="0.01" inputmode="decimal"/></div>
-      <span class="d-hint" id="rAmtHint"></span></div>
     <div class="d-f"><label class="q" for="rFianza">Fianza</label>
       <div class="d-pre"><span>€</span><input type="number" id="rFianza" value="${esc(b.fianza||'')}" step="0.01" inputmode="decimal" placeholder="0"/></div>
       <span class="d-hint">Reembolsable</span></div>
@@ -8979,7 +8990,7 @@ function editBooking(id){
     </div>
     <div class="al-ext"><span>Total extras</span><b id="exTotalAmt">0,00 €</b></div>
     <div class="al-nav"><button class="btn-sec tap44" onclick="closeSheet()">Cancelar</button><button class="btn-pri tap44" onclick="submitEditBooking('${escJs(id)}')">${ico('save')} Guardar cambios</button></div>`);
-  _clStatusUpd('rClientPicker');
+  _clStatusUpd('rClientPicker');_rTarUpd(true); // #tarifa: pista con la tarifa (el importe guardado no cambia)
   // Pre-check extras already on the booking
   if(b.extras&&b.extras.length){
     const _kmIds=['exBolsa200','exBolsa500','exBolsa1000','exKmIlimitados'];
@@ -9144,7 +9155,7 @@ function submitEditBooking(id){
   b.deliveryPlace=(document.getElementById('rDelP')?.value||'').trim();b.returnPlace=(document.getElementById('rRetP')?.value||'').trim()||b.deliveryPlace;
   {const _fz0=Number(b.fianza)||0,_cc0=_fzCc(b);b.fianza=parseFloat(document.getElementById('rFianza')?.value||'0')||0;if(b.fianza!==_fz0)_fzRetSync(b,'',_cc0);} // #195 · fix1b: con los cargos ya pagados (A8)
   b.kmStart=kmStart;b.kmEnd=kmEnd;
-  const _pdEdit=parseFloat(document.getElementById('rPriceDay')?.value);if(!isNaN(_pdEdit)&&_pdEdit>0)b.priceDay=_pdEdit;
+  const _pdEdit=parseFloat(document.getElementById('rPriceDay')?.value);if(!isNaN(_pdEdit)&&_pdEdit>0)b.priceDay=_pdEdit;else if(b.priceDay)b.priceDay=null; // #tarifa: vaciar = sin precio/día a mano
 
   // Read selected extras from the form
   if(window._exKeep&&window._exKeep.k!==[safeDate(sd),safeTime(st),safeDate(ed),safeTime(et)].join('|'))window._exKeep=null;
@@ -9306,20 +9317,20 @@ function openNewRental(){
     <div class="d-seg al-plat" role="group" aria-label="Plataforma">
       ${Object.entries(PLATS).map(([k,p])=>`<button type="button" class="${k==='amovens'?'sel':''}" id="po_${k}" onclick="selPlat('${escJs(k)}')">${esc(p.label)}</button>`).join('')}
     </div></div>
-    <div class="d-f"><label class="q" for="rPriceDay">Precio/día</label>
-      <div class="d-pre"><span>€</span><input type="number" id="rPriceDay" step="0.01" inputmode="decimal" placeholder="${isFurgNR?'45':'30'}" oninput="_recalcRentalExtras()"/></div>
-      <span class="d-hint">Base para el cálculo por horas</span></div>
     <div class="d-f"><span class="q">Inicio</span>
       <div class="d-2"><input type="date" id="rSD" value="${esc(safeDate(today))}" oninput="_recalcRentalExtras()"/><input type="time" id="rST" value="${esc(safeTime(hh))}" oninput="_recalcRentalExtras()"/></div></div>
     <div class="d-f"><span class="q">Fin</span>
       <div class="d-2"><input type="date" id="rED" value="${esc(safeDate(today))}" oninput="_recalcRentalExtras()"/><input type="time" id="rET" value="${esc(safeTime(h1))}" oninput="_recalcRentalExtras()"/></div></div>${_durPills('rSD','rST','rED','rET')}
+    <div class="d-f"><div class="d-2 ex-2">
+      <div class="d-f"><label class="q" for="rPriceDay">Precio/día</label>
+        <div class="d-pre"><span>€</span><input type="number" id="rPriceDay" step="0.01" inputmode="decimal" placeholder="Tarifa" oninput="_recalcRentalExtras()"/></div></div>
+      <div class="d-f"><label class="q" for="rAmt">Importe</label>
+        <div class="d-pre"><span>€</span><input type="number" id="rAmt" placeholder="0.00" step="0.01" inputmode="decimal"/></div></div>
+      </div><p class="d-hint" id="rAmtHint" aria-live="polite">Sin app y precio/día vacío: tarifa por tramos de la web</p></div>
     <div class="d-2">
       <div class="d-f"><label class="q" for="rDelP">Lugar de entrega</label><input id="rDelP" type="text" placeholder="Dirección o punto" autocomplete="off" oninput="_bkPlaceSync(this)"/></div>
       <div class="d-f"><label class="q" for="rRetP">Lugar de devolución</label><input id="rRetP" type="text" placeholder="Igual que la entrega" autocomplete="off" data-same="1" oninput="_bkPlaceSync(this)"/></div>
     </div>
-    <div class="d-f"><label class="q" for="rAmt">Importe</label>
-      <div class="d-pre"><span>€</span><input type="number" id="rAmt" placeholder="0.00" step="0.01" inputmode="decimal"/></div>
-      <span class="d-hint" id="rAmtHint"></span></div>
     <div class="d-f"><label class="q" for="rFianza">Fianza</label>
       <div class="d-pre"><span>€</span><input type="number" id="rFianza" step="0.01" inputmode="decimal" placeholder="${esc(_fianzaDefault())}"/></div>
       <span class="d-hint">Vacío: ${esc(_fianzaDefault())} € si es sin app, 0 en plataformas</span></div>
@@ -9424,30 +9435,33 @@ function _recalcRentalExtras(){
   if(kmIn)kmIn.setAttribute('oninput','_calcExtrasTotal('+dur+','+isFurg+')');
   _calcExtrasTotal(dur,isFurg);
 
-  // ── Cálculo automático del importe por horas ──────────────────────────────
-  const st=document.getElementById('rST')?.value;
-  const et=document.getElementById('rET')?.value;
-  const hint=document.getElementById('rAmtHint');
-  const amtEl=document.getElementById('rAmt');
-  const pdEl=document.getElementById('rPriceDay');
-  const isFurgV=(v?.vehicle_type||'turismo').startsWith('l');
-  const defRate=isFurgV?45:30;
-  const priceDay=parseFloat(pdEl?.value)||defRate;
-
-  if(sd&&st&&ed&&et){
-    const r=calcRentalPrice(sd,st,ed,et,priceDay);
-    if(r.total>0){
-      if(amtEl&&(!amtEl.value||amtEl.dataset.autoCalc==='1')){
-        amtEl.value=r.total.toFixed(2);amtEl.dataset.autoCalc='1';
-      }
-      if(hint)hint.textContent='— '+r.breakdown+' = '+r.total.toFixed(2)+'€';
-      return;
-    }
-  }
-  if(hint)hint.textContent='';
+  _rTarUpd(); // importe del alquiler (#tarifa)
 }
-// Cuando el usuario edita manualmente el importe, desactivar autoCalc
-document.addEventListener('input',function(e){if(e.target&&e.target.id==='rAmt')e.target.dataset.autoCalc='0';});
+// #tarifa (18/12/2026): importe del alquiler en el alta y al editar. Solo en alquileres Sin app (también plataforma vacía o 'direct'): precio/día vacío = TARIFA
+// por tramos (_tarifa); escrito = días × precio + horas ÷ 6 (calcRentalPrice, como siempre). En Amovens, Getaround y otras plataformas no hay tarifa: se queda
+// lo de siempre (precio/día escrito, o 30 € turismo / 45 € furgoneta). El importe se rellena solo mientras no se escriba a mano (data-autoCalc='1', borde
+// discontinuo como en «Ampliar»); escrito a mano manda, y la pista enseña lo calculado con «Usar …». noFill: solo la pista (al escribir el importe, o al abrir «Editar»).
+// Alquiler con ampliaciones (data-amp): el importe es el del periodo inicial, sin «Usar».
+function _rTarUpd(noFill){
+  const g=id=>document.getElementById(id),hint=g('rAmtHint'),amtEl=g('rAmt'),pdEl=g('rPriceDay');if(!hint||!amtEl)return;
+  const sd=safeDate(g('rSD')?.value),st=safeTime(g('rST')?.value),ed=safeDate(g('rED')?.value),et=safeTime(g('rET')?.value);
+  const vs=g('rNewVehicle')?.value,v=(vs&&V.find(x=>x.id===vs))||gV(),isF=String(v?.vehicle_type||'turismo').startsWith('l');
+  const pdM=parseFloat(pdEl?.value)>0?parseFloat(pdEl.value):0,n2=x=>String(Math.round(x*100)/100).replace('.',','),sinApp=_platK(_plat||'sinapp')==='sinapp';
+  if(!sd||!st||!ed||!et){hint.textContent='';return;}
+  const tf=_tarifa(sd,st,ed,et,isF),pdDef=sinApp?0:(isF?45:30),r=pdM||pdDef?calcRentalPrice(sd,st,ed,et,pdM||pdDef):tf;
+  if(pdEl)pdEl.placeholder=sinApp?n2(tf.pd):String(pdDef);
+  if(!(r.total>0)){hint.textContent='';return;}
+  if(!noFill&&(!amtEl.value||amtEl.dataset.autoCalc==='1')){amtEl.value=r.total.toFixed(2);amtEl.dataset.autoCalc='1';}
+  amtEl.classList.toggle('ex-calc',amtEl.dataset.autoCalc==='1');
+  if(amtEl.dataset.amp==='1'){hint.textContent='Tiene ampliaciones: este importe es el del periodo inicial (las ampliaciones van aparte).';return;}
+  const calc=(pdM?'Precio/día a mano · '+n2(pdM)+' €/día':pdDef?'Precio/día por defecto · '+pdDef+' €/día':tf.nombre)+' · '+_rentDaysTxt(_rentDays(sd,st,ed,et))+' = '+fmtF(r.total);
+  const mano=String(amtEl.value).trim()===''||Math.abs((parseFloat(amtEl.value)||0)-r.total)>=0.005;
+  hint.innerHTML=mano?esc('Importe a mano. '+calc)+' <button type="button" class="btn-txt" onclick="_rAmtTar()">Usar '+esc(fmtF(r.total))+'</button>':esc(calc);
+}
+// «Usar …»: el importe vuelve a ser el calculado y se recalcula solo otra vez
+function _rAmtTar(){const a=document.getElementById('rAmt');if(!a)return;a.value='';a.dataset.autoCalc='1';_rTarUpd();}
+// Cuando el usuario edita manualmente el importe, desactivar autoCalc (#tarifa: y la pista dice «Importe a mano» con «Usar …»)
+document.addEventListener('input',function(e){if(e.target&&e.target.id==='rAmt'){e.target.dataset.autoCalc='0';_rTarUpd(true);}});
 function selPlat(k){
   _plat=k;
   PLAT_QUICK.forEach(p=>{const el=document.getElementById('po_'+p);if(el)el.classList.toggle('sel',p===k);});
@@ -9456,6 +9470,7 @@ function selPlat(k){
     if(!PLATS[k]){custom.value=k;}
     else{custom.value='';}
   }
+  _rTarUpd(); // #tarifa: la tarifa solo vale en Sin app
 }
 // Lugar de devolución = lugar de entrega mientras no se toque (#96). Si se escribe otro, deja de seguirlo; si se vacía o se iguala, vuelve a seguirlo
 function _bkPlaceSync(el){
@@ -9464,8 +9479,8 @@ function _bkPlaceSync(el){
   if(r.dataset.same==='1')r.value=d.value;
 }
 // #147 Duración rápida (alta y edición de alquiler, presupuesto): rellena el fin con la fecha de inicio + N días (como daysBetween: 1 día = 1 noche)
-// o el mismo día del mes siguiente, y la hora de fin = la de inicio (N x 24 h exactas); lanza input y change como al escribirla a mano. Sin inicio: hoy.
-const _DUR=[['1 día',1,0],['2 días',2,0],['3 días',3,0],['1 semana',7,0],['2 semanas',14,0],['1 mes',0,1]];
+// o 30 días exactos («1 mes», #tarifa), y la hora de fin = la de inicio (N x 24 h exactas); lanza input y change como al escribirla a mano. Sin inicio: hoy.
+const _DUR=[['1 día',1,0],['2 días',2,0],['3 días',3,0],['1 semana',7,0],['2 semanas',14,0],['1 mes',30,0]]; // #tarifa: «1 mes» = 30 días exactos (misma hora), el bloque de mes de la TARIFA
 function _durPills(s,st,e,et){return '<div class="d-pills dur" role="group" aria-label="Duración rápida" data-ids="'+[s,st,e,et].join(' ')+'">'+_DUR.map(d=>'<button type="button" onclick="_durSet(this,'+d[1]+','+d[2]+')">'+d[0]+'</button>').join('')+'</div>';}
 // Mismo día del mes siguiente; si ese mes no lo tiene (31/01), su último día (28/02 o 29/02)
 function _addMonths(str,n){const p=String(str||'').split('-'),y=+p[0],m=+p[1],d=+p[2];if(!y||!m||!d)return '';return ymd(new Date(y,m-1+n,Math.min(d,new Date(y,m+n,0).getDate())));}
@@ -9481,6 +9496,7 @@ function _updatePlatFromCustom(val){
   const v=val.trim().toLowerCase().replace(/\s+/g,'');
   _plat=v||'sinapp';
   PLAT_QUICK.forEach(p=>{const el=document.getElementById('po_'+p);if(el)el.classList.toggle('sel',false);});
+  _rTarUpd(); // #tarifa
 }
 function submitRental(){
   const v=gV();if(!v)return;
@@ -15662,7 +15678,7 @@ function openEditQuote(id){
 }
 
 function _openQuoteForm(q){
-  window._qKeep=q?{k:[safeDate(q.startDate),safeTime(q.startTime||'09:00')||'09:00',safeDate(q.endDate),safeTime(q.endTime||'09:00')||'09:00'].join('|'),a:Object.fromEntries((Array.isArray(q.extras)?q.extras:[]).filter(x=>x&&x.id).map(x=>[x.id,Number(x.amount)||0]))}:null; // bloque 3
+  window._qKeep=q?{k:[safeDate(q.startDate),safeTime(q.startTime||'09:00')||'09:00',safeDate(q.endDate),safeTime(q.endTime||'09:00')||'09:00'].join('|'),a:Object.fromEntries((Array.isArray(q.extras)?q.extras:[]).filter(x=>x&&x.id).map(x=>[x.id,Number(x.amount)||0])),b:q.basePriceBreakdown!==Q_MANO?{amt:Number(q.baseAmount)||0,bd:q.basePriceBreakdown||'',v:q.vehicleId,r:Number(q.customRate)||0}:null}:null; // bloque 3 · #tarifa: b = base guardada (no se recalcula sin cambiar coche, fechas, horas ni precio/día)
   const today=todayStr();
   const vOpts=V.filter(v=>v.active!==false).map(v=>`<option value="${esc(v.id)}" ${q&&q.vehicleId===v.id?'selected':''}>${esc(v.name)} · ${esc(v.plate)}</option>`).join('');
 
@@ -15691,7 +15707,7 @@ function _openQuoteForm(q){
     if(id==='exEntregaDomicilio'){const _se=savedExtras.find(e=>e&&e.id===id);return _qR(id,icon,esc((_se&&_se.label)||label),price,type,chk,note,'<input id="qamt_'+id+'" class="al-kmn" type="text" inputmode="decimal" autocomplete="off" placeholder="50 €" aria-label="Importe de la entrega en euros" value="'+(_se?_entregaVal(_se.amount):'')+'" onclick="event.stopPropagation()" oninput="_qEntregaInp(this)"/>');}
     return _qR(id,icon,label,price,type,chk,priceDisp+' · '+note,type==='km'?`<input id="qkm_${id}" class="al-kmn" type="text" inputmode="numeric" onclick="event.stopPropagation()" oninput="_calcQuoteTotal()"/>`:'');
   }).join('');
-  const _ph=(()=>{const _vq=V.find(v=>v.id===(q&&q.vehicleId));return (_vq?.vehicle_type||'turismo').startsWith('l')?45:30;})();
+  const _ph='Tarifa'; // #tarifa: _calcQuoteTotal pone el €/día del tramo
 
   openSheet(`<div class="stitle">${q?'Editar presupuesto':'Nuevo presupuesto'}</div><div class="ssub" id="qwSub">Paso 1: vehículo, fechas y cliente</div>
     <div class="wiz-bar">${['Vehículo','Extras','Total'].map((l,i)=>'<div class="wiz-stp'+(i===0?' active':'')+'" id="qwS'+(i+1)+'"><div class="wiz-dot">'+String(i+1).padStart(2,'0')+'</div><div class="wiz-lbl">'+l+'</div></div>').join('')}</div>
@@ -15703,10 +15719,14 @@ function _openQuoteForm(q){
       <div class="d-2"><input type="date" id="qStart" value="${esc(safeDate(q?q.startDate:today))}" onchange="_calcQuoteTotal()"/><input type="time" id="qStartT" value="${esc(safeTime(q?q.startTime||'09:00':'09:00')||'09:00')}" oninput="_calcQuoteTotal()"/></div></div>
     <div class="d-f"><span class="q">Fin</span>
       <div class="d-2"><input type="date" id="qEnd" value="${esc(safeDate(q?q.endDate:''))}" onchange="_calcQuoteTotal()"/><input type="time" id="qEndT" value="${esc(safeTime(q?q.endTime||'09:00':'09:00')||'09:00')}" oninput="_calcQuoteTotal()"/></div></div>${_durPills('qStart','qStartT','qEnd','qEndT')}
-    <div class="d-f"><label class="q" for="qCustomRate">Precio/día</label>
-      <div class="d-pre"><span>€</span><input type="number" id="qCustomRate" step="0.01" inputmode="decimal" placeholder="${_ph}"
-          value="${esc(q&&q.customRate?q.customRate:'')}" oninput="_calcQuoteTotal()"/></div>
-      <span class="d-hint">Vacío: 30 €/día turismo, 45 €/día furgoneta · base para el cálculo por horas</span></div>
+    <div class="d-f"><div class="d-2 ex-2">
+      <div class="d-f"><label class="q" for="qCustomRate">Precio/día</label>
+        <div class="d-pre"><span>€</span><input type="number" id="qCustomRate" step="0.01" inputmode="decimal" placeholder="${_ph}"
+          value="${esc(q&&q.customRate?q.customRate:'')}" oninput="_calcQuoteTotal()"/></div></div>
+      <div class="d-f"><label class="q" for="qBaseMan">Total alquiler</label>
+        <div class="d-pre"><span>€</span><input type="number" id="qBaseMan" step="0.01" inputmode="decimal" placeholder="Tarifa"
+          value="${esc(q&&q.basePriceBreakdown===Q_MANO?String(Number(q.baseAmount)||0):'')}" oninput="_calcQuoteTotal()"/></div></div>
+      </div><p class="d-hint" id="qTarHint" aria-live="polite">Vacíos: tarifa por tramos de la web</p></div>
     <div class="al-h"><h3>Cliente</h3><span class="mono2">Opcional</span></div>
     <div class="fg">${_clPickerHtml('qClient',q?q.clientName||'':'',q&&q.clientId||'')}</div>
     <div class="al-nav"><button class="btn-sec tap44" onclick="closeSheet()">Cancelar</button><button class="btn-pri tap44" onclick="_qwGo(2)">Siguiente ›</button></div>
@@ -15862,6 +15882,18 @@ function _rentDaysTxt(r,m){if(!r||!Number.isFinite(r.dias))return '';const d=r.d
 function _rentDaysNum(r){return r&&Number.isFinite(r.dias)?Math.round((r.dias+r.horas/24)*100)/100:0;}
 // Días de los extras «por día» (bloque 3): días cobrados + horas sueltas / 6, como el precio (3 d 4 h → 3,67; 3 d 13,5 h → 4)
 function _rentDaysU(r){return r&&Number.isFinite(r.dias)?r.dias+r.horas/6:1;}
+// Precio con la TARIFA por tramos (#tarifa, 18/12/2026). Días con _rentDays (#199): D días cobrados (bloques de 24 h; 6 h o más sobrantes = un día más)
+// y h horas sueltas (menos de 6 h). Cada 30 días, el precio de mes; los días que sobran (r = D mod 30), todos al €/día del tramo de r días; las horas
+// sueltas a (€/día de ese tramo) ÷ 6, y si no sobra ningún día, a las del primer tramo. Las horas sueltas no cambian el tramo (6 días + 5 h = tramo diario).
+// Redondeo a céntimos solo en el total. Devuelve {total, dias, horas, meses, resto, pd (€/día del tramo), nombre, corto, breakdown}
+function _tarifa(sd,st,ed,et,isFurg){
+  const T=isFurg?TARIFA.furgoneta:TARIFA.turismo,r=_rentDays(sd,st,ed,et),D=Math.max(0,Math.floor(Number(r.dias)||0)),h=r.horas>0?r.horas:0;
+  const m=Math.floor(D/30),rest=D%30,tr=T.tramos.filter(t=>t.d<=Math.max(1,rest)).pop(),n2=x=>String(Math.round(x*100)/100).replace('.',',');
+  const total=Math.round((m*T.mes+rest*tr.pd+h*tr.pd/6)*100)/100;
+  const nombre=m?'Tarifa mensual · '+T.mes+' €/mes'+(rest?' + '+rest+(rest===1?' día':' días')+' a '+n2(tr.pd)+' €/día':''):'Tarifa '+tr.n+' · '+n2(tr.pd)+' €/día'+(tr.s?' ('+tr.s+' €/semana)':'');
+  const breakdown=[m?m+(m===1?' mes':' meses')+' × '+T.mes+'€':'',rest?rest+'d × '+n2(tr.pd)+'€':'',h?h.toFixed(1)+'h ('+n2(tr.pd)+'€÷6×'+h.toFixed(1)+'h)':''].filter(Boolean).join(' + ');
+  return {total,dias:D,horas:h,meses:m,resto:rest,pd:tr.pd,nombre,corto:m?'Tarifa mensual':'Tarifa '+tr.n,breakdown};
+}
 // Alquiler ya guardado (editar, contrato): mientras no cambien sus fechas y horas, cada extra que depende de los días conserva su importe y su texto guardados,
 // así abrir y guardar sin tocar nada no cambia el precio. Entrega y km sueltos no (llevan importe o km escritos a mano). null = alquiler nuevo
 function _exKeepSet(b){window._exKeep=b?{k:[safeDate(b.startDate),safeTime(b.startTime),safeDate(b.endDate),safeTime(b.endTime)].join('|'),a:Object.fromEntries((Array.isArray(b.extras)?b.extras:[]).filter(x=>x&&x.id&&x.id!=='exEntregaDomicilio'&&x.id!=='exKmPrepago').map(x=>[x.id,{label:x.label,amt:Number(x.amount)||0}]))}:null;}
@@ -15928,25 +15960,25 @@ function _calcQuoteTotal(){
   const v=(V||[]).find(v=>v.id===vId);
   const isFurg=v&&(v.vehicle_type||'turismo').startsWith('l');
 
-  // Daily rate — siempre requerido para el cálculo por horas
+  // Precio del alquiler (#tarifa, 18/12/2026): total escrito a mano > precio/día escrito (días × precio + horas ÷ 6, calcRentalPrice) > TARIFA por tramos.
+  // Presupuesto guardado sin cambiar coche, fechas, horas ni precio/día: conserva su base (los antiguos no se recalculan con la tarifa)
   const customRate=parseFloat(document.getElementById('qCustomRate')?.value)||0;
-  const dailyRate=customRate||(isFurg?45:30)||30;
-
-  // Base amount: siempre por horas exactas cuando hay horas y precio/día definido
+  const baseMan=parseFloat(document.getElementById('qBaseMan')?.value);
+  const tf=_tarifa(start,startT,end,endT,isFurg),n2=x=>String(Math.round(x*100)/100).replace('.',',');
+  const dailyRate=customRate||Math.round(tf.pd*100)/100;
+  const _qkB=window._qKeep&&window._qKeep.b&&window._qKeep.k===[start,startT,end,endT].join('|')&&window._qKeep.b.v===vId&&window._qKeep.b.r===customRate?window._qKeep.b:null;
   let baseAmt=0, basePriceBreakdown='';
-  if(startT&&endT){
-    const r=calcRentalPrice(start,startT,end,endT,dailyRate);
+  if(baseMan>=0){baseAmt=Math.round(baseMan*100)/100;basePriceBreakdown=Q_MANO;}
+  else if(_qkB){baseAmt=_qkB.amt;basePriceBreakdown=_qkB.bd;}
+  else if(customRate){
+    const r=startT&&endT?calcRentalPrice(start,startT,end,endT,customRate):null;
     if(r&&r.total>0){baseAmt=r.total;basePriceBreakdown=r.breakdown||'';}
-    else{baseAmt=dur*dailyRate;basePriceBreakdown=dur+'d × '+dailyRate+'€';}
-  } else if(dur>=28){
-    baseAmt=isFurg?900:500; basePriceBreakdown=dur+'d (tarifa mensual)';
-  } else if(dur>=7){
-    const weeks=Math.floor(dur/7);const rem=dur%7;
-    baseAmt=weeks*(isFurg?315:175)+rem*dailyRate; basePriceBreakdown=dur+'d (tarifa semanal)';
-  } else {
-    baseAmt=dur*dailyRate; basePriceBreakdown=dur+'d × '+dailyRate+'€';
-  }
+    else{baseAmt=Math.round(dur*customRate*100)/100;basePriceBreakdown=dur+'d × '+customRate+'€';}
+  } else {baseAmt=tf.total;basePriceBreakdown=tf.corto+': '+tf.breakdown;}
   if(!baseAmt||isNaN(baseAmt))baseAmt=0;
+  {const pe=document.getElementById('qCustomRate'),be=document.getElementById('qBaseMan'),th=document.getElementById('qTarHint'),dT=_rentDaysTxt(_rentDays(start,startT,end,endT));
+    if(pe)pe.placeholder=n2(tf.pd);if(be)be.placeholder=n2(baseMan>=0?tf.total:baseAmt);
+    if(th)th.textContent=baseMan>=0?'Total a mano: '+fmtF(baseAmt)+' · con la tarifa serían '+fmtF(tf.total):_qkB?'Precio guardado: '+fmtF(baseAmt)+' · con la tarifa serían '+fmtF(tf.total):customRate?'Precio/día a mano · '+n2(customRate)+' €/día · '+dT+' = '+fmtF(baseAmt):tf.nombre+' · '+dT+' = '+fmtF(tf.total);}
 
   // Extras — same pricing logic as contract form
   const _qscale=(base,d)=>Math.round(base*Math.min(2,1+Math.max(0,(d-1)/14))*100)/100;

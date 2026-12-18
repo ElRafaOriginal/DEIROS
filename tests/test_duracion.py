@@ -209,6 +209,6 @@ with H.playwright() as p:
     chk(q==[3,110,[['exProteccionDeiros',29.97]],29.97,139.97],'Guardar el presupuesto antiguo sin tocar nada: mismo importe (q.dur 3, base 110, protección 29,97, total 139,97)',q)
     J("openEditQuote('q8')");W(500);pg.fill('#qEndT','14:30');J("_calcQuoteTotal()");W()
     c=J("(()=>{const c=window._qCalc;return [c.extrasAmt,c.total]})()")
-    chk(c==[37.46,149.96],'Al cambiar la hora de fin del presupuesto a 14:30 (3 d 4,5 h): protección 9,99 × 3,75 = 37,46; base 112,50; total 149,96',c)
+    chk(c==[37.46,146.21],'Al cambiar la hora de fin del presupuesto a 14:30 (3 d 4,5 h): protección 9,99 × 3,75 = 37,46; base con la TARIFA 3 × 29 + 4,5 × 29/6 = 108,75; total 146,21',c)
     J("_quoteEditId=null;nav('quotes')");W(300)
 H.fin()

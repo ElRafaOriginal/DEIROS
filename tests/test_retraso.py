@@ -59,7 +59,7 @@ with H.playwright() as p:
     chk(PD({'priceDay':40})==40,'priceDay manda (40)')
     chk(PD({'amount':120,'startDate':'2026-11-10','startTime':'10:00','endDate':'2026-11-13','endTime':'10:00'})==40,'120 € en 3 días → 40 €/día')
     chk(PD({'amount':120,'startDate':'2026-11-10','startTime':'10:00','endDate':'2026-11-15','endTime':'10:00','finance':[{'type':'income','concept':'Ampliación (x)','amount':80}]})==40,'Con ampliación (120+80)/5 = 40')
-    chk(PD({})==30 and PD({},'l1h1')==45,'Sin importe: 30 € turismo / 45 € furgoneta')
+    chk(PD({})==29 and PD({},'l1h1')==35,'Sin importe: €/día del primer tramo de la TARIFA (29 € turismo / 35 € furgoneta)')
     EX=lambda b:J("b=>_retLateExtra(b)",b)
     chk(EX({'extras':[{'id':'exDevolucionFueraHorario'}]}) and EX({'finance':[{'_autoExtra':True,'concept':'Devolución fuera de horario'}]}) and not EX({'extras':[{'id':'exOtro'}]}),'_retLateExtra: extra y _autoExtra antiguo')
     # ── 3. Hoja ──

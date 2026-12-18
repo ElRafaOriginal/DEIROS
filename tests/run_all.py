@@ -25,6 +25,7 @@ TODAS+=[('test_datos_ocultos.py',[],True)] # datos personales ocultos en las fic
 TODAS+=[('test_cobros_sueltos.py',[],True)] # cobros sueltos (#218): importe + forma + fecha, lista e IVA por forma y mes del cobro
 TODAS+=[('test_presupuesto_ocupado.py',[],True)] # presupuesto con coche ocupado (17/12/2026): avisa sin bloquear; convertir no crea solapes
 TODAS+=[('test_presupuesto_amovens.py',[],True)] # convertir con el coche reservado en Amovens: cancela la reserva y apunta la penalización (17/12/2026, PR 2)
+TODAS+=[('test_tarifa.py',[],True)] # tarifa por tramos de deiros.net por defecto en alquiler y presupuesto (18/12/2026)
 RAPIDO=[(f,a,r) for f,a,r in TODAS if r]+[('test_pantallas.py',['--rapido'],True)]
 def args():
     a=sys.argv[1:];o={'rapido':'--rapido' in a,'jobs':3,'solo':[]}
