@@ -1752,6 +1752,13 @@ button.qt-so{all:unset;box-sizing:border-box;display:grid;grid-template-columns:
 .fz-r .r{display:flex;flex-direction:column;align-items:flex-end;gap:8px;}
 .fz-r .r b{font-family:var(--mono);font-size:15px;font-weight:500;white-space:nowrap;}
 .btn-sec.fz-v,.btn-sec.fv-q,.btn-sec.hoy-b{width:auto;min-height:44px;padding:0 14px;font-size:14px;}
+/* Estado de cuenta del cliente (18/12/2026): «Debe / Al día» en la ficha y accesos por cliente en «Por cobrar» */
+.cl-dd .d-tot{border-top:0;padding-top:0;margin-top:0;}
+.cl-dd .q .ico{width:14px;height:14px;vertical-align:-2px;}
+.fz-cl{display:grid;gap:8px;margin-top:12px;}
+.fz-cl .btn-sec{justify-content:flex-start;flex-wrap:nowrap;gap:8px;font-size:14px;text-align:left;}
+.fz-cl .btn-sec .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.fz-cl .btn-sec b{font-family:var(--mono);font-weight:500;white-space:nowrap;}
 .fv-r{align-items:center;}
 .fv-r>.dh-dot{margin-top:0;}
 .fv-p{margin-bottom:16px;}
@@ -1967,6 +1974,7 @@ label.btn-sec.aj-up{width:100%;}
     <div class="desk-footer-btn" onclick="openNotifSettings()"><i data-ico="bell"></i> <span>Notificaciones</span></div>
     <div class="desk-footer-btn" onclick="openBackup()"><i data-ico="save"></i> <span>Copia de seguridad</span></div>
     <div class="desk-footer-btn" onclick="openReviewSettings()"><i data-ico="star"></i> <span>Reseñas de Google</span></div>
+    <div class="desk-footer-btn" onclick="openCompanySettings()"><i data-ico="building"></i> <span>Empresa</span></div>
     <div class="desk-footer-btn" onclick="doLogout()" style="color:var(--red)"><i data-ico="logout"></i> <span>Cerrar sesión</span></div>
   </div>
 </div>
@@ -2049,6 +2057,9 @@ label.btn-sec.aj-up{width:100%;}
   </div>
   <div onclick="closeHamburger();openReviewSettings()" class="hmenu-item" data-n="13">
     <span class="hmenu-icon"><i data-ico="star"></i></span><span class="hmenu-lbl">Reseñas de Google</span>
+  </div>
+  <div onclick="closeHamburger();openCompanySettings()" class="hmenu-item" data-n="14">
+    <span class="hmenu-icon"><i data-ico="building"></i></span><span class="hmenu-lbl">Empresa</span>
   </div>
   <div onclick="closeHamburger();doLogout()" class="hmenu-item err">
     <span class="hmenu-icon"><i data-ico="logout"></i></span><span class="hmenu-lbl">Cerrar sesión</span>
@@ -2652,8 +2663,10 @@ function renderClientDetail(el){
   const _sp=(l,v,w,k)=>v?`<div${w?' class="w2"':''}>${l}<b>${k?_sx(k,v):esc(v)}</b></div>`:'';
 
   // Ficha del cliente: tarjeta con rótulo, nombre, ficha técnica de sus datos, valoración y total facturado en Doto tras línea discontinua
+  const _dD=_clDeuda(cl),_ddH=_clDeudaHtml(cl,_dD); // estado de cuenta (18/12/2026): con deuda, «Debe X €» arriba del todo; al día, debajo de la ficha
   let h=`<div class="anim cl-det">
   <div class="back" onclick="_clientDetail=null;renderClients(document.getElementById('PC'))"><span style="font-size:18px">${ico('arrow-left')}</span>Volver a clientes</div>
+  ${_dD.rows.length?_ddH:''}
   <div class="d-card xl cl-c">
     <div class="d-ch"><span class="q ac">Cliente</span><span class="sx-r">${_sxEye(cl.dni||cl.phone||cl.email||cl.address||cl.birthdate)}<button class="btn-sec cl-ed" onclick="openEditClient('${escJs(cl.id)}')">${ico('edit')} Editar</button></span></div>
     <div class="d-ct al-ct">${esc(cl.name||'Sin nombre')}</div>
@@ -2668,6 +2681,7 @@ function renderClientDetail(el){
     ${cl.notes?`<p class="d-note">${esc(cl.notes)}</p>`:''}
     <div class="d-tot"><span class="q">Total facturado</span><div class="d-n n2">${esc(_tE)}<small>${esc(_tD)}</small></div><p>${nBk} alquiler${nBk!==1?'es':''} · IVA incluido</p></div>
   </div>
+  ${_dD.rows.length?'':_ddH}
   <div class="d-kpi cl-k"><div><b>${nBk}</b><span>Alquileres</span></div><div><b>${fmt(avgAmount)}</b><span>Ticket medio</span></div><div><b>${cl.rating||0}/5</b><span>Valoración</span></div></div>
   <div class="d-sh al-sh"><h2>Historial</h2><span class="q">${String(nBk).padStart(2,'0')}</span></div>`;
 
@@ -4602,7 +4616,11 @@ function openPorCobrar(vid){
   let h='<div class="stitle">'+ico('coins')+' Por cobrar</div><div class="ssub">'+(v1?esc(v1.name)+' · ':'')+'Lo que falta del alquiler en los ya empezados o terminados. Sin fianzas ni Amovens/Getaround.</div>';
   if(!P.rows.length)h+='<div class="d-empty fz-e">'+ico('check-circle')+'<h3>Nada por cobrar</h3><p>Los alquileres empezados o terminados están cobrados</p></div>';
   else{
-    h+='<div class="d-tot al-pd"><span class="q">Total · '+P.rows.length+' alquiler'+(P.rows.length!==1?'es':'')+'</span><b style="color:var(--amber)">'+fmtF(P.tot)+'</b></div><div class="d-list fz-l">';
+    h+='<div class="d-tot al-pd"><span class="q">Total · '+P.rows.length+' alquiler'+(P.rows.length!==1?'es':'')+'</span><b style="color:var(--amber)">'+fmtF(P.tot)+'</b></div>';
+    if(!vid){const G=new Map();P.rows.forEach(r=>{const cl=CL.find(c=>(c.bookingIds||[]).includes(r.b.id));if(cl)G.set(cl,(G.get(cl)||0)+1);}); // estado de cuenta (18/12/2026): clientes que deben 2 o más
+      const M=[...G].filter(x=>x[1]>1).map(x=>[x[0],_clDeuda(x[0])]);
+      if(M.length)h+='<div class="fz-cl">'+M.map(([cl,D])=>'<button type="button" class="btn-sec" onclick="openClStatement(\''+escJs(cl.id)+'\')">'+ico('receipt')+'<span class="t">'+esc(cl.name||'Sin nombre')+' · '+D.rows.length+' alquileres</span><b>'+fmtF(D.tot)+'</b></button>').join('')+'</div>';}
+    h+='<div class="d-list fz-l">';
     P.rows.forEach(({v,b,c})=>{
       const lb=c.canc?'Cancelado · penalización':c.st==='par'?'Parcial · recibido '+fmtF(c.cub):b.returned?'Devuelto sin cobrar':'Sin cobrar';
       h+='<div class="fz-r">'
@@ -4614,6 +4632,86 @@ function openPorCobrar(vid){
     });
     h+='</div>';
   }
+  openSheet(h);
+}
+
+// ── Estado de cuenta del cliente (18/12/2026) ── Lo que debe un cliente en todos los coches (también archivados): los alquileres de su ficha
+// (cl.bookingIds, los mismos que su Historial) con el mismo criterio y el mismo cálculo que «Por cobrar» (_porCobrar de cada coche + _bkCobro):
+// sin la fianza y restando lo recibido; sin Amovens/Getaround ni futuros sin entregar; cancelado, su penalización pendiente.
+// todos: además, los ya pagados (pag: empezados o entregados, sin plataforma, con importe y nada pendiente). Solo lee: no cambia datos ni guarda nada.
+function _clDeuda(cl,todos){
+  const ids=new Set(cl&&cl.bookingIds||[]),hoy=todayStr(),rows=[],pag=[];
+  V.forEach(v=>{
+    const P=_porCobrar(v.id).rows.filter(r=>ids.has(r.b.id));rows.push(...P);
+    if(todos)(v.bookings||[]).forEach(b=>{
+      if(!ids.has(b.id)||P.some(r=>r.b===b))return;const c=_bkCobro(b);
+      if(c.plat||!(c.alq>0)||c.falta>0||(!c.canc&&!b.delivered&&String(b.startDate||'')>hoy))return;
+      pag.push({v:v,b:b,c:c});
+    });
+  });
+  const o=(x,y)=>String(x.b.startDate||'').localeCompare(String(y.b.startDate||''));rows.sort(o);pag.sort(o);
+  return {rows:rows,pag:pag,tot:Math.round(rows.reduce((s,r)=>s+r.c.falta,0)*100)/100,nV:new Set(rows.map(r=>r.v.id)).size};
+}
+// Partidas que se le cobran al cliente en un alquiler (suman _bkCobro(b).alq): alquiler, ampliaciones, extras, cargos de la devolución
+// (km, combustible, retraso) y otros ingresos, las mismas de _bookingClientTotal. «Fianza retenida» no sale: la paga la fianza (#195). Cancelado: la penalización.
+function _ecLines(b){
+  const r2=x=>Math.round(x*100)/100,fin=Array.isArray(b.finance)?b.finance:[],L=[],RX=/(\d{4}-\d{2}-\d{2})\s*[→\-]\s*(\d{4}-\d{2}-\d{2})/;
+  if(b.cancelled){L.push(['Penalización por cancelación',r2(_bookingRealTotal(b))]);return L;}
+  const amp=fin.filter(f=>f&&f.type==='income'&&!f._autoExtra&&!f._cancellation&&String(f.concept||'').startsWith('Ampliaci'));
+  const m0=amp.map(f=>RX.exec(f.concept||'')).find(Boolean);
+  L.push(['Alquiler ('+_rentDaysTxt(_rentDays(b.startDate,b.startTime,m0?m0[1]:b.endDate,b.endTime))+')',r2(Number(b.amount)||0)]);
+  amp.forEach(f=>{const m=RX.exec(f.concept||''),d=m?daysBetween(m[1],m[2]):0;L.push(['Ampliación'+(d?' ('+d+' día'+(d!==1?'s':'')+')':''),r2(Number(f.amount)||0)]);});
+  const ea=Array.isArray(b.extras)?b.extras:[],sA=ea.reduce((s,e)=>s+Number(e&&e.amount||0),0);
+  (sA>0?ea.map(e=>[e&&e.label||'Extra',Number(e&&e.amount||0)]):fin.filter(f=>f&&f._autoExtra&&f.type==='income').map(f=>[f.concept||'Extra',Number(f.amount||0)]))
+    .forEach(x=>{if(x[1])L.push(['+ '+x[0],r2(x[1])]);});
+  fin.forEach(f=>{if(!f||f.type!=='income'||f._autoExtra||f._cancellation||amp.includes(f)||_isFzRetInc(f))return;L.push([(f._returnCharge?'Devolución: ':'+ ')+(f.concept||'Otros'),r2(Number(f.amount)||0)]);});
+  return L;
+}
+// «Pagos»: los cobros sueltos (#218) con fecha y forma; lo que no explica la lista, sin detalle. Lo recibido que no es del alquiler es fianza.
+function _ecPagos(b,c){
+  if(c.old)return 'Pagado (sin detalle de los pagos).';
+  if(!(c.rec>0))return '';
+  const R=_cbRows(b),M=Object.fromEntries(IVA_METODOS),P=R.L.map(x=>[x.d?fmtDMY(x.d):'',M[x.m]||'',fmtF(x.a)].filter(Boolean).join(' '));
+  if(R.D>0)P.push((R.L.length?'sin detalle ':'')+fmtF(R.D));
+  const fz=Math.round((c.rec-c.cub)*100)/100;
+  return 'Pagos: '+P.join(' · ')+(fz>0&&R.L.length+(R.D>0?1:0)>0?' (de lo recibido, '+fmtF(fz)+' es fianza)':'')+'.';
+}
+// Fianza del alquiler (no se suma a lo que debe): devuelta, retenida (y motivo) o lo entregado y lo que falta, como _cbFalta
+function _ecFz(b,c){
+  if(c.canc||c.plat||!(c.fz>0))return '';
+  const st=_fianzaStatus(b),r2=x=>Math.round(x*100)/100;
+  if(st==='returned')return 'Fianza de '+fmtF(c.fz)+' devuelta.';
+  if(st==='retained'||st==='partial'){const R=st==='retained'?c.fz:Math.min(c.fz,Number(b.fianzaRetainedAmount)||0),why=String(b.fianzaRetainedReason||'').trim();return 'Fianza de '+fmtF(c.fz)+': retenidos '+fmtF(R)+(why?' por: '+why:'')+'.';}
+  const en=r2(Math.max(0,Math.min(c.rec-c.cub,c.fz)));
+  return en>=c.fz?'Fianza de '+fmtF(c.fz)+' entregada: se devuelve al terminar, una vez revisado el vehículo.'
+    :'Fianza de '+fmtF(c.fz)+(en>0?': entregados '+fmtF(en)+', faltan '+fmtF(r2(c.fz-en)):': pendiente de entregar')+' (no se suma al importe pendiente).';
+}
+// Ficha del cliente: «Debe X €» (o «Al día») y el botón del estado de cuenta. Con deuda va arriba del todo de la ficha (D: el _clDeuda ya calculado)
+function _clDeudaHtml(cl,D){
+  D=D||_clDeuda(cl);const n=D.rows.length;
+  return '<div class="d-card s cl-dd'+(n?' hl':'')+'"><div class="d-tot al-pd"><span class="q'+(n?' ac':'')+'">'+ico(n?'alert':'check-circle')+' '+(n?'Debe':'Al día')+'</span>'
+    +'<b style="color:var(--'+(n?'amber':'green')+')">'+fmtF(D.tot)+'</b><p>'+(n?n+' alquiler'+(n!==1?'es':'')+(D.nV>1?' en '+D.nV+' coches':'')+' con cobro pendiente · sin fianzas':'Sin cobros pendientes')+'</p></div>'
+    +'<button type="button" class="btn-sec" onclick="openClStatement(\''+escJs(cl.id)+'\')">'+ico('receipt')+' Estado de cuenta</button></div>';
+}
+// Hoja «Estado de cuenta»: lo pendiente (como «Por cobrar»), «Incluir los ya pagados» y PDF / Enviar (menú de compartir: WhatsApp…)
+function openClStatement(id){
+  const cl=CL.find(c=>c.id===id);if(!cl)return;
+  const D=_clDeuda(cl,true),n=D.rows.length,np=D.pag.length,ij=escJs(id);
+  let h='<div class="stitle">'+ico('receipt')+' Estado de cuenta</div><div class="ssub">'+esc(cl.name||'Sin nombre')+' · lo que falta por cobrar de sus alquileres en todos los coches. Sin fianzas ni Amovens/Getaround.</div>';
+  if(!n)h+='<div class="d-empty fz-e">'+ico('check-circle')+'<h3>Nada pendiente</h3><p>'+(np?'Puedes enviarle el estado de cuenta con sus alquileres pagados':'No tiene alquileres con importe')+'</p></div>';
+  else{
+    h+='<div class="d-tot al-pd"><span class="q">Total adeudado · '+n+' alquiler'+(n!==1?'es':'')+'</span><b style="color:var(--amber)">'+fmtF(D.tot)+'</b></div><div class="d-list fz-l">';
+    D.rows.forEach(({v,b,c})=>{
+      const lb=c.canc?'Cancelado · penalización':c.st==='par'?'Parcial · recibido '+fmtF(c.cub):b.returned?'Devuelto sin cobrar':'Sin cobrar';
+      h+='<div class="fz-r"><i class="dh-dot"'+(v.color?' style="background:'+safeColor(v.color)+'"':'')+'></i>'
+        +'<div class="al-b"><div class="t ell">'+esc(v.name)+' <span class="mono2">'+esc(v.plate||'')+'</span></div><div class="s">'+esc(fmtDMY(b.startDate||''))+' → '+esc(fmtDMY(b.endDate||''))+'</div>'
+        +'<span class="chip chip-amber">'+lb+'</span></div><div class="r"><b>'+fmtF(c.falta)+'</b></div></div>';
+    });
+    h+='</div>';
+  }
+  h+='<label class="ct-ck ct-sd"><input type="checkbox" id="ecHist"'+(!n&&np?' checked':'')+(np?'':' disabled')+'/><span class="t">Incluir los alquileres ya pagados<small>'+(np?np+' alquiler'+(np!==1?'es':'')+' pagado'+(np!==1?'s':''):'No hay ninguno')+'</small></span></label>'
+    +'<div class="d-acts"><div class="two"><button type="button" class="btn-sec" onclick="generateClientStatementPDF(\''+ij+'\',document.getElementById(\'ecHist\').checked)">'+ico('doc')+' PDF</button>'
+    +'<button type="button" class="btn-pri" onclick="_pdfSend(\'ec\',\''+ij+'\',document.getElementById(\'ecHist\').checked)">'+ico('send')+' Enviar</button></div></div>';
   openSheet(h);
 }
 
@@ -5760,7 +5858,7 @@ window.addEventListener('popstate',function(e){if(_waEl){e.stopImmediatePropagat
 var _pdfSendName=null;
 async function _pdfSend(k,a,c){
   // El nombre del fichero es el mismo que al descargar: lo pone cada generador con _pdfName; aquí solo se activa el «modo Enviar»
-  const run=k==='ct'?()=>generateContractPDF(a,c):k==='qt'?()=>generateQuotePDF(a):k==='ax'?()=>generateExtensionPDF(a):k==='rc'?()=>generateReceiptPDF(a):k==='lq'?()=>dlOwnerReport(a,c):null;
+  const run=k==='ct'?()=>generateContractPDF(a,c):k==='qt'?()=>generateQuotePDF(a):k==='ax'?()=>generateExtensionPDF(a):k==='rc'?()=>generateReceiptPDF(a):k==='ec'?()=>generateClientStatementPDF(a,c):k==='lq'?()=>dlOwnerReport(a,c):null;
   if(!run)return;
   _pdfSendName=true;
   try{await run();}finally{_pdfSendName=null;}
@@ -6002,6 +6100,96 @@ const _plCob=(!_isCanc&&_cb.plat&&_cb.st==='pen')?'LO COBRA '+_cb.plat.toUpperCa
   }catch(e){alert('Error al generar el recibo:\n'+e.message);}
 }
 
+// ── Estado de cuenta en PDF (18/12/2026): «Ficha suiza» como el recibo. 01 Partes · 02 Pendiente (cada alquiler con coche y matrícula, fechas, importe,
+// cobrado y pendiente; debajo sus partidas, los pagos y la fianza) · total adeudado · 03 Forma de pago · (04 Ya pagados, si se pide). Cifras de _clDeuda.
+async function generateClientStatementPDF(clId,hist){
+  try{await _libNeed('jspdf');}catch(e){return;}
+  try{
+  const cl=CL.find(c=>c.id===clId);if(!cl){alert('Cliente no encontrado');return;}
+  const D=_clDeuda(cl,!!hist),co=getCompanyData(),hoy=_qtHoyMadrid(),nR=D.rows.length,deb=D.tot>0;
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF({unit:'mm',format:'a4',compress:true});
+  const W=210,mg=PDFS.MG,cW=W-2*mg,L=mg+34,R=mg+cW,L2=L+(R-L)/2+4,INK=PDFS.T,MID=PDFS.T2,HAIR=PDFS.LN;
+  const fM=n=>new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(n||0),r2=x=>Math.round(x*100)/100;
+  const num='EC-'+hoy.slice(0,4)+'-'+((cl.id||'').replace(/[^A-Za-z0-9]/g,'').slice(-6).toUpperCase()||'000000');
+  const vD=v=>v.make?((v.make+' '+(v.model||'')).trim()||v.name||'—'):(v.name||v.model||'—');
+  let y=_pdfTitle(doc,PDFS.TOP,'Estado de cuenta',deb?'PENDIENTE DE PAGO':'AL CORRIENTE');
+  doc.setFont('jbm','normal');doc.setFontSize(6.8);doc.setTextColor(...MID);
+  doc.text(_pdfFit(doc,'A '+fmtDMY(hoy)+'  —  '+(deb?'importe pendiente '+fM(D.tot)+' de '+nR+' alquiler'+(nR!==1?'es':'')+(D.nV>1?' en '+D.nV+' vehículos':''):'sin importes pendientes de pago'),cW),mg,y);
+  y+=12;
+  const pg=need=>{if(y+need>PDFS.BOT){doc.addPage();y=PDFS.TOP+4;}};
+  // 01 PARTES: empresa | cliente (nombre y DNI completos: el documento es para el cliente)
+  _pdfLbl(doc,y,1,'Partes');
+  const colW=(R-L)/2-6;let yA=y,yB=y;
+  _pdfField(doc,L,yA,'Empresa',co.nombre||'DEIROS Fleet',colW);yA+=10;
+  doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(...MID);
+  [co.nif?'NIF/CIF: '+co.nif:'',co.direccion||'',co.telefono?'Tel.: '+co.telefono:'',co.email||''].filter(Boolean).forEach(t=>{doc.text(_pdfFit(doc,t,colW),L,yA);yA+=4;});
+  _pdfField(doc,L2,yB,'Cliente',cl.name||'—',colW);yB+=10;
+  doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(...MID);
+  [cl.dni?'DNI/NIE: '+cl.dni:'',cl.phone?'Tel.: '+cl.phone:'',cl.address||''].filter(Boolean).forEach(t=>{doc.text(_pdfFit(doc,t,colW),L2,yB);yB+=4;});
+  y=Math.max(yA,yB)+8;
+  // Tabla: ALQUILER · IMPORTE · COBRADO · PENDIENTE (las columnas del recibo)
+  const c2=R-56,c3=R-28,cw=c2-L-22;
+  const th=()=>{doc.setFont('jbm','normal');doc.setFontSize(6);doc.setTextColor(...MID);
+    doc.text('ALQUILER',L,y);doc.text('IMPORTE',c2,y,{align:'right'});doc.text('COBRADO',c3,y,{align:'right'});doc.text('PENDIENTE',R,y,{align:'right'});
+    doc.setDrawColor(...PDFS.K);doc.setLineWidth(0.35);doc.line(L,y+2,R,y+2);doc.setLineWidth(0.2);y+=8;};
+  const bloque=(r,det)=>{ // un alquiler; det: con sus partidas, pagos y fianza
+    const {v,b,c}=r,cob=c.old?c.alq:c.cub,lin=det?_ecLines(b):[];
+    doc.setFont('helvetica','normal');doc.setFontSize(7.2);
+    const tx=(det?[_ecPagos(b,c),_ecFz(b,c)]:[]).filter(Boolean).map(t=>doc.splitTextToSize(t,R-L-3));
+    pg(12+4.2*lin.length+tx.reduce((s,x)=>s+3.8*x.length,0));
+    doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.setTextColor(...INK);
+    doc.text(_pdfFit(doc,vD(v)+(v.plate?'  ·  '+v.plate:''),cw),L,y);
+    doc.setFont('jbm','bold');doc.text(fM(c.alq),c2,y,{align:'right'});
+    doc.setFont('jbm','normal');doc.setTextColor(...MID);doc.text(fM(cob),c3,y,{align:'right'});
+    doc.setFont('jbm','bold');doc.setTextColor(...(c.falta>0?PDFS.P:MID));doc.text(c.falta>0?fM(c.falta):'—',R,y,{align:'right'});
+    y+=4.2;
+    doc.setFont('jbm','normal');doc.setFontSize(7);doc.setTextColor(...MID);
+    doc.text(_pdfFit(doc,fmtDMY(b.startDate)+' a '+fmtDMY(b.endDate)+'  ·  '+(c.canc?'Cancelado':c.falta>0?(c.st==='par'?'Pago parcial':'Sin pagar'):'Pagado'),cw),L,y);y+=4.2;
+    doc.setFont('helvetica','normal');doc.setFontSize(7.2);doc.setTextColor(...MID);
+    lin.forEach(([t,a])=>{doc.text(_pdfFit(doc,t,cw-3),L+3,y);doc.text(fM(a),c2,y,{align:'right'});y+=4.2;});
+    tx.forEach(s=>{doc.text(s,L+3,y);y+=3.8*s.length;});
+    doc.setDrawColor(...HAIR);doc.setLineWidth(0.15);doc.line(L,y-1.4,R,y-1.4);y+=4;
+  };
+  // 02 PENDIENTE
+  _pdfLbl(doc,y,2,'Pendiente');
+  if(!nR){doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(...INK);doc.text('No hay importes pendientes de pago a '+fmtDMY(hoy)+'.',L,y);y+=14;}
+  else{
+    th();D.rows.forEach(r=>bloque(r,true));
+    pg(34);y+=1;
+    doc.setDrawColor(...PDFS.K);doc.setLineWidth(0.5);doc.line(L,y-3.5,R,y-3.5);doc.setLineWidth(0.2);doc.line(L,y-2.6,R,y-2.6);
+    doc.setFont('syne','bold');doc.setFontSize(9);doc.setTextColor(...PDFS.K);doc.text('TOTAL',L,y+3);
+    doc.setFont('jbm','bold');doc.setFontSize(9);
+    doc.text(fM(r2(D.rows.reduce((s,r)=>s+r.c.alq,0))),c2,y+3,{align:'right'});doc.text(fM(r2(D.rows.reduce((s,r)=>s+(r.c.old?r.c.alq:r.c.cub),0))),c3,y+3,{align:'right'});
+    doc.setTextColor(...PDFS.P);doc.text(fM(D.tot),R,y+3,{align:'right'});
+    y+=13;
+    doc.setFont('jbm','normal');doc.setFontSize(6.5);doc.setTextColor(...MID);doc.text('TOTAL ADEUDADO',R,y,{align:'right'});
+    doc.setFont('syne','bold');doc.setFontSize(24);doc.setTextColor(...PDFS.P);doc.text(fM(D.tot),R,y+10,{align:'right'});
+    y+=18;
+  }
+  // Nota (debajo del total, para que no quede sola en otra página)
+  doc.setFont('helvetica','normal');doc.setFontSize(6.8);
+  const nt=doc.splitTextToSize('Importes con IVA incluido. «Cobrado» es lo recibido que corresponde al alquiler; la fianza va aparte y no se suma al importe pendiente. Los alquileres que se pagan a través de Amovens o Getaround no figuran en este documento.',R-L);
+  pg(3.6*nt.length);doc.setTextColor(...MID);doc.text(nt,L,y);y+=3.6*nt.length+10;
+  let n=3;
+  // 03 FORMA DE PAGO (solo si debe): la de los datos de empresa, el IBAN y el Bizum si existen, la referencia y el contacto
+  if(deb){
+    doc.setFont('helvetica','normal');doc.setFontSize(8);
+    const s=doc.splitTextToSize([co.formaPago?'Forma de pago: '+co.formaPago+'.':'',String(co.iban||'').trim()?'IBAN: '+String(co.iban).trim():'',String(co.bizum||'').trim()?'Bizum: '+String(co.bizum).trim():'','Concepto del pago: '+num+'.',(co.telefono||co.email)?'Para pagar o para cualquier duda: '+[co.telefono,co.email].filter(Boolean).join(' · ')+'.':''].filter(Boolean).join('\n'),R-L);
+    pg(10+4*s.length);_pdfLbl(doc,y,n++,'Forma de pago');
+    doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...INK);doc.text(s,L,y);y+=4*s.length+8;
+  }
+  // 04 YA PAGADOS (opcional): una fila por alquiler, sin partidas
+  if(hist){
+    pg(24);_pdfLbl(doc,y,n++,'Ya pagados');
+    if(!D.pag.length){doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(...INK);doc.text('No hay alquileres pagados.',L,y);y+=12;}
+    else{th();D.pag.forEach(r=>bloque(r,false));y+=4;}
+  }
+  _pdfBrand(doc,'Estado de cuenta',[num,fmtDMY(hoy)]);
+  _savePDF(doc,_pdfName('Estado-cuenta',[cl.name,hoy]));
+  }catch(e){alert('Error al generar el estado de cuenta:\n'+e.message);}
+}
+
 // ── Anexo de Ampliación PDF ───────────────────────────────────────────────
 async function generateExtensionPDF(bookingId){
   try{await _libNeed('jspdf');}catch(e){return;}
@@ -6160,7 +6348,7 @@ async function generateContractPDF(vId,bookingId){
   const co={nombre:g('ctArNombre'),nif:g('ctArNif'),direccion:g('ctArDir'),telefono:g('ctArTel'),email:g('ctArEmail'),ciudad:g('ctCiudad'),ciudadEntrega:g('ctEntLugar'),zonaAut:g('ctZona'),edadMin:'25',kmInc:String(_parseKm(g('ctKmInc'))??g('ctKmInc')),kmExtra:g('ctKmExtra'),fianza:g('ctFianza'),recargoCombL:g('ctRecargoL'),penalLimp:g('ctPenalLimp'),uso:g('ctUso'),formaPago:g('ctPago'),fuelLevel:g('ctFuelLevel')};
   // La fianza se guarda como valor por defecto solo si no viene de la propia reserva
   // El lugar de entrega tampoco, si viene del propio alquiler (#96)
-  if(document.getElementById('ctSaveDefaults')?.checked)saveCompanyData(Object.assign({},co,b.fianza!=null&&b.fianza!==''?{fianza:getCompanyData().fianza}:{},String(b.deliveryPlace||'').trim()?{ciudadEntrega:getCompanyData().ciudadEntrega}:{}));
+  if(document.getElementById('ctSaveDefaults')?.checked)saveCompanyData(Object.assign({},_coPay(),co,b.fianza!=null&&b.fianza!==''?{fianza:getCompanyData().fianza}:{},String(b.deliveryPlace||'').trim()?{ciudadEntrega:getCompanyData().ciudadEntrega}:{}));
   if(co.fuelLevel){b.deliveredFuelLevel=co.fuelLevel;save();} // nivel de entrega real: lo usa la devolución
   // Fianza del contrato: queda registrada en el alquiler (control de fianzas, recibo)
   {const _fz=parseFloat(String(co.fianza||'').replace(',','.'));b.fianza=Number.isFinite(_fz)&&_fz>0?Math.round(_fz*100)/100:0;if(Number(b.fianzaRetainedAmount)>b.fianza)b.fianzaRetainedAmount=Math.min(Number(b.fianzaRetainedAmount),b.fianza);_fzRetSync(b);save();} // #195
@@ -14879,7 +15067,7 @@ function _validateBackup(data){
   }
   if('company' in data&&data.company!=null&&!_isPlainObject(data.company))return '«company» tiene que ser un objeto.';
   if(_isPlainObject(data.company)){
-    ['nombre','nif','direccion','telefono','email','ciudad'].forEach(k=>{
+    ['nombre','nif','direccion','telefono','email','ciudad','iban','bizum'].forEach(k=>{ // iban y bizum (#224): opcionales; las copias sin ellos valen
       if(!err)err=_expectStr(data.company,k,'company · '+k);
     });
     if(err)return err;
@@ -15179,6 +15367,36 @@ function _rvSave(){
   if(!u){if(had)_saveToast('Enlace de reseñas quitado','ok');return;}
   if(_rvIsGoogle(u))_saveToast('Enlace de reseñas guardado','ok');
   else _saveToast('Guardado, pero no parece un enlace de reseñas de Google: revísalo antes de enviarlo a un cliente','warn');
+}
+// #224 Ajustes → «Empresa»: IBAN y Bizum de Deiros para cobrar (company.iban / company.bizum, como el resto de datos de empresa: localStorage
+// deiros_company, Firestore data/company y copia v4 → company). Salen en «Forma de pago» del estado de cuenta; vacíos, no se muestran.
+function _coPay(){const c=getCompanyData(),o={};['iban','bizum'].forEach(k=>{if(typeof c[k]==='string'&&c[k])o[k]=c[k];});return o;} // para no perderlos al guardar los datos del contrato
+function _coIban(s){const t=String(s==null?'':s).replace(/[^A-Za-z0-9]/g,'').toUpperCase();return t.replace(/(.{4})/g,'$1 ').trim();}
+function _coIbanSt(){
+  const i=document.getElementById('coIban'),e=document.getElementById('coIbanSt');if(!i||!e)return;
+  const t=_coIban(i.value).replace(/ /g,'');
+  if(!t){e.className='rv-st';e.innerHTML='';return;}
+  const ok=/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(t)&&(t.slice(0,2)!=='ES'||t.length===24);
+  e.className='rv-st '+(ok?'ok':'w');e.innerHTML=ico(ok?'check-circle':'alert')+'<span>'+(ok?'IBAN con formato válido':'No parece un IBAN válido: revísalo (se puede guardar igual)')+'</span>';
+}
+function openCompanySettings(){
+  const c=getCompanyData();
+  openSheet(`<div class="stitle">${ico('building')} Empresa</div>
+    <div class="ssub">Ajustes · datos para cobrar, en el estado de cuenta</div>
+    <div class="d-f"><label class="q" for="coIban">IBAN de Deiros</label>
+      <input id="coIban" class="d-in m" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ES00 0000 0000 0000 0000 0000" value="${esc(_coIban(c.iban))}" oninput="_coIbanSt()"/>
+      <div id="coIbanSt" class="rv-st" aria-live="polite"></div></div>
+    <div class="d-f"><label class="q" for="coBizum">Bizum</label>
+      <input id="coBizum" class="d-in m" type="tel" inputmode="tel" autocomplete="off" placeholder="600 000 000" value="${esc(c.bizum||'')}"/></div>
+    <p class="d-hint aj-h">Se guardan con los datos de empresa (se sincronizan y van en la copia de seguridad). Vacíos, no aparecen en el PDF.</p>
+    <div class="d-acts al-end"><button class="btn-pri" onclick="_coSavePay()">${ico('save')} Guardar</button>
+    <button class="btn-txt" onclick="closeSheet()">Cancelar</button></div>`);
+  _coIbanSt();
+}
+function _coSavePay(){
+  const iban=_coIban(document.getElementById('coIban')?.value),bizum=(document.getElementById('coBizum')?.value||'').trim().replace(/\s+/g,' ');
+  const c=Object.assign({},getCompanyData());c.iban=iban;c.bizum=bizum;
+  saveCompanyData(c);closeSheet();_saveToast('Datos de cobro guardados','ok');
 }
 function openNotifSettings(){
   const perm=('Notification' in window)?Notification.permission:'no-soportado';
