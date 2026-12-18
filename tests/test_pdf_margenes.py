@@ -2,9 +2,9 @@
 # TODOS los PDF dejan 25 mm a la izquierda (PDFS.ML) y unos 13 mm a la derecha (PDFS.MR) en todas las páginas: nada (texto, filete, recuadro,
 # imagen, foto ni gráfico) empieza a menos de 25 mm del borde izquierdo ni pasa de 198 mm (12 mm a la derecha como mínimo); ninguna palabra encima de otra ni de una foto;
 # las páginas no crecen; nombres de fichero y textos de siempre.
-# Genera con datos INVENTADOS los 12 tipos de PDF (contrato de alquiler, contrato de gestión, presupuesto con su página de extras, recibo,
-# anexo de ampliación, actas de entrega y devolución con 9 fotos, liquidación, informe del coche, mantenimientos, informe de negocio e
-# informe de Analítica) y los mide con pdfplumber (letras, filetes, recuadros e imágenes) y pdftotext -bbox (palabras).
+# Genera con datos INVENTADOS los 13 tipos de PDF (contrato de alquiler, contrato de gestión, presupuesto con su página de extras, recibo,
+# anexo de ampliación, actas de entrega y devolución con 9 fotos, liquidación, informe del coche, mantenimientos, informe de negocio,
+# informe de Analítica y estado de cuenta del cliente) y los mide con pdfplumber (letras, filetes, recuadros e imágenes) y pdftotext -bbox (palabras).
 # Uso: python3 tests/test_pdf_margenes.py   ·   DEIROS_PDF_OUT=/carpeta guarda ahí los PDF generados.
 import sys,os,re,json,base64,subprocess,html,tempfile
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
@@ -69,14 +69,15 @@ JOBS=[('contrato-b3','Contrato de alquiler',["openContractForm('v3','b3')","docu
       ('informe-coche-v2','Informe del coche',["dlReport('v2','%s')"%M]),('informe-coche-v3','Informe del coche',["dlReport('v3','%s')"%M]),
       ('mantenimiento-v3','Mantenimientos',["dlMaintReport('v3')"]),
       ('negocio','Informe de negocio',["dlBizReport('%s','%s','Periodo')"%(PM,M)]),('negocio-todo','Informe de negocio',["dlBizReport('','','COMPLETO')"]),
-      ('analitica','Informe de Analítica',["generateAnalyticsPDF('%s','%s')"%(PM,M)]),('analitica-anual','Informe de Analítica',["generateAnalyticsPDF('2025-12','%s')"%M])]
+      ('analitica','Informe de Analítica',["generateAnalyticsPDF('%s','%s')"%(PM,M)]),('analitica-anual','Informe de Analítica',["generateAnalyticsPDF('2025-12','%s')"%M]),
+      ('estado-cuenta','Estado de cuenta',["generateClientStatementPDF('c1',true)"]),('estado-cuenta-c3','Estado de cuenta',["generateClientStatementPDF('c3',false)"])]
 ACTAS=[('acta-entrega','Acta de entrega','entrega'),('acta-devolucion','Acta de devolución','devolucion')]
 SCEN=r"""(()=>{window.__PDF={};window.__AL=[];window.alert=m=>window.__AL.push(String(m));window.confirm=()=>true;
  _savePDF=_pdfDownload=function(doc,fn){window.__PDF[window.__K]={name:fn,u:doc.output('datauristring')};};return true;})()"""
 # Páginas de cada PDF en main (c914621) con estos datos: el margen no puede hacer que crezcan
 PAGS={'contrato-b3':5,'contrato-b2':5,'contrato-gestion':4,'presupuesto-q1':3,'presupuesto-q3':2,'recibo-b3':1,'recibo-b22':1,'anexo-b3':1,'anexo-b22':1,
       'liquidacion':1,'liquidacion-ant':1,'informe-coche-v2':1,'informe-coche-v3':1,'mantenimiento-v3':1,'negocio':4,'negocio-todo':4,'analitica':4,'analitica-anual':4,
-      'acta-entrega':2,'acta-devolucion':2}
+      'acta-entrega':2,'acta-devolucion':2,'estado-cuenta':1,'estado-cuenta-c3':1}
 def words(p):
     o=subprocess.run(['pdftotext','-bbox',p,'-'],capture_output=True,text=True).stdout
     pages=[];cur=None
@@ -137,7 +138,7 @@ with H.playwright() as pw:
         except Exception as e:chk(False,'%s: se genera'%tipo,str(e)[:200])
     br.close()
 tipos=sorted(set(t for t,_,_ in PDFS.values()))
-chk(len(PDFS)==len(JOBS)+len(ACTAS) and len(tipos)==12,'Se generan los %d PDF de los 12 tipos'%(len(JOBS)+len(ACTAS)),tipos)
+chk(len(PDFS)==len(JOBS)+len(ACTAS) and len(tipos)==13,'Se generan los %d PDF de los 13 tipos'%(len(JOBS)+len(ACTAS)),tipos)
 RX=re.compile(r'^[A-Za-z0-9-]+(_[A-Za-z0-9-]+)*\.pdf$')
 RES={}
 for key,(tipo,f,name) in sorted(PDFS.items()):
