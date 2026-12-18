@@ -37,7 +37,7 @@ with H.playwright() as p:
     chk(J("['extPd','extDiff'].every(i=>{const e=document.getElementById(i);return e.type==='text'&&e.getAttribute('inputmode')==='decimal'})"),'Precio/día y Diferencia: teclado decimal (type=text, admiten coma)')
     chk(T('label[for=extPd]')=='Precio/día' and T('label[for=extDiff]')=='Diferencia a pagar','Rótulos «Precio/día» y «Diferencia a pagar»')
     chk(val('extPd')=='8,47','Sugerido: precio/día del propio alquiler (414,99 € ÷ 49 días = 8,47)',val('extPd'))
-    chk(val('extDiff')=='' and calc('extDiff') and not calc('extPd'),'Al abrir: diferencia vacía y marcada como calculada')
+    chk(val('extDiff')=='' and calc('extDiff') and calc('extPd'),'Al abrir: diferencia vacía; Sin app sin nada escrito, las dos casillas calculadas (tarifa, PR 2)')
     chk(T('#extDays')=='+0 días Elige una fecha posterior al 07/12/2026' and J("document.getElementById('extDays').classList.contains('off')"),'Al abrir (misma fecha): «+0 días», aviso neutro',T('#extDays'))
     chk(dis(),'Al abrir (misma fecha): «Confirmar ampliación» desactivado')
     chk(N(T('#extCalcBox'))=='Total del alquiler 414,99 €','Al abrir: «Total del alquiler 414,99 €»',T('#extCalcBox'))
@@ -127,7 +127,7 @@ with H.playwright() as p:
     open_('bNT','v4')
     chk(val('extPd')=='30,00','Sin horas: sugerido 300 € ÷ 10 días = 30,00',val('extPd'))
     setv('extNewTime','09:00');setv('extNewEnd',H.d(10))
-    chk(T('#extDays')=='+2 días Hasta el 30/11/2026' and val('extDiff')=='60,00','Sin hora de fin original: +2 días por fechas (daysBetween), 60,00',(T('#extDays'),val('extDiff')))
+    chk(T('#extDays')=='+2 días Hasta el 30/11/2026' and val('extDiff')=='55,00','Sin hora de fin original: +2 días por fechas (daysBetween); tarifa PR 2: min(30, 12 días = 25 × 1,10 = 27,50) × 2 = 55,00',(T('#extDays'),val('extDiff')))
     # ── Ficha del alquiler: botones del anexo como siempre ──
     J("closeSheet();showBookingById('b3')");W(500)
     chk(J("[...document.querySelectorAll('#SC button')].some(b=>/Anexo de ampliación/.test(b.textContent))&&[...document.querySelectorAll('#SC button')].some(b=>/Enviar anexo/.test(b.textContent))"),'Ficha: «Anexo de ampliación» y «Enviar anexo» siguen')

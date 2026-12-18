@@ -3607,7 +3607,10 @@ function openExtendBooking(bookingId){
   const _isPlat=!!_bb.platform&&_platK(_bb.platform)!=='sinapp';
   const _platL=_isPlat?(PLATS[_bb.platform]?PLATS[_bb.platform].label:String(_bb.platform)):'';
   const _sugS=_sugPd.toFixed(2).replace('.',',');
-  window._extCtx={cur:_curTotal,origEnd,oT:_oT,b:_bb,v:_bv};window._extLast='pd';window._extErr='';window._extEx=null; // A7: b y v para los extras por día
+  // #tarifa PR 2 (Rafael, 18/12/2026): Sin app → los días y horas añadidos se cobran a min(€/día del contrato, €/día de la TARIFA de la duración total nueva × 1,10).
+  // €/día del contrato = el precio/día escrito a mano (priceDay) o, si no, el del propio alquiler (_sugPd: con la tarifa, el del tramo). Escribir precio/día o diferencia manda (#153)
+  const _tarA=!_isPlat&&!!safeDate(_bb.startDate)&&!!safeDate(origEnd),_pdC=Number(_bb.priceDay)>0?Number(_bb.priceDay):_sugPd;
+  window._extCtx={cur:_curTotal,origEnd,oT:_oT,b:_bb,v:_bv,tar:_tarA,pdC:_pdC};window._extLast=_tarA?'tar':'pd';window._extErr='';window._extEx=null; // A7: b y v para los extras por día
   const _fmtE=n=>new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(n||0);
 
   openSheet('<div class="stitle">Ampliar alquiler</div>'
@@ -3707,10 +3710,17 @@ function _extUpdateCalc(){
   }
   const X=u&&!err?_extExtras(c.b,c.v,c.origEnd,c.oT,nE,et):{items:[],tot:0};window._extEx=X; // A7: extras por día de los días añadidos
   // Precio/día ⇄ diferencia: la última que se ha escrito manda; la otra se calcula (borde discontinuo). A7: diferencia = alquiler (precio/día) + extras por día
-  const last=window._extLast==='diff'?'diff':'pd',src=last==='pd'?pdI:dfI,dst=last==='pd'?dfI:pdI;
-  src.classList.remove('ex-calc');dst.classList.add('ex-calc');
-  const v=_extNum(src.value);let diff=0;
-  if(v!==null&&!(v>=0)){
+  // #tarifa PR 2: 'tar' = alquiler Sin app sin nada escrito en la hoja: precio/día = min(€/día del contrato, €/día de la TARIFA de la duración total nueva × 1,10),
+  // diferencia = días añadidos (horas ÷ 6, #199) × ese precio + extras por día; redondeo solo del total. Las dos casillas se ven calculadas (borde discontinuo)
+  const last=window._extLast==='diff'?'diff':window._extLast==='tar'&&c.tar?'tar':'pd',src=last==='diff'?dfI:pdI,dst=last==='diff'?pdI:dfI;
+  src.classList.toggle('ex-calc',last==='tar');dst.classList.add('ex-calc');
+  const v=last==='tar'?null:_extNum(src.value);let diff=0;
+  if(last==='tar'){
+    let rate=c.pdC;
+    if(u&&!err){const st0=safeTime(c.b.startTime),hh=!!(st0&&c.oT&&et),eT=hh?et:'',s0=hh?st0:'',tN=_tarifa(c.b.startDate,s0,nE,eT,String((c.v&&c.v.vehicle_type)||'').startsWith('l')),uN=_extUnits(c.b.startDate,s0,nE,eT).u;
+      if(uN>0)rate=Math.min(c.pdC,tN.total/uN*1.1);}
+    diff=u&&!err?R2(u*rate+X.tot):0;dfI.value=u&&!err?f2(diff):'';pdI.value=f2(rate);
+  } else if(v!==null&&!(v>=0)){
     err=(last==='pd'?'El precio/día':'La diferencia')+' debe ser un número positivo (por ejemplo 25,50).';dst.value='';
   } else if(last==='pd'){
     diff=v===null||!u?0:R2(calcRentalPrice(c.origEnd,c.oT,nE,et,v).total+X.tot);
