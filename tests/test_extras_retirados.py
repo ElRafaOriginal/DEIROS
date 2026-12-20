@@ -64,7 +64,7 @@ with H.playwright() as p:
     J("closeSheet();openV('v1');openContractForm('v1','bold')");W(700)
     J("document.getElementById('ctClNac').value='1985-02-03';_ctGo(4)");W(400)
     L=N(J("async()=>await __pdfText(()=>generateContractPDF('v1','bold'),true)"));T=' '.join(L)
-    chk('Todos con 26 años cumplidos y permiso de conducir en vigor con al menos 2 años de antigüedad.' in T,'Contrato: cláusula 4.1 con carnet de 2 años de antigüedad',[t for t in L if 'Todos' in t or '4.1' in t or 'antig' in t])
+    chk('Todos con 26 años cumplidos y carnet en vigor con 2 años de antigüedad.' in T,'Contrato: cláusula 4.1 con carnet de 2 años de antigüedad',[t for t in L if 'Todos' in t or '4.1' in t or 'antig' in t])
     chk('permiso válido en vigor' not in T,'Contrato: ya no queda el texto antiguo')
     J("_ctGo(3)");W(400)
     pc=J("ids=>ids.map(i=>[!!document.getElementById('row_ex_'+i),!!document.getElementById('ex_'+i)?.checked])",RET)

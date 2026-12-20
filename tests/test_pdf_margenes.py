@@ -74,8 +74,8 @@ JOBS=[('contrato-b3','Contrato de alquiler',["openContractForm('v3','b3')","docu
 ACTAS=[('acta-entrega','Acta de entrega','entrega'),('acta-devolucion','Acta de devolución','devolucion')]
 SCEN=r"""(()=>{window.__PDF={};window.__AL=[];window.alert=m=>window.__AL.push(String(m));window.confirm=()=>true;
  _savePDF=_pdfDownload=function(doc,fn){window.__PDF[window.__K]={name:fn,u:doc.output('datauristring')};};return true;})()"""
-# Páginas de cada PDF en main (c914621) con estos datos: el margen no puede hacer que crezcan (contratos 5 → 6 el 20/12/2026: la cláusula 4.1 gana una línea y la liquidación final pasa a la última página)
-PAGS={'contrato-b3':6,'contrato-b2':6,'contrato-gestion':4,'presupuesto-q1':3,'presupuesto-q3':2,'recibo-b3':1,'recibo-b22':1,'anexo-b3':1,'anexo-b22':1,
+# Páginas de cada PDF en main (c914621) con estos datos: el margen no puede hacer que crezcan
+PAGS={'contrato-b3':5,'contrato-b2':5,'contrato-gestion':4,'presupuesto-q1':3,'presupuesto-q3':2,'recibo-b3':1,'recibo-b22':1,'anexo-b3':1,'anexo-b22':1,
       'liquidacion':1,'liquidacion-ant':1,'informe-coche-v2':1,'informe-coche-v3':1,'mantenimiento-v3':1,'negocio':4,'negocio-todo':4,'analitica':4,'analitica-anual':4,
       'acta-entrega':2,'acta-devolucion':2,'estado-cuenta':1,'estado-cuenta-c3':1}
 def words(p):
