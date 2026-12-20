@@ -22,6 +22,7 @@ TODAS+=[('test_km_incluidos.py',[],True)] # km incluidos (13/12/2026): línea ap
 TODAS+=[('test_km_30dias.py',[],True)] # km incluidos: cada 30 días = 3.000 km (14/12/2026)
 TODAS+=[('test_matriculas_guardar.py',[],False)] # matrículas: recuadros guardados en la galería (#172, PR 2)
 TODAS+=[('test_datos_ocultos.py',[],True)] # datos personales ocultos en las fichas (15/12/2026)
+TODAS+=[('test_extras_retirados.py',[],True)] # 4 extras retirados y carnet con 2 años (20/12/2026)
 TODAS+=[('test_cobros_sueltos.py',[],True)] # cobros sueltos (#218): importe + forma + fecha, lista e IVA por forma y mes del cobro
 TODAS+=[('test_presupuesto_ocupado.py',[],True)] # presupuesto con coche ocupado (17/12/2026): avisa sin bloquear; convertir no crea solapes
 TODAS+=[('test_presupuesto_amovens.py',[],True)] # convertir con el coche reservado en Amovens: cancela la reserva y apunta la penalización (17/12/2026, PR 2)
