@@ -7,7 +7,7 @@
      A13 (auditoría 13/12/2026): las librerías externas, solo en su ruta exacta: Firebase 10.7.1 (gstatic), jsPDF y xlsx (cdnjs, ensureLib),
      onnxruntime-web 1.31.1 (jsDelivr: se DESCARGA con fetch y se importa desde blob:, por eso va en connect-src y no en script-src) y
      los precios de carburante (raw.githubusercontent.com, rama datos-carburantes). Si cambia una versión o una URL, cámbiala también aquí. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://www.gstatic.com/firebasejs/10.7.1/ https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://*.googleapis.com wss://*.googleapis.com https://www.gstatic.com https://waygo-fleet.firebaseapp.com https://raw.githubusercontent.com/ElRafaOriginal/DEIROS/datos-carburantes/ https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self' blob:; frame-src 'self' https://waygo-fleet.firebaseapp.com; manifest-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://www.gstatic.com/firebasejs/10.7.1/ https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://*.googleapis.com wss://*.googleapis.com https://www.gstatic.com https://waygo-fleet.firebaseapp.com https://raw.githubusercontent.com/ElRafaOriginal/DEIROS/datos-carburantes/ https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ https://www.cartociudad.es/geocoder/api/geocoder/ https://photon.komoot.io/api/ https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self' blob:; frame-src 'self' https://waygo-fleet.firebaseapp.com; manifest-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <meta name="theme-color" content="#0D0D0D"/>
 <meta name="mobile-web-app-capable" content="yes"/>
@@ -1755,6 +1755,21 @@ button.qt-so{all:unset;box-sizing:border-box;display:grid;grid-template-columns:
 /* Estado de cuenta del cliente (18/12/2026): «Debe / Al día» en la ficha y accesos por cliente en «Por cobrar» */
 .cl-dd .d-tot{border-top:0;padding-top:0;margin-top:0;}
 .cl-dd .q .ico{width:14px;height:14px;vertical-align:-2px;}
+/* Direcciones (20/12/2026): sugerencias debajo del campo, filas de 48 px; Nº y Piso / puerta tras elegir una calle */
+.d-2+.adr-l,.r2+.adr-l{margin:-6px 0 16px;}
+.adr-l{background:var(--bg2);border:1px solid var(--border2);border-radius:var(--rsm);overflow:hidden;}
+.adr-o{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:8px 14px;background:none;border:0;border-bottom:1px solid var(--border);color:var(--text);font:inherit;text-align:left;cursor:pointer;}
+.adr-o:hover,.adr-o:active{background:var(--bg3);}
+.adr-o>.ico{flex:none;width:18px;height:18px;color:var(--amber);}
+.adr-o>span{display:grid;gap:2px;min-width:0;}
+.adr-o b{font-size:14px;font-weight:600;line-height:1.3;overflow-wrap:anywhere;}
+.adr-o small{font-family:var(--mono);font-size:12px;color:var(--text2);}
+.adr-m{padding:12px 14px;font-family:var(--mono);font-size:12px;color:var(--text2);}
+.adr-a{padding:6px 14px;font-family:var(--mono);font-size:12px;color:var(--text2);text-align:right;}
+.adr-f{display:grid;grid-template-columns:88px 1fr;gap:8px;padding:10px;align-items:end;}
+.adr-f label{display:grid;gap:6px;}
+.adr-f .adr-ok{grid-column:1/-1;min-height:44px;}
+.adr-f.lug .adr-ok{grid-column:auto;}
 .fz-cl{display:grid;gap:8px;margin-top:12px;}
 .fz-cl .btn-sec{justify-content:flex-start;flex-wrap:nowrap;gap:8px;font-size:14px;text-align:left;}
 .fz-cl .btn-sec .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
@@ -2544,7 +2559,7 @@ function _clMoreHtml(cl,pre,sinEmail){
   pre=pre||'rCl';const v=k=>esc(cl&&cl[k]?cl[k]:'');
   return '<button type="button" class="btn-sec tap44" style="width:100%;min-height:44px;margin-bottom:10px" onclick="_clMoreToggle(\''+pre+'\')">'+ico('id-card')+' Más datos (para el contrato)</button>'
     +'<div id="'+pre+'More" style="display:none">'
-    +'<div class="fg"><label class="lbl">DOMICILIO</label><input id="'+pre+'Addr" value="'+v('address')+'" autocomplete="off"/></div>'
+    +'<div class="fg"><label class="lbl">DOMICILIO</label><input id="'+pre+'Addr" value="'+v('address')+'" autocomplete="off" data-adr="dom"/></div>'
     +'<div class="r2"><div class="fg"><label class="lbl">FECHA DE NACIMIENTO</label><input id="'+pre+'Birth" type="date" value="'+esc(safeDate(cl&&cl.birthdate||''))+'"/></div>'
     +'<div class="fg"><label class="lbl">NACIONALIDAD</label><input id="'+pre+'Nat" value="'+v('nationality')+'" autocomplete="off"/></div></div>'
     +(sinEmail?'':'<div class="fg"><label class="lbl">EMAIL</label><input id="'+pre+'Email" type="email" inputmode="email" value="'+v('email')+'"/></div>')
@@ -2747,7 +2762,7 @@ function openEditClient(id){
       <div class="d-f"><label class="q" for="eclPhone">Teléfono</label><input id="eclPhone" type="tel" value="${esc(cl.phone||'')}" inputmode="tel"/></div>
       <div class="d-f"><label class="q" for="eclEmail">Email</label><input id="eclEmail" type="email" value="${esc(cl.email||'')}" inputmode="email"/></div>
     </div>
-    <div class="d-f"><label class="q" for="eclAddress">Domicilio</label><input id="eclAddress" value="${esc(cl.address||'')}" autocomplete="off"/></div>
+    <div class="d-f"><label class="q" for="eclAddress">Domicilio</label><input id="eclAddress" value="${esc(cl.address||'')}" autocomplete="off" data-adr="dom"/></div>
     <div class="d-f"><label class="q" for="eclBirthdate">Nacimiento</label><input id="eclBirthdate" type="date" value="${esc(safeDate(cl.birthdate||''))}"/><span class="d-hint">Edad mínima para alquilar: 26 años cumplidos</span></div>
     <div class="al-h"><h3>Permiso de conducir</h3></div>
     <div class="d-2">
@@ -3442,6 +3457,158 @@ function renderLiquidaciones(ownerId,el){
 }
 
 
+// ═══════════════════════════════════════════════════════ DIRECCIONES (20/12/2026)
+// Sugerencias al escribir una dirección y formato único: «Calle Mayor, 12, 2º B, 28320 Pinto, Madrid» (provincia tras una coma, solo si no es
+// el municipio). La dirección sigue siendo un texto: sin campos nuevos. Campos con data-adr="dom" (domicilios) o data-adr="lug"
+// (lugares de entrega y devolución: también los ya usados en otros alquileres, que salen sin conexión). Servicio: CartoCiudad
+// (IGN, gratis y sin clave); si no responde, Photon (OpenStreetMap) durante 10 min. Sin conexión o sin sugerencias se escribe
+// a mano y se guarda igual. Un solo listado a la vez, debajo del campo (o de su fila de dos campos); 300 ms de espera y la petición anterior se cancela.
+const ADR_CC='https://www.cartociudad.es/geocoder/api/geocoder/',ADR_PH='https://photon.komoot.io/api/';
+const ADR_VIA={TRAVESIA:'Travesía',POLIGONO:'Polígono',URBANIZACION:'Urbanización',CALLEJON:'Callejón',AUTOVIA:'Autovía',CL:'Calle',AV:'Avenida',AVDA:'Avenida',PZ:'Plaza',PZA:'Plaza',PS:'Paseo',CTRA:'Carretera',CM:'Camino'};
+let _adrInp=null,_adrBox=null,_adrT=0,_adrAc=null,_adrSeq=0,_adrCcOff=0,_adrSilent=false;const _adrMem=new Map();
+function _adrN(s){return String(s==null?'':s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();}
+function _adrV(id){const e=document.getElementById(id);return e?String(e.value||'').trim():'';}
+// «CALLE DE LA PAZ» → «Calle de la Paz»; números romanos en mayúsculas; sig: va detrás del tipo de vía («Travesía del Sol»)
+function _adrTit(s,sig){
+  const low=new Set(['de','del','la','las','los','el','y','e','en','a','al']);
+  return String(s==null?'':s).toLowerCase().replace(/\s+/g,' ').trim().split(' ').map((w,i)=>/^(ii|iii|iv|vi|vii|viii|ix|xi|xii|xiii|xiv|xv)$/.test(w)?w.toUpperCase():((i||sig)&&low.has(w)?w:w.replace(/(^|[-'’(\/])(\p{L})/gu,(m,a,b)=>a+b.toUpperCase()))).join(' ');
+}
+// Formato único: calle, número, piso/puerta, CP municipio, provincia (sin provincia si es el municipio)
+function _adrFmt(o){
+  const calle=[o.via,o.nom].filter(Boolean).join(' '),pr=o.muni&&o.prov&&_adrN(o.prov)!==_adrN(o.muni)?', '+o.prov:'';
+  const loc=([o.cp,o.muni].filter(Boolean).join(' ')+pr).trim();
+  return [calle,o.num,o.piso,loc].map(x=>String(x||'').trim()).filter(Boolean).join(', ');
+}
+// Candidato de CartoCiudad → partes (k: p = portal con número, s = calle sin número, o = municipio, población o lugar)
+function _adrFromCC(c){
+  const t=String(c.type||'').toLowerCase(),calle=t==='portal'||t==='callejero'||t==='carretera',tv=String(c.tip_via||'').toUpperCase().trim();
+  const pn=t==='portal'&&c.portalNumber!=null&&String(c.portalNumber)!==''&&Number(c.portalNumber)!==0?String(c.portalNumber)+(c.extension?' '+String(c.extension).trim().toUpperCase():''):'';
+  const cp=String(c.postalCode==null?'':c.postalCode).trim();
+  return {k:pn?'p':calle?'s':'o',id:c.id==null?'':String(c.id),typ:t,via:calle?(ADR_VIA[tv]||_adrTit(tv)):'',nom:t==='municipio'||t==='provincia'?'':_adrTit(c.address,calle&&!!tv),num:pn,cp:/^\d{5}$/.test(cp)?cp:'',muni:_adrTit(c.muni),prov:_adrTit(c.province)};
+}
+// Resultado de Photon (OpenStreetMap) → partes (sin provincia: OSM da la comunidad autónoma)
+function _adrFromPh(f){
+  const p=f.properties,hn=String(p.housenumber||'').trim(),st=String(p.street||'').trim(),nm=String(p.name||'').trim(),cp=String(p.postcode||'').trim();
+  const muni=String(p.city||(p.type==='city'?nm:'')||'').trim(),nom=hn||p.type==='street'?(st||nm):(nm||st);
+  return {k:hn?'p':p.type==='street'?'s':'o',id:'',typ:'ph',via:'',nom:!hn&&nom===muni?'':nom,num:hn,cp:/^\d{5}$/.test(cp)?cp:'',muni,prov:''};
+}
+// Lugares ya usados en los alquileres (más usados primero; sin anonimizados)
+function _adrHist(q){
+  const n=_adrN(q),c=new Map();
+  V.forEach(v=>(v.bookings||[]).forEach(b=>[b.deliveryPlace,b.returnPlace].forEach(s=>{s=String(s||'').trim();if(!s||/Lugar anonimizado/.test(s))return;const k=_adrN(s),e=c.get(k)||{s,n:0};e.n++;c.set(k,e);})));
+  return [...c.entries()].filter(([k])=>!n||k.includes(n)).sort((a,b)=>b[1].n-a[1].n).slice(0,3).map(x=>x[1].s);
+}
+async function _adrFetch(q,lug,sig){
+  if(Date.now()-_adrCcOff>6e5){
+    try{
+      const r=await fetch(ADR_CC+'candidates?limit=6&no_process='+(lug?'provincia,expendeduria':'municipio,provincia,poblacion,toponimo,expendeduria,carretera')+'&q='+encodeURIComponent(q),{signal:sig});
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      const j=await r.json();
+      return {src:'cc',items:(Array.isArray(j)?j:[]).filter(c=>c&&typeof c==='object').map(_adrFromCC).filter(x=>x.nom||x.muni)};
+    }catch(e){if(sig.aborted)throw e;_adrCcOff=Date.now();}
+  }
+  const r=await fetch(ADR_PH+'?limit=6&lat=40.244&lon=-3.700&bbox=-18.2,27.6,4.4,43.8&q='+encodeURIComponent(q),{signal:sig});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const j=await r.json();
+  return {src:'ph',items:(j&&Array.isArray(j.features)?j.features:[]).filter(f=>f&&f.properties&&(!f.properties.countrycode||f.properties.countrycode==='ES')).map(_adrFromPh).filter(x=>x.nom||x.muni)};
+}
+// Pone el texto en el campo y avisa a sus oninput (p. ej. «Lugar de devolución» igual que la entrega) sin volver a buscar
+function _adrSet(inp,val){inp.value=val;_adrSilent=true;try{inp.dispatchEvent(new Event('input',{bubbles:true}));inp.dispatchEvent(new Event('change',{bubbles:true}));}finally{_adrSilent=false;}}
+function _adrClose(){clearTimeout(_adrT);if(_adrAc){_adrAc.abort();_adrAc=null;}_adrSeq++;if(_adrBox&&_adrBox.parentNode)_adrBox.remove();_adrBox=null;}
+function _adrOnInput(inp){
+  if(_adrInp!==inp)_adrClose();
+  _adrInp=inp;clearTimeout(_adrT);if(_adrAc){_adrAc.abort();_adrAc=null;}_adrSeq++;
+  const q=String(inp.value||'').trim(),lug=inp.dataset.adr==='lug',hist=lug?_adrHist(q):[];
+  if(q.length<3){if(!q&&hist.length)_adrShow(inp,hist,null,'');else _adrClose();return;}
+  if(!navigator.onLine){_adrShow(inp,hist,null,'Sin conexión: escribe la dirección a mano; se guarda igual.');return;}
+  _adrShow(inp,hist,null,'Buscando…');
+  _adrT=setTimeout(()=>_adrRemote(inp,q,hist),300);
+}
+async function _adrRemote(inp,q,hist){
+  const seq=_adrSeq,lug=inp.dataset.adr==='lug',key=(lug?'l|':'d|')+_adrN(q);
+  let res=_adrMem.get(key);
+  if(!res){
+    const ac=new AbortController(),to=setTimeout(()=>ac.abort(),8000);_adrAc=ac;
+    try{res=await _adrFetch(q,lug,ac.signal);_adrMem.set(key,res);if(_adrMem.size>60)_adrMem.delete(_adrMem.keys().next().value);}
+    catch(e){res=null;}finally{clearTimeout(to);if(_adrAc===ac)_adrAc=null;}
+  }
+  if(seq!==_adrSeq||_adrInp!==inp||!inp.isConnected)return;
+  if(!res){_adrShow(inp,hist,null,'No se han podido cargar sugerencias: escribe la dirección a mano; se guarda igual.');return;}
+  _adrShow(inp,hist,res,res.items.length?'':'Sin sugerencias: escríbela a mano; se guarda igual.');
+}
+function _adrShow(inp,hist,res,msg){
+  let b=_adrBox;
+  if(!b||!b.isConnected||b._inp!==inp){
+    if(b&&b.parentNode)b.remove();
+    b=document.createElement('div');b.className='adr-l';b.setAttribute('role','listbox');b.setAttribute('aria-label','Sugerencias de dirección');
+    b.addEventListener('mousedown',e=>{if(e.target.closest('button'))e.preventDefault();}); // el campo no pierde el foco al tocar
+    b.addEventListener('click',_adrClick);
+    (inp.closest('.d-2,.r2')||inp).insertAdjacentElement('afterend',b);b._inp=inp;_adrBox=b; // en una fila de dos campos, debajo de la fila (ancho completo)
+  }
+  const items=res?res.items:[],seen=new Set(hist.map(_adrN));
+  let h=hist.map((s,i)=>'<button type="button" class="adr-o" role="option" data-h="'+i+'">'+ico('clock')+'<span><b>'+esc(s)+'</b><small>Usado en otros alquileres</small></span></button>').join('');
+  items.forEach((x,i)=>{
+    const f=_adrN(_adrFmt(x));if(seen.has(f))return;seen.add(f);
+    const l1=x.nom?[[x.via,x.nom].filter(Boolean).join(' '),x.num].filter(Boolean).join(', '):_adrFmt(Object.assign({},x,{cp:''})),l2=x.nom?_adrFmt({cp:x.cp,muni:x.muni,prov:x.prov}):'';
+    h+='<button type="button" class="adr-o" role="option" data-i="'+i+'">'+ico(x.k==='o'?'map':'pin')+'<span><b>'+esc(l1)+'</b>'+(l2||x.k==='s'?'<small>'+esc(l2)+(x.k==='s'?(l2?' · ':'')+'elige y escribe el número':'')+'</small>':'')+'</span></button>';
+  });
+  if(msg)h+='<div class="adr-m" aria-live="polite">'+esc(msg)+'</div>';
+  if(items.length)h+='<div class="adr-a">'+(res.src==='cc'?'Direcciones: CartoCiudad · CC BY 4.0 scne.es':'Direcciones: © colaboradores de OpenStreetMap')+'</div>';
+  if(!h){_adrClose();return;}
+  b._hist=hist;b._it=items;b._x=null;b.innerHTML=h;
+}
+function _adrClick(e){
+  const b=_adrBox,inp=_adrInp;if(!b||!inp)return;
+  if(e.target.closest('[data-ok]')){_adrDone();return;}
+  const o=e.target.closest('.adr-o');if(!o)return;
+  if(o.dataset.h!=null){_adrSet(inp,b._hist[+o.dataset.h]||'');_adrClose();return;}
+  const x=b._it[+o.dataset.i];if(!x)return;
+  const dom=inp.dataset.adr==='dom';
+  _adrSet(inp,_adrFmt(x));
+  if(x.k==='o'||(x.k==='p'&&!dom)){_adrClose();return;}
+  // Calle sin número o domicilio: «Nº» y «Piso / puerta» (opcional) debajo; el campo se va completando al escribir
+  b._x=x;
+  b.innerHTML='<div class="adr-f'+(dom?'':' lug')+'"><label><span class="q">Nº</span><input id="adrNum" inputmode="numeric" autocomplete="off" placeholder="12" value="'+esc(x.num)+'"/></label>'
+    +(dom?'<label><span class="q">Piso / puerta</span><input id="adrPiso" autocomplete="off" placeholder="Opcional: 2º B"/></label>':'')
+    +'<button type="button" class="btn-pri adr-ok" data-ok="1">'+ico('check')+' Listo</button></div>';
+  b.querySelectorAll('input').forEach(i=>{
+    i.addEventListener('input',()=>_adrSet(inp,_adrFmt(Object.assign({},x,{num:_adrV('adrNum'),piso:_adrV('adrPiso')}))));
+    i.addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();_adrDone();}});
+  });
+  const f=document.getElementById(x.k==='s'||!dom?'adrNum':'adrPiso');if(f)f.focus();
+}
+// «Listo» (o salir de los dos campos): texto final y, si se eligió una calle y se escribió el número, su código postal
+async function _adrDone(){
+  const b=_adrBox,inp=_adrInp;if(!b||!inp||!b._x){_adrClose();return;}
+  const x=Object.assign({},b._x,{num:_adrV('adrNum'),piso:_adrV('adrPiso')});
+  _adrClose();const want=_adrFmt(x);_adrSet(inp,want);
+  const n=parseInt(x.num,10);
+  if(x.k!=='s'||!x.id||x.typ!=='callejero'||!(n>0)||!navigator.onLine)return;
+  const ac=new AbortController(),to=setTimeout(()=>ac.abort(),6000);
+  try{
+    const r=await fetch(ADR_CC+'find?id='+encodeURIComponent(x.id)+'&type=callejero&portal='+n,{signal:ac.signal});
+    const j=r.ok?await r.json():null,cp=String(j&&j.postalCode!=null?j.postalCode:'').trim();
+    if(/^\d{5}$/.test(cp)&&cp!==x.cp&&inp.isConnected&&inp.value===want)_adrSet(inp,_adrFmt(Object.assign(x,{cp})));
+  }catch(e){}finally{clearTimeout(to);}
+}
+document.addEventListener('input',e=>{const t=e.target;if(_adrSilent||!t||!t.dataset||!t.dataset.adr)return;_adrOnInput(t);},true);
+document.addEventListener('focusin',e=>{const t=e.target;if(t&&t.dataset&&t.dataset.adr==='lug'&&!String(t.value||'').trim())_adrOnInput(t);});
+document.addEventListener('focusout',e=>{
+  const t=e.target;if(!_adrBox||!(t===_adrInp||_adrBox.contains(t)))return;
+  setTimeout(()=>{const a=document.activeElement;if(!_adrBox||a===_adrInp||_adrBox.contains(a))return;if(_adrBox._x)_adrDone();else _adrClose();},250);
+});
+// Municipio del lugar de devolución («…, 28320 Pinto, Madrid»): en «Registrar devolución» propone su precio medio si el
+// municipio y el precio están vacíos (como elegirlo en la lista; se puede cambiar). Textos sin código postal: nada.
+async function _retMuniFromPlace(b){
+  const m=/(?:^|,\s*)\d{5}\s+([^,]+?)(?:\s*,\s*([^,]+?))?\s*$/.exec(String((b&&(b.returnPlace||b.deliveryPlace))||'').trim());if(!m)return;
+  const d=await _fuelData();const mu=document.getElementById('retMuni'),pr=document.getElementById('retFuelPrice');
+  if(!d||!Array.isArray(d.m)||!mu||mu.value.trim()||!pr||String(pr.value).trim())return;
+  const n=_adrN(m[1]),p=_adrN(m[2]||''),ok=x=>Array.isArray(x)&&typeof x[0]==='string'&&_adrN(x[0])===n;
+  let mi=p?d.m.findIndex(x=>ok(x)&&_adrN(x[1])===p):-1;if(mi<0)mi=d.m.findIndex(ok);if(mi<0)return;
+  mu.value=_fuelMuniLabel(d.m[mi]);_retShowPrice(d,mi);
+  const info=document.getElementById('retPriceInfo');if(info&&/^Media/.test(info.textContent))info.textContent+=' · municipio del lugar de devolución';
+}
+
 // ═══════════════════════════════════════════════════════ CLIENT PICKER
 // Lightweight inline autocomplete for client selection in booking forms
 function _clPickerHtml(inputId, currentName, clId){
@@ -3983,7 +4150,7 @@ function openReturnModal(bookingId){
     +_retFzHtml(_bb) // #138 fianza − cargos = a devolver
     +('<div class="d-acts al-end"><button class="btn-pri" onclick="_confirmReturn()">'+ico('check-circle')+' Confirmar devolución</button>')
     +'<button class="btn-sec" onclick="closeSheet()">Cancelar</button></div>');
-  if(fuelProd!=='elec')_retLoadMunis();
+  if(fuelProd!=='elec'){_retLoadMunis();_retMuniFromPlace(_bb);} // 20/12/2026: municipio del lugar de devolución
   _retLateSync(); // retraso (13/12/2026)
   _retFzUpd(); // #138
   _fxMount(bookingId,'devolucion');
@@ -5417,7 +5584,7 @@ function openContractForm(vId,bookingId){
     <div class="d-f"><label class="q" for="ctArNif">NIF / CIF</label><input id="ctArNif" value="${esc(co.nif||'')}" autocomplete="off"/></div>
     <div class="d-f"><label class="q" for="ctArTel">Teléfono</label><input id="ctArTel" value="${esc(co.telefono||'')}" inputmode="tel"/></div>
   </div>
-  <div class="d-f"><label class="q" for="ctArDir">Domicilio</label><input id="ctArDir" value="${esc(co.direccion||'')}" autocomplete="off"/></div>
+  <div class="d-f"><label class="q" for="ctArDir">Domicilio</label><input id="ctArDir" value="${esc(co.direccion||'')}" autocomplete="off" data-adr="dom"/></div>
   <div class="d-f"><label class="q" for="ctArEmail">Email</label><input id="ctArEmail" value="${esc(co.email||'')}" inputmode="email"/></div>
   <div class="d-2">
     <div class="d-f"><label class="q" for="ctCiudad">Ciudad de firma</label><input id="ctCiudad" value="${esc(co.ciudad||'Madrid')}" autocomplete="off"/></div>
@@ -5464,7 +5631,7 @@ function openContractForm(vId,bookingId){
     <div class="d-f"><label class="q" for="ctClNif">NIF / DNI</label><input id="ctClNif" value="${esc(b.clientDni||cl?.dni||'')}" autocomplete="off" oninput="this.value=this.value.toUpperCase()"/></div>
     <div class="d-f"><label class="q" for="ctClTel">Teléfono</label><input id="ctClTel" value="${esc(b.clientPhone||cl?.phone||'')}" inputmode="tel"/></div>
   </div>
-  <div class="d-f"><label class="q" for="ctClDir">Domicilio</label><input id="ctClDir" value="${esc(cl?.address||'')}" autocomplete="off"/></div>
+  <div class="d-f"><label class="q" for="ctClDir">Domicilio</label><input id="ctClDir" value="${esc(cl?.address||'')}" autocomplete="off" data-adr="dom"/></div>
   <div class="d-2">
     <div class="d-f"><label class="q" for="ctClNacionalidad">Nacionalidad</label><input id="ctClNacionalidad" value="${esc(cl?.nationality||'')}" autocomplete="off"/></div>
     <div class="d-f"><label class="q" for="ctClNac">Nacimiento</label><input id="ctClNac" value="${esc(safeDate(cl?.birthdate||''))}" type="date"/></div>
@@ -5501,8 +5668,8 @@ function openContractForm(vId,bookingId){
   <div data-ct="3" style="display:none">
   <div class="al-h al-h0"><span class="q ac">01</span><h3>Entrega y uso</h3></div>
   <div class="d-2">
-    <div class="d-f"><label class="q" for="ctEntLugar">Lugar entrega</label><input id="ctEntLugar" value="${esc(b.deliveryPlace||co.ciudadEntrega||co.ciudad||'')}" autocomplete="off"/></div>
-    <div class="d-f"><label class="q" for="ctDevLugar">Lugar devolución</label><input id="ctDevLugar" value="${esc(b.returnPlace||b.deliveryPlace||co.ciudadEntrega||co.ciudad||'')}" autocomplete="off"/></div>
+    <div class="d-f"><label class="q" for="ctEntLugar">Lugar entrega</label><input id="ctEntLugar" value="${esc(b.deliveryPlace||co.ciudadEntrega||co.ciudad||'')}" autocomplete="off" data-adr="lug"/></div>
+    <div class="d-f"><label class="q" for="ctDevLugar">Lugar devolución</label><input id="ctDevLugar" value="${esc(b.returnPlace||b.deliveryPlace||co.ciudadEntrega||co.ciudad||'')}" autocomplete="off" data-adr="lug"/></div>
   </div>
   <div class="d-2">
     <div class="d-f"><label class="q" for="ctZona">Zona autorizada</label><input id="ctZona" value="${esc(co.zonaAut||'Territorio nacional')}" autocomplete="off"/></div>
@@ -6651,7 +6818,7 @@ function openMgmtContractForm(ownerId,vId){
     <div class="d-f"><label class="q" for="mgGestorNif">NIF / CIF</label><input id="mgGestorNif" value="${esc(co.nif||'')}" autocomplete="off"/></div>
     <div class="d-f"><label class="q" for="mgGestorTel">Teléfono</label><input id="mgGestorTel" value="${esc(co.telefono||'')}" inputmode="tel"/></div>
   </div>
-  <div class="d-f"><label class="q" for="mgGestorDir">Domicilio</label><input id="mgGestorDir" value="${esc(co.direccion||'')}" autocomplete="off"/></div>
+  <div class="d-f"><label class="q" for="mgGestorDir">Domicilio</label><input id="mgGestorDir" value="${esc(co.direccion||'')}" autocomplete="off" data-adr="dom"/></div>
   <div class="d-f"><label class="q" for="mgGestorEmail">Email</label><input id="mgGestorEmail" value="${esc(co.email||'')}" inputmode="email"/></div>
   <div class="d-2">
     <div class="d-f"><label class="q" for="mgCiudad">Ciudad de firma</label><input id="mgCiudad" value="${esc(co.ciudad||'Madrid')}" autocomplete="off"/></div>
@@ -6665,7 +6832,7 @@ function openMgmtContractForm(ownerId,vId){
     <div>Teléfono<b>${owner.phone?_sx('tel',owner.phone):'—'}</b></div>
     ${owner.iban?`<div class="w2">IBAN<b>${_sx('iban',owner.iban)}</b></div>`:('<div class="w2 ct-er">'+ico('alert')+' IBAN no registrado</div>')}
   </div>
-  <div class="d-f"><label class="q" for="mgOwnerDir">Domicilio del propietario</label><input id="mgOwnerDir" value="${esc(owner.address||'')}" autocomplete="off"/></div>
+  <div class="d-f"><label class="q" for="mgOwnerDir">Domicilio del propietario</label><input id="mgOwnerDir" value="${esc(owner.address||'')}" autocomplete="off" data-adr="dom"/></div>
 
   <div class="al-h"><span class="q ac">03</span><h3>Vehículo</h3></div>
   ${veh?`<div class="spec ct-sp ct-ow">
@@ -9132,8 +9299,8 @@ function editBooking(id){
         <div class="d-pre"><span>€</span><input type="number" id="rAmt" value="${esc(b.amount)}" step="0.01" inputmode="decimal"${(b.finance||[]).some(f=>f&&f.type==='income'&&String(f.concept||'').startsWith('Ampliaci'))?' data-amp="1"':''}/></div></div>
       </div><p class="d-hint" id="rAmtHint" aria-live="polite"></p></div>
     <div class="d-2">
-      <div class="d-f"><label class="q" for="rDelP">Lugar de entrega</label><input id="rDelP" type="text" placeholder="Dirección o punto" autocomplete="off" value="${esc(b.deliveryPlace||'')}" oninput="_bkPlaceSync(this)"/></div>
-      <div class="d-f"><label class="q" for="rRetP">Lugar de devolución</label><input id="rRetP" type="text" placeholder="Igual que la entrega" autocomplete="off" value="${esc(b.returnPlace||'')}" data-same="${!b.returnPlace||b.returnPlace===b.deliveryPlace?'1':'0'}" oninput="_bkPlaceSync(this)"/></div>
+      <div class="d-f"><label class="q" for="rDelP">Lugar de entrega</label><input id="rDelP" type="text" placeholder="Dirección o punto" autocomplete="off" data-adr="lug" value="${esc(b.deliveryPlace||'')}" oninput="_bkPlaceSync(this)"/></div>
+      <div class="d-f"><label class="q" for="rRetP">Lugar de devolución</label><input id="rRetP" type="text" placeholder="Igual que la entrega" autocomplete="off" data-adr="lug" value="${esc(b.returnPlace||'')}" data-same="${!b.returnPlace||b.returnPlace===b.deliveryPlace?'1':'0'}" oninput="_bkPlaceSync(this)"/></div>
     </div>
     <div class="d-f"><label class="q" for="rFianza">Fianza</label>
       <div class="d-pre"><span>€</span><input type="number" id="rFianza" value="${esc(b.fianza||'')}" step="0.01" inputmode="decimal" placeholder="0"/></div>
@@ -9526,8 +9693,8 @@ function openNewRental(){
         <div class="d-pre"><span>€</span><input type="number" id="rAmt" placeholder="0.00" step="0.01" inputmode="decimal"/></div></div>
       </div><p class="d-hint" id="rAmtHint" aria-live="polite">Sin app y precio/día vacío: tarifa por tramos de la web</p></div>
     <div class="d-2">
-      <div class="d-f"><label class="q" for="rDelP">Lugar de entrega</label><input id="rDelP" type="text" placeholder="Dirección o punto" autocomplete="off" oninput="_bkPlaceSync(this)"/></div>
-      <div class="d-f"><label class="q" for="rRetP">Lugar de devolución</label><input id="rRetP" type="text" placeholder="Igual que la entrega" autocomplete="off" data-same="1" oninput="_bkPlaceSync(this)"/></div>
+      <div class="d-f"><label class="q" for="rDelP">Lugar de entrega</label><input id="rDelP" type="text" placeholder="Dirección o punto" autocomplete="off" data-adr="lug" oninput="_bkPlaceSync(this)"/></div>
+      <div class="d-f"><label class="q" for="rRetP">Lugar de devolución</label><input id="rRetP" type="text" placeholder="Igual que la entrega" autocomplete="off" data-adr="lug" data-same="1" oninput="_bkPlaceSync(this)"/></div>
     </div>
     <div class="d-f"><label class="q" for="rFianza">Fianza</label>
       <div class="d-pre"><span>€</span><input type="number" id="rFianza" step="0.01" inputmode="decimal" placeholder="${esc(_fianzaDefault())}"/></div>
@@ -11146,14 +11313,15 @@ function renderOwnerProfile(el){
   <div class="back" onclick="nav('owners')"><span style="font-size:18px">${ico('arrow-left')}</span>Volver a propietarios</div>
 
   <div class="d-card xl ow-hc">
-    <div class="d-ch"><span class="q ac">Propietario</span><span class="sx-r"><span class="q">${String(vehicles.length).padStart(2,'0')} vehículo${vehicles.length!==1?'s':''}</span>${_sxEye(owner.dni||owner.phone||owner.email||owner.iban)}</span></div>
+    <div class="d-ch"><span class="q ac">Propietario</span><span class="sx-r"><span class="q">${String(vehicles.length).padStart(2,'0')} vehículo${vehicles.length!==1?'s':''}</span>${_sxEye(owner.dni||owner.phone||owner.email||owner.iban||owner.address)}</span></div>
     <div class="d-ct al-ct">${esc(owner.name)}</div>
     <div class="spec cl-sp">
       ${owner.dni?`<div>DNI / NIE<b>${_sx('dni',owner.dni)}</b></div>`:''}
       ${owner.phone?`<div>Teléfono<b>${_sx('tel',owner.phone)}</b></div>`:''}
       ${owner.email?`<div class="w2">Email<b>${_sx('email',owner.email)}</b></div>`:''}
       ${owner.iban?`<div class="w2">IBAN<b>${_sx('iban',owner.iban)}</b></div>`:''}
-      ${!owner.dni&&!owner.phone&&!owner.email&&!owner.iban?'<div class="w2">Datos<b>Sin datos de contacto</b></div>':''}
+      ${owner.address?`<div class="w2">Domicilio<b>${_sx('dir',owner.address)}</b></div>`:''}
+      ${!owner.dni&&!owner.phone&&!owner.email&&!owner.iban&&!owner.address?'<div class="w2">Datos<b>Sin datos de contacto</b></div>':''}
     </div>
     ${_waBtns(owner.phone,'o',owner.id)}
     <div class="d-tot"><span class="q">Total al propietario</span><div class="d-n n2${toOwner<0?' neg':''}">${esc(_tE)}<small>${esc(_tD)}</small></div><p>${vehicles.length} vehículo${vehicles.length!==1?'s':''} · ${totalBk} alquiler${totalBk!==1?'es':''} · comisión media ${avgComm}%</p></div>
@@ -11197,6 +11365,7 @@ function openAddOwner(){
       <div class="d-f"><label class="q" for="owP">Teléfono</label><input id="owP" type="tel" placeholder="+34 600..." inputmode="tel"/></div>
     </div>
     <div class="d-f"><label class="q" for="owE">Email</label><input id="owE" type="email" placeholder="email@..." inputmode="email"/></div>
+    <div class="d-f"><label class="q" for="owAddr">Domicilio</label><input id="owAddr" placeholder="Opcional" autocomplete="off" data-adr="dom"/></div>
     <div class="d-f"><label class="q" for="owNo">Notas</label><input id="owNo" placeholder="Opcional"/></div>
     <div class="d-acts al-end"><button class="btn-pri" onclick="submitOwner()">${ico('user')} Crear propietario</button>
     <button class="btn-txt" onclick="closeSheet()">Cancelar</button></div>`);
@@ -11206,7 +11375,7 @@ function submitOwner(){
   const name=(document.getElementById('owN')?.value||'').trim();
   if(!name){alert('El nombre es obligatorio');return;}
   const dni=(document.getElementById('owDNI')?.value||'').trim();
-  OW.push({id:uid(),name,dni,phone:(document.getElementById('owP')?.value||'').trim(),email:(document.getElementById('owE')?.value||'').trim(),notes:(document.getElementById('owNo')?.value||'').trim()});
+  OW.push({id:uid(),name,dni,phone:(document.getElementById('owP')?.value||'').trim(),email:(document.getElementById('owE')?.value||'').trim(),address:(document.getElementById('owAddr')?.value||'').trim(),notes:(document.getElementById('owNo')?.value||'').trim()});
   save();closeSheet();renderOwners(document.getElementById('PC'));
 }
 
@@ -11219,6 +11388,7 @@ function editOwner(id){
       <div class="d-f"><label class="q" for="owP">Teléfono</label><input id="owP" type="tel" value="${esc(o.phone||'')}" inputmode="tel"/></div>
     </div>
     <div class="d-f"><label class="q" for="owE">Email</label><input id="owE" type="email" value="${esc(o.email||'')}" inputmode="email"/></div>
+    <div class="d-f"><label class="q" for="owAddr">Domicilio</label><input id="owAddr" value="${esc(o.address||'')}" placeholder="Opcional" autocomplete="off" data-adr="dom"/></div>
     <div class="d-f"><label class="q" for="owNo">Notas</label><input id="owNo" value="${esc(o.notes||'')}" placeholder="Opcional"/></div>
     <div class="d-f"><label class="q" for="owIBAN">IBAN</label><input id="owIBAN" class="d-in m" value="${esc(o.iban||'')}" placeholder="ES00 0000 0000 0000 0000 0000" autocomplete="off"/><span class="d-hint">Cuenta donde se paga la liquidación</span></div>
     <div class="d-acts al-end"><button class="btn-pri" onclick="submitEditOwner('${escJs(id)}')">${ico('save')} Guardar cambios</button>
@@ -11229,7 +11399,7 @@ function submitEditOwner(id){
   const o=OW.find(o=>o.id===id);if(!o)return;
   const name=(document.getElementById('owN')?.value||'').trim();
   if(!name){alert('El nombre es obligatorio');return;}
-  o.name=name;o.dni=(document.getElementById('owDNI')?.value||'').trim();o.phone=(document.getElementById('owP')?.value||'').trim();o.email=(document.getElementById('owE')?.value||'').trim();o.notes=(document.getElementById('owNo')?.value||'').trim();o.iban=(document.getElementById('owIBAN')?.value||'').trim().toUpperCase();
+  o.name=name;o.dni=(document.getElementById('owDNI')?.value||'').trim();o.phone=(document.getElementById('owP')?.value||'').trim();o.email=(document.getElementById('owE')?.value||'').trim();o.address=(document.getElementById('owAddr')?.value||'').trim();o.notes=(document.getElementById('owNo')?.value||'').trim();o.iban=(document.getElementById('owIBAN')?.value||'').trim().toUpperCase();
   save();closeSheet();renderOwners(document.getElementById('PC'));
 }
 
@@ -13614,7 +13784,7 @@ function _fxDeliver(bid){
     +_fxPreHtml(bid) // #138 «Antes de entregar»
     +'<div class="al-h"><span class="q ac">01</span><h3>Km y combustible</h3></div>'
     +'<div class="d-2"><div class="d-f"><label class="q" for="fxKm">Km actuales</label><input id="fxKm" type="text" inputmode="numeric" value="'+esc(km)+'" placeholder="Ej: 140100"/></div>'
-    +'<div class="d-f"><label class="q" for="fxPlace">Lugar</label><input id="fxPlace" type="text" maxlength="200" autocomplete="off" value="'+esc(b.deliveryPlace||'')+'" placeholder="Dirección o punto"/></div></div>'
+    +'<div class="d-f"><label class="q" for="fxPlace">Lugar</label><input id="fxPlace" type="text" maxlength="200" autocomplete="off" data-adr="lug" value="'+esc(b.deliveryPlace||'')+'" placeholder="Dirección o punto"/></div></div>'
     +'<div class="d-f"><span class="q">Combustible</span><div class="d-seg al-fu" role="group" aria-label="Combustible">'
     +FX_FUEL.map(f=>'<button type="button" aria-pressed="'+(f===fu)+'" data-v="'+esc(f)+'" onclick="_fxSeg(this)">'+esc(_fxFu(f))+'</button>').join('')+'</div>'
     +'<input type="hidden" id="fxFuel" value="'+esc(fu)+'"/></div>'
@@ -16480,7 +16650,7 @@ function _qtConvAsk(id,q,cl,miss){
     const auto=(k==='dni'||k==='license')?' autocomplete="off"':'';
     const up=(k==='dni'||k==='license')?' oninput="this.value=this.value.toUpperCase()"':'';
     const im=mode?' inputmode="'+mode+'"':'';
-    return '<div class="d-f"><label class="q" for="qtConv_'+k+'">'+esc(lbl)+'</label><input id="qtConv_'+k+'" type="'+t+'"'+auto+up+im+'/></div>';
+    return '<div class="d-f"><label class="q" for="qtConv_'+k+'">'+esc(lbl)+'</label><input id="qtConv_'+k+'" type="'+t+'"'+auto+up+im+(k==='address'?' data-adr="dom"':'')+'/></div>';
   };
   let body='<div role="dialog" aria-modal="true" aria-labelledby="qtConvTit">'
     +'<h3 id="qtConvTit">Faltan datos del cliente</h3>'
