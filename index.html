@@ -2585,7 +2585,7 @@ function _sxM(k,v){
   if(k==='dni'){const t=s.replace(/[\s.\-]/g,'').toUpperCase();if(t.length<6)return '•'.repeat(Math.max(1,t.length-1))+t.slice(-1);return (/^[A-Z]/.test(t)?t[0]:'•')+'•'.repeat(t.length-5)+t.slice(-4);}
   if(k==='tel'){const raw=s.replace(/[^\d+]/g,'');let t=s.replace(/\D/g,'').replace(/^00/,'');let pre='';if(t.length===11&&t.startsWith('34')){pre='+34 ';t=t.slice(2);}else if(/^(\+|00)/.test(raw))pre='+•• ';if(t.length<4)return '•••';const l=t.slice(-4);return pre+'••• •• '+l.slice(0,2)+' '+l.slice(2);}
   if(k==='email'){const i=s.indexOf('@');return s[0]+'•••'+(i>0?s.slice(i):'');}
-  if(k==='dir'){const p=s.split(',').map(x=>x.trim()).filter(Boolean);const w=(p[0]||'').split(/\s+/)[0];const tipo=/^(C\/|C\.|Calle|Avda\.?|Av\.?|Avenida|Pza\.?|Plaza|Pº|Paseo|Ctra\.?|Camino|Ronda|Urb\.?)$/i.test(w)?w+' ':'';const city=p.length>1?p[p.length-1].replace(/\b\d{5}\b/g,'').trim():'';return tipo+'•••'+(city?', '+city:'');}
+  if(k==='dir'){const p=s.split(',').map(x=>x.trim()).filter(Boolean);const w=(p[0]||'').split(/\s+/)[0];const tipo=/^(C\/|C\.|Calle|Avda\.?|Av\.?|Avenida|Pza\.?|Plaza|Pº|Paseo|Ctra\.?|Camino|Ronda|Urb\.?)$/i.test(w)?w+' ':'';const _cp=p.slice(1).find(x=>/\b\d{5}\b/.test(x)),city=_cp?_cp.replace(/\b\d{5}\b/g,'').trim():p.length>1?p[p.length-1].replace(/\b\d{5}\b/g,'').trim():''; /* formato único: el municipio va con el CP */return tipo+'•••'+(city?', '+city:'');}
   if(k==='iban'){const t=s.replace(/\s/g,'').toUpperCase();return t.length<8?'••••':t.slice(0,2)+'•• •••• … '+t.slice(-4);}
   if(k==='fecha'){ // en vez de la fecha se ve la edad («36 años»); si la fecha no vale, «••/••/••••»
     const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
