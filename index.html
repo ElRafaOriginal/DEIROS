@@ -388,7 +388,7 @@ select option{background:var(--bg);}
 .chip-ok{background:var(--ok-s);color:var(--color-ok);border:1px solid var(--ok-b);}
 .chip-warn{background:var(--warn-s);color:var(--color-warn);border:1px solid var(--warn-b);}
 .chip-err{background:var(--err-s);color:var(--color-danger);border:1px solid var(--err-b);}
-.c-ok{color:var(--color-ok)!important;}.c-warn{color:var(--color-warn)!important;}
+.c-ok{color:var(--color-ok)!important;}.c-warn{color:var(--color-warn)!important;}.c-err{color:var(--color-danger)!important;}
 .chip-blue{background:transparent;color:var(--blue);border:1px solid var(--info-b);}
 .chip-purple{background:transparent;color:var(--purple);border:1px solid var(--border2);}
 .chip-gray{background:transparent;color:var(--text2);border:1px solid var(--border2);}
@@ -3126,18 +3126,18 @@ function renderAnalytics(el){
         <span class="s">${_pct(s.occ,s.cap)}% ocup. · rinde ${s.cap?fmt(s.fac/s.cap):'—'} al día${cm}${v.vtype==='managed'||_anMg(s)===null?'':' · margen '+_anMgH(s)}</span>
         <span class="s${stc}">${st}</span>
         ${am?`<span class="s">${am}</span>`:''}</span>
-      <b class="${s.ben<0?'err':s.ben>0?'ok':''}">${fmt(s.ben)}</b>
+      <b class="${s.ben<0?'err':s.ben>0?'c-ok':''}">${fmt(s.ben)}</b>
     </button>`;
   });
   h+=`</div>`;
 
   // ── 5 · Comparativa: este mes, el anterior y el mismo mes del año pasado (siempre por meses; «—» si no hay actividad) ──
   {const cols=[cur,_anAdd(cur,-1),_anAdd(cur,-12)].map(m=>({m,s:_anStatsN(activeV,[m],X,_gen)}));
-   const rows=[['Facturado',s=>_e0(s.fac)],['Gastos',s=>_e0(s.exp)],['Beneficio neto',s=>_e0(s.ben)],['Margen',s=>_anMgH(s)],['Alquileres',s=>String(s.bks)],['Clientes',s=>String(s.clients)]];
+   const rows=[['Facturado',s=>_e0(s.fac)],['Gastos',s=>_e0(s.exp)],['Beneficio neto',s=>_e0(s.ben),s=>s.ben>0?' c-ok':s.ben<0?' c-err':''],['Margen',s=>_anMgH(s)],['Alquileres',s=>String(s.bks)],['Clientes',s=>String(s.clients)]];
    h+=`<div class="al-h an-h"><h3>Comparativa</h3></div>
   <div class="an-cmp an-c3">
     <div class="h"><span></span>${cols.map((c,i)=>`<span>${esc(i===2?_anMon(c.m,true):_anMon(c.m))}</span>`).join('')}</div>
-    ${rows.map(([l,f])=>`<div><span>${l}</span>${cols.map((c,i)=>`<b${i===0?' class="an-c0"':''}>${c.s.act||i===0?f(c.s):'—'}</b>`).join('')}</div>`).join('')}
+    ${rows.map(([l,f,k])=>`<div><span>${l}</span>${cols.map((c,i)=>`<b class="${i===0?'an-c0':''}${k&&(c.s.act||i===0)?k(c.s):''}">${c.s.act||i===0?f(c.s):'—'}</b>`).join('')}</div>`).join('')}
   </div>
   <details class="d-acc an-acc an-om"><summary><span class="t">Elegir otros meses</span>${'<svg class="ico" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>'}</summary><div>
     <div class="d-f"><label class="q" for="cmpA">Período A</label><input type="month" id="cmpA"/></div>
@@ -3189,7 +3189,7 @@ function renderAnalytics(el){
     const _tv=[_anStats(_tur,R.ms,X),_anStats(_fur,R.ms,X)];
     h+=_acc('Turismo vs furgoneta',`<div class="an-tb">
       <div class="h"><span></span><span>${ico('car')} Turismos (${_tur.length})</span><span>${ico('van')} Furgonetas (${_fur.length})</span></div>
-      ${[['Facturado',st=>_fmtA(st.fac),st=>''],['Beneficio neto',st=>_fmtA(st.ben),st=>st.ben>=0?'ok':'err'],['Alquileres',st=>st.bks,st=>''],['Ocupación',st=>_pct(st.occ,st.cap)+'%',st=>''],['Precio medio día',st=>st.dc?_fmtA(st.fac/st.dc):'—',st=>'']].map(([l,f,c])=>`<div><span>${l}</span>${_tv.map(st=>`<b class="${c(st)}">${f(st)}</b>`).join('')}</div>`).join('')}
+      ${[['Facturado',st=>_fmtA(st.fac),st=>''],['Beneficio neto',st=>_fmtA(st.ben),st=>st.ben>0?'c-ok':st.ben<0?'err':''],['Alquileres',st=>st.bks,st=>''],['Ocupación',st=>_pct(st.occ,st.cap)+'%',st=>''],['Precio medio día',st=>st.dc?_fmtA(st.fac/st.dc):'—',st=>'']].map(([l,f,c])=>`<div><span>${l}</span>${_tv.map(st=>`<b class="${c(st)}">${f(st)}</b>`).join('')}</div>`).join('')}
     </div>`);
   }
   h+=`</div></div>`;
@@ -8358,7 +8358,7 @@ function renderDash(el){
       return '<div class="spec">'
         +'<div><i class="dt dt-ok"></i>INGRESOS '+yr+'<b>'+fmt(yrI)+'</b></div>'
         +'<div><i class="dt dt-err"></i>GASTOS '+yr+'<b>'+fmt(yrE)+'</b></div>'
-        +'<div>BENEFICIO '+yr+'<b style="color:'+(yrP>=0?'var(--text)':'var(--red)')+'">'+fmt(yrP)+'</b>'+(yrI>0?'<span class="dh-sub">Margen '+Math.round(yrP/yrI*100)+' %</span>':'')+'</div>'
+        +'<div>BENEFICIO '+yr+'<b style="color:'+(yrP>0?'var(--color-ok)':yrP<0?'var(--red)':'var(--text)')+'">'+fmt(yrP)+'</b>'+(yrI>0?'<span class="dh-sub">Margen '+Math.round(yrP/yrI*100)+' %</span>':'')+'</div>'
         +'<div>ALQUILERES '+yr+'<b>'+yrBks+'</b></div>'
         +'</div>';
     })()}
@@ -8607,7 +8607,7 @@ function vcardH(v){
       <div>DÍAS<b>${vD}d</b></div>
     </div>
     <div class="vk-bar"><i style="width:${Number(iPct)}%"></i><i style="width:${Number(ePct)}%"></i></div>
-    ${isM?`<div class="vk-ln"><span class="q">Comisión Deiros · ${comm}%</span><b style="color:${share>=0?'var(--text)':'var(--red)'}">${fmtF(share)}</b></div>`:''}
+    ${isM?`<div class="vk-ln"><span class="q">Comisión Deiros · ${comm}%</span><b style="color:${share>0?'var(--color-ok)':share<0?'var(--red)':'var(--text)'}">${fmtF(share)}</b></div>`:''}
   </div>`;
 }
 
@@ -8668,7 +8668,7 @@ function renderListBody(){
           h+=`<div class="vg" onclick="openV('${escJs(v.id)}')">${(c=>c?'<img class="vg-cv" src="'+esc(c)+'" alt="">':'')(_gxCover(v))}
             <div class="vg-n">${_dot(v)}<span>${esc(v.name)}</span></div>
             <div class="vk-p">${esc(v.plate)}${v.model?' · '+esc(v.model):''}</div>
-            <div class="spec"><div class="w2">INGRESOS<b>${fmt(vI)}</b></div><div class="w2">BALANCE<b style="color:${vP>=0?'var(--text)':'var(--red)'}">${fmt(vP)}</b></div></div>
+            <div class="spec"><div class="w2">INGRESOS<b>${fmt(vI)}</b></div><div class="w2">BALANCE<b style="color:${vP>0?'var(--color-ok)':vP<0?'var(--red)':'var(--text)'}">${fmt(vP)}</b></div></div>
           </div>`;
         });
         h+=`</div>`;
@@ -8695,7 +8695,7 @@ function renderListBody(){
             h+=`<div class="d-row dh-row fl-r" onclick="openV('${escJs(v.id)}')">
               ${_dot(v)}
               <div style="min-width:0"><div class="t ell fl-n">${esc(v.name)}</div><div class="s ell">${esc(v.plate)}${v.model?' · '+esc(v.model):''}</div><div class="vr-c">${getVStatus(v).row}</div></div>
-              <div class="r"><b>${fmt(vI)}</b><span class="vr-b" style="color:${vP>=0?'var(--text2)':'var(--red)'}">${vP>=0?'+':''}${fmt(vP)}</span></div>
+              <div class="r"><b>${fmt(vI)}</b><span class="vr-b" style="color:${vP>0?'var(--color-ok)':vP<0?'var(--red)':'var(--text2)'}">${vP>=0?'+':''}${fmt(vP)}</span></div>
             </div>`;
           });
           h+=`</div>`;
@@ -8727,7 +8727,7 @@ function renderListBody(){
             </td>
             <td>${chip}</td>
             <td style="text-align:right;font-family:var(--mono);font-size:13px;font-weight:500;color:var(--text)">${fmt(vI)}</td>
-            <td style="text-align:right;font-family:var(--mono);font-size:13px;font-weight:500;color:${vP>=0?'var(--text)':'var(--red)'}">${vP>=0?'+':''}${fmt(vP)}</td>
+            <td style="text-align:right;font-family:var(--mono);font-size:13px;font-weight:500;color:${vP>0?'var(--color-ok)':vP<0?'var(--red)':'var(--text)'}">${vP>=0?'+':''}${fmt(vP)}</td>
             <td style="color:var(--text2);font-size:14px;padding-right:14px">›</td>
           </tr>`;
         });
@@ -9125,7 +9125,7 @@ function showBooking(k,_overrideId){
         +'<span class="q">Resultado del alquiler</span>'
         +(()=>{
           const _t=_bookingRealTotal(b);
-          return '<b style="color:'+(_t>=0?'var(--text)':'var(--red)')+'">'+fmt2(_t)+'</b>';
+          return '<b style="color:'+(_t>0?'var(--color-ok)':_t<0?'var(--red)':'var(--text)')+'">'+fmt2(_t)+'</b>';
         })()
         +'</div>';
       h+='<div class="d-acts"><div class="two">';
@@ -11150,7 +11150,7 @@ function runComparison(){
   const rows=[
     ['Ingresos',fmt(sA.inc),fmt(sB.inc),diff(sA.inc,sB.inc,false)],
     ['Gastos',fmt(sA.exp),fmt(sB.exp),diff(sA.exp,sB.exp,true)],
-    ['Beneficio',fmt(sA.profit),fmt(sB.profit),diff(sA.profit,sB.profit,false)],
+    ['Beneficio',fmt(sA.profit),fmt(sB.profit),diff(sA.profit,sB.profit,false),[sA.profit,sB.profit]],
     ['Margen',sA.mH,sB.mH,sA.margin===null||sB.margin===null?'':diff(sA.margin,sB.margin,false)],
     ['Alquileres',sA.bks,sB.bks,diff(sA.bks,sB.bks,false)],
     ['Días ocupados',sA.days,sB.days,diff(sA.days,sB.days,false)],
@@ -11159,11 +11159,12 @@ function runComparison(){
   // Tabla limpia: cabecera mono, filas con línea fina, cifras en texto (antes azul/ámbar por periodo) y la variación en verde/rojo
   let h='<div class="an-cmp">';
   h+=`<div class="h"><span>Métrica</span><span>${lblA}</span><span>${lblB}</span><span>Δ</span></div>`;
-  rows.forEach(([lbl,vA,vB,d],i)=>{
+  const _sem=n=>n>0?'c-ok':n<0?'c-err':'';
+  rows.forEach(([lbl,vA,vB,d,res2],i)=>{
     h+=`<div>
       <span>${lbl}</span>
-      <b>${vA}</b>
-      <b>${vB}</b>
+      <b class="${res2?_sem(res2[0]):''}">${vA}</b>
+      <b class="${res2?_sem(res2[1]):''}">${vB}</b>
       <span>${d}</span>
     </div>`;
   });
@@ -12243,7 +12244,7 @@ function _ivaCardHtml(){
     :'Incluye '+fmtF(x.gest)+' de IVA de coches en gestión, calculado solo sobre la parte que es comisión del negocio.'):'';
   return `<div class="dh-card nb-iva" id="nbIva">
     <div class="dh-h"><span class="q ac">IVA · ${esc((MON_ES[parseInt(sm)-1]||'')+' '+sy)}</span><div class="dh-mg"><span>A DECLARAR</span><b>${fmtF(x.mix)}</b></div></div>
-    <div class="nb-ivl">${rows.map(r=>`<div><span class="t">${esc(r[0])}<small>${esc(r[1])}</small></span><b style="color:${r[2]<0?'var(--red)':'var(--text)'}">${fmtF(r[2])}</b></div>`).join('')}</div>
+    <div class="nb-ivl">${rows.map(r=>`<div><span class="t">${esc(r[0])}<small>${esc(r[1])}</small></span><b style="color:${r[2]>0?'var(--color-ok)':r[2]<0?'var(--red)':'var(--text)'}">${fmtF(r[2])}</b></div>`).join('')}</div>
     ${nota?`<p class="d-hint nb-ivn">${esc(nota)}</p>`:''}
   </div>`;
 }
@@ -12505,7 +12506,7 @@ function renderBizMgmt(){
     const isPos=commAmt>=0;
     // Fila de la lista: nombre y matrícula · al negocio (verde/rojo) / comisión y periodo · ficha técnica Ingresos | Gastos | Al propietario
     h+=`<div class="nb-mg">
-      <div class="nb-mt"><div class="t">${esc(v.name)} <span>${esc(v.plate)}</span></div><b class="${isPos?'ok':'err'}">${isPos?'+':''}${fmtF(commAmt)}</b></div>
+      <div class="nb-mt"><div class="t">${esc(v.name)} <span>${esc(v.plate)}</span></div><b class="${commAmt>0?'c-ok':commAmt<0?'c-err':''}">${isPos?'+':''}${fmtF(commAmt)}</b></div>
       <div class="nb-mm"><span>Comisión ${Math.round(comm*100)}%${period?' · '+period:' · acumulado'}</span><span>al negocio</span></div>
       <div class="spec c3 nb-m3"><div>Ingresos<b class="ok">${fmtF(vI)}</b></div><div>Gastos<b class="err">${fmtF(vE)}</b></div><div>Al propietario<b>${fmtF(toOwner)}</b></div></div>
     </div>`;
@@ -13101,7 +13102,7 @@ function genReport(vId){
             <div>Precio compra<b>${fmtE(pp)}</b></div>
             <div>Beneficio acumulado<b class="${allP>0?'c-ok':allP<0?'ow-neg':''}">${fmtE(allP)}</b></div>
           </div>
-          <div class="d-kpi rp-k"><div><b style="color:${roiClr}">${roi.toFixed(1)}%</b><span>ROI real</span></div><div><b>${fmtE(Math.abs(remaining))}</b><span>${remaining>0?'Por recuperar':'Beneficio extra'}</span></div><div><b>${mthsToBreak?mthsToBreak+'m':'—'}</b><span>Break-even</span></div></div>
+          <div class="d-kpi rp-k"><div><b style="color:${roiClr}">${roi.toFixed(1)}%</b><span>ROI real</span></div><div><b class="${remaining<0?'c-ok':''}">${fmtE(Math.abs(remaining))}</b><span>${remaining>0?'Por recuperar':'Beneficio extra'}</span></div><div><b>${mthsToBreak?mthsToBreak+'m':'—'}</b><span>Break-even</span></div></div>
           <div><div class="d-bar rp-bar2"><i style="width:${Math.min(100,Math.max(0,roi))}%;background:${roiClr}"></i></div>
           <div class="rp-bl"><span>0%</span><span>Break-even (100%)</span></div></div>
         </div>`;
