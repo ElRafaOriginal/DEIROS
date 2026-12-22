@@ -75,6 +75,7 @@ También sigue funcionando el flujo antiguo: una issue o comentario de Rafael co
 - **Lotes:** agrupar cambios pequeños relacionados en una sola especificación y una sola PR.
 - **Reutilizar:** continuar el mismo agente (con su contexto) en vez de lanzar uno nuevo para seguir la misma tarea; reutilizar pruebas y scripts ya hechos.
 - **Arreglos triviales** (una o dos líneas que QA ya ha especificado exactamente): los aplica el coordinador directamente, con check_index y las pruebas, sin un ciclo completo.
+- **Cambios pequeños solo de colores o textos** (decidido por Rafael, 23/12/2026): los hace el coordinador directamente, con check_index y solo las pruebas de esa parte (más `test_pantallas.py` si cambia lo que se ve), sin Producto ni QA. Lo que toque dinero, cálculos o datos sigue el ciclo completo.
 
 ## Convivencia con Grok Bot
 
