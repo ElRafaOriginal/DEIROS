@@ -859,6 +859,7 @@ select option{background:var(--bg);}
 .ck-a{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:14px;}
 .ck-a button{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:var(--tap);padding:0 6px;border:1px solid var(--border2);border-radius:var(--r-pill);font-family:var(--font);font-size:12px;font-weight:600;color:var(--text2);text-align:center;}
 .ck-a button.on{border-color:var(--border2);color:var(--green);}
+.ck-a button.on.ok{border-color:var(--ok-b);color:var(--color-ok);} /* Semáforo: «Entregado» y «Devuelto» ya hechos */
 .ck-a button:active{transform:scale(.97);}
 .ck-l{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);font-family:var(--mono);font-size:11px;color:var(--text2);}
 /* ══ PR C · Sistema de diseño de deiros.net: escala tipográfica cerrada y componentes genéricos (prefijo d-) ══
@@ -8907,9 +8908,9 @@ function renderCal(v){
         '<div class="fl-bm">'+esc(b.clientPhone?_sxM('tel',b.clientPhone):p.label)+(b.clientPhone?' · '+esc(p.label):'')+(multiMonth?' · +2 meses':'')+(total>Number(b.amount||0)?' · '+fmtF(b.amount)+' base':'')+'</div>'+
         // Action buttons
         '<div class="g8 ck-a">'+
-          '<button class="tap44'+(b.delivered?' on':'')+'" onclick="event.stopPropagation();toggleDelivery(\''+escJs(bId)+'\');renderDetail(document.getElementById(\'PC\'))">'+
+          '<button class="tap44'+(b.delivered?' on ok':'')+'" onclick="event.stopPropagation();toggleDelivery(\''+escJs(bId)+'\');renderDetail(document.getElementById(\'PC\'))">'+
             (b.delivered?(ico('car')+' Entregado'):(ico('car')+' Entregar'))+'</button>'+
-          '<button class="tap44'+(b.returned?' on':'')+'" onclick="event.stopPropagation();toggleReturn(\''+escJs(bId)+'\')">'+
+          '<button class="tap44'+(b.returned?' on ok':'')+'" onclick="event.stopPropagation();toggleReturn(\''+escJs(bId)+'\')">'+
             (b.returned?(ico('check-circle')+' Devuelto'):(ico('key')+' Devolver'))+'</button>'+
           '<button class="tap44'+(_cb.st==='cob'?' on':'')+'" onclick="event.stopPropagation();togglePayStatus(\''+escJs(bId)+'\');renderDetail(document.getElementById(\'PC\'))">'+
             (_cb.st==='cob'?(ico('coins')+' Cobrado'):(ico('coins')+' Cobrar'))+'</button>'+
@@ -9036,8 +9037,8 @@ function showBooking(k,_overrideId){
     </div>
     ${_pri?`<button class="btn-pri al-pri" onclick="${_pri[0]}">${ico(_pri[1])} ${_pri[2]}</button>`:''}
     <div class="al-tg" role="group" aria-label="Estado">
-      <button class="${b.delivered?'on':''}" onclick="if(toggleDelivery('${escJs(b.id)}')!==false){closeSheet();renderDetail(document.getElementById('PC'))}">${b.delivered?(ico('car')+' Entregado '+ico('check')):(ico('car')+' Marcar entregado')}</button>
-      <button class="${b.returned?'on':''}" onclick="toggleReturn('${escJs(b.id)}')">${b.returned?(ico('check-circle')+' Devuelto '+ico('check')):(ico('key')+' Marcar devuelto')}</button>
+      <button class="${b.delivered?'on ok':''}" onclick="if(toggleDelivery('${escJs(b.id)}')!==false){closeSheet();renderDetail(document.getElementById('PC'))}">${b.delivered?(ico('car')+' Entregado '+ico('check')):(ico('car')+' Marcar entregado')}</button>
+      <button class="${b.returned?'on ok':''}" onclick="toggleReturn('${escJs(b.id)}')">${b.returned?(ico('check-circle')+' Devuelto '+ico('check')):(ico('key')+' Marcar devuelto')}</button>
     </div>
     ${(()=>{
       const _c=_bkCobro(b),_bid=escJs(b.id); // #137: una sola forma de cobrar, la cantidad recibida; «Todo» y «Solo alquiler» la escriben de un toque
@@ -11942,7 +11943,7 @@ function renderRentals(el){
   const statusChip=b=>{
     const dEnd=_daysUntil(b.endDate);
     if(dEnd<0)return `<span class="chip chip-red">${ico('alert')} Atrasado ${-dEnd}d</span>`;
-    if(dEnd===0)return `<span class="chip chip-red">${ico('alert')} Termina hoy</span>`;
+    if(dEnd===0)return `<span class="chip chip-warn">${ico('alert')} Termina hoy</span>`;
     if(dEnd===1)return `<span class="chip chip-warn">Termina mañana</span>`;
     if(dEnd<=2)return `<span class="chip chip-warn">Termina en ${dEnd}d</span>`;
     return `<span class="chip chip-green">${ico('check')} En curso · ${dEnd}d</span>`;
