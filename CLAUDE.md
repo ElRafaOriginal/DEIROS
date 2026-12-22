@@ -49,7 +49,7 @@ Rafael la usa sobre todo **en el móvil y en modo oscuro**.
 
 ## Marca
 
-Paleta (22/12/2026, como deiros.net; app solo en oscuro): fondo grafito #111417, superficies #1A1E22 y #23282D, texto lino #F7F5EB y #B4B2A9, bordes rgba(247,245,235,.14); acento amarillo #F5CC02 (pulsado #E6BE00) solo en la acción principal de cada pantalla, con texto grafito encima; nunca amarillo como texto de cifras. Estados neutros con icono y texto; rojo #DD7A70 solo para errores, deudas, pérdidas, «Vencido», «Daño nuevo» y borrar. Tokens `--color-*` al principio del CSS. Esquinas 8–12 px (píldoras redondas en chips y botones). Sin modo claro. Los PDF mantienen su paleta (PDFS). Logo: isotipo amarillo + DEIROS lino sobre grafito.
+Paleta (22/12/2026, como deiros.net; app solo en oscuro): fondo grafito #111417, superficies #1A1E22 y #23282D, texto lino #F7F5EB y #B4B2A9, bordes rgba(247,245,235,.14); acento amarillo #F5CC02 (pulsado #E6BE00) solo en la acción principal de cada pantalla, con texto grafito encima; nunca amarillo como texto de cifras. Semáforo (22/12/2026): verde #6CC08B = bien/hecho, ámbar #E8A33D = pendiente/aviso (distinto del amarillo de marca), rojo #DD7A70 = problema; en estados de cobro y fianza, vencimientos, avisos/notificaciones, beneficio/pérdida, gráficas (ingresos verde, gastos rojo), entregas, fotos y fin de alquiler próximo. Todo lo demás neutro. El rojo sirve además para errores, «Daño nuevo» y borrar. Los estados siempre llevan icono o texto. Tokens `--color-*` al principio del CSS. Esquinas 8–12 px (píldoras redondas en chips y botones). Sin modo claro. Los PDF mantienen su paleta (PDFS). Logo: isotipo amarillo + DEIROS lino sobre grafito.
 Tipografías: Syne y JetBrains Mono. Botones táctiles de al menos 44 px de alto.
 
 ## Equipo de desarrollo
@@ -75,6 +75,7 @@ También sigue funcionando el flujo antiguo: una issue o comentario de Rafael co
 - **Lotes:** agrupar cambios pequeños relacionados en una sola especificación y una sola PR.
 - **Reutilizar:** continuar el mismo agente (con su contexto) en vez de lanzar uno nuevo para seguir la misma tarea; reutilizar pruebas y scripts ya hechos.
 - **Arreglos triviales** (una o dos líneas que QA ya ha especificado exactamente): los aplica el coordinador directamente, con check_index y las pruebas, sin un ciclo completo.
+- **Cambios pequeños solo de colores o textos** (decidido por Rafael, 23/12/2026): los hace el coordinador directamente, con check_index y solo las pruebas de esa parte (más `test_pantallas.py` si cambia lo que se ve), sin Producto ni QA. Lo que toque dinero, cálculos o datos sigue el ciclo completo.
 
 ## Convivencia con Grok Bot
 

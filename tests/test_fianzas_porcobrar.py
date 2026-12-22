@@ -13,7 +13,7 @@ import harness as H
 chk=H.chk
 # Estado de las dos tarjetas (1 = Fianzas, 2 = Por cobrar)
 ST=r"""(i=>{const b=document.querySelectorAll('#PC .dh-act')[i];const r=b.getBoundingClientRect();const s=b.querySelector('b svg');
-  const pr=document.createElement('i');pr.style.cssText='border:1px solid var(--acc-b);color:var(--amber)';document.body.appendChild(pr);
+  const pr=document.createElement('i');pr.style.cssText='border:1px solid var(--warn-b);color:var(--color-warn)';document.body.appendChild(pr);
   const cs=getComputedStyle(pr),gB=cs.borderTopColor,gC=cs.color;pr.remove();
   return {txt:b.innerText.replace(/\s+/g,' ').trim(),al:b.getAttribute('aria-label'),exp:b.hasAttribute('aria-expanded')||b.hasAttribute('aria-controls'),
   on:b.classList.contains('on'),arr:!!s&&s.innerHTML.includes('M5 12h14'),plus:!!s&&s.innerHTML.includes('M12 5v14'),n:!!b.querySelector('.n'),
@@ -43,7 +43,7 @@ def run():
     chk(abs(f['h']-64)<1.5 and f['w']>=44,'Tarjetas de 64 px de alto (≥ 44 px)',(f['w'],f['h']))
     chk(f['arr'] and c['arr'] and not f['plus'] and not c['plus'],'Indicador «→» (el del escritorio), no «+»')
     chk(not f['exp'] and not c['exp'],'Sin aria-expanded ni aria-controls')
-    chk(f['on'] and c['on'] and f['gold'] and c['gold'] and f['tgold'] and c['tgold'],'Con pendientes: borde y título dorados')
+    chk(f['on'] and c['on'] and f['gold'] and c['gold'] and f['tgold'] and c['tgold'],'Con pendientes: borde y título en ámbar de aviso (semáforo, 22/12/2026)')
     chk(J("!document.querySelector('#PC .dh-fp,#dhP-fz,#dhP-pc')"),'Ningún desplegable en el Inicio (aunque el móvil tenga las claves antiguas de #163 a «1»)')
     chk(J("typeof _dashFzpc==='undefined'&&typeof _depRows==='undefined'&&typeof _pcListH==='undefined'&&typeof _depListH==='undefined'"),'Sin las funciones del desplegable ni las compartidas de #163')
     if H.CAPTURAS:
@@ -104,7 +104,7 @@ def run():
     # ── 6. Preferencia «claro» guardada: se ignora (un solo tema) ──
     ctx,pg=H.open_app(br,theme='light',has_touch=True,is_mobile=True);J=pg.evaluate;nav(pg)
     f=J(ST,1)
-    chk(f['txt']=='FIANZAS' and f['on'] and f['gold'] and f['tgold'] and J("getComputedStyle(document.querySelector('#PC .dh-act:nth-child(2) .q')).color")=='rgb(247, 245, 235)','Preferencia «claro»: se ignora; sin cifras, borde y título en el resaltado neutro (lino) de marca')
+    chk(f['txt']=='FIANZAS' and f['on'] and f['gold'] and f['tgold'] and J("getComputedStyle(document.querySelector('#PC .dh-act:nth-child(2) .q')).color")=='rgb(232, 163, 61)','Preferencia «claro»: se ignora; sin cifras, borde y título en ámbar de aviso (#E8A33D)')
     pg.locator('#PC .dh-act').nth(1).tap();pg.wait_for_timeout(500)
     chk(J("document.getElementById('SH').classList.contains('open')"),'Preferencia «claro»: abre la hoja')
     ctx.close()
