@@ -94,7 +94,7 @@ with H.playwright() as p:
     ficha('N')
     w=J("(()=>{const e=document.querySelector('#ivaR_b0 .iva-w');return e?[e.textContent.replace(/\\s+/g,' ').trim(),getComputedStyle(e).color]:null})()")
     chk(w and 'suman 200,00' in w[0].replace('\xa0',' ') and 'faltan 100,00' in w[0].replace('\xa0',' ') and 'Se guarda igualmente' in w[0],'Sin cuadrar: aviso visible «Las líneas suman 200 € y el importe es 300 € (faltan 100 €)», sin bloquear',w)
-    chk(w and w[1]=='rgb(247, 245, 235)','El aviso va en el resaltado neutro (--amber = tinta lino), no en rojo',w)
+    chk(w and w[1]=='rgb(232, 163, 61)','El aviso va en ámbar de aviso (--color-warn #E8A33D, semáforo), no en rojo',w)
     ficha('C')
     chk(J("!!document.querySelector('#ivaR_b0 select#ivaP_b0')") and not J("!!document.querySelector('#ivaR_b0 .iva-ln')"),'Por defecto, un solo selector (como antes) y el botón «+ dividir pago»')
     bt=J("(()=>{const b=document.querySelector('#ivaR_b0 .iva-sp');return b?b.textContent.trim():null})()")
