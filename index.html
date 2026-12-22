@@ -859,7 +859,7 @@ select option{background:var(--bg);}
 .ck-a{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:14px;}
 .ck-a button{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:var(--tap);padding:0 6px;border:1px solid var(--border2);border-radius:var(--r-pill);font-family:var(--font);font-size:12px;font-weight:600;color:var(--text2);text-align:center;}
 .ck-a button.on{border-color:var(--border2);color:var(--green);}
-.ck-a button.on.ok{border-color:var(--ok-b);color:var(--color-ok);} /* Semáforo: «Entregado» y «Devuelto» ya hechos */
+.ck-a button.on.ok{border-color:var(--ok-b);color:var(--color-ok);} /* Semáforo: «Entregado», «Devuelto» y «Cobrado» ya hechos */
 .ck-a button:active{transform:scale(.97);}
 .ck-l{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);font-family:var(--mono);font-size:11px;color:var(--text2);}
 /* ══ PR C · Sistema de diseño de deiros.net: escala tipográfica cerrada y componentes genéricos (prefijo d-) ══
@@ -1115,6 +1115,7 @@ input.ex-calc{border-style:dashed;color:var(--text2);}
 .al-tg button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;align-content:center;gap:6px 4px;min-height:72px;padding:10px 6px;background:var(--bg2);text-align:center;font-family:var(--font);font-size:13px;font-weight:600;line-height:1.2;color:var(--text2);}
 .al-tg button>.ico:first-child{flex:0 0 100%;height:20px;}
 .al-tg button.on{color:var(--green);}
+.al-tg button.on.ok{color:var(--color-ok);}
 .al-tg button:active{opacity:.6;}
 /* Ingresos y gastos: filas con línea fina y resultado tras línea discontinua */
 .al-l{border-top:1px solid var(--border2);}
@@ -8912,7 +8913,7 @@ function renderCal(v){
             (b.delivered?(ico('car')+' Entregado'):(ico('car')+' Entregar'))+'</button>'+
           '<button class="tap44'+(b.returned?' on ok':'')+'" onclick="event.stopPropagation();toggleReturn(\''+escJs(bId)+'\')">'+
             (b.returned?(ico('check-circle')+' Devuelto'):(ico('key')+' Devolver'))+'</button>'+
-          '<button class="tap44'+(_cb.st==='cob'?' on':'')+'" onclick="event.stopPropagation();togglePayStatus(\''+escJs(bId)+'\');renderDetail(document.getElementById(\'PC\'))">'+
+          '<button class="tap44'+(_cb.st==='cob'?' on ok':'')+'" onclick="event.stopPropagation();togglePayStatus(\''+escJs(bId)+'\');renderDetail(document.getElementById(\'PC\'))">'+
             (_cb.st==='cob'?(ico('coins')+' Cobrado'):(ico('coins')+' Cobrar'))+'</button>'+
         '</div>'+
         // Km, fianza y cobros: líneas mono finas
@@ -11540,7 +11541,7 @@ function genOwnerReport(ownerId){
         <div class="spec c3 ow-s">
           <div>Ingresos<b class="cl-in">${fmtE(d.tI)}</b></div>
           <div>Gastos desc.<b class="ow-neg">${fmtE(d.tE)}</b></div>
-          <div>Beneficio<b class="${d.tP>=0?'c-ok':'ow-neg'}">${fmtE(d.tP)}</b></div>
+          <div>Beneficio<b class="${d.tP>0?'c-ok':d.tP<0?'ow-neg':''}">${fmtE(d.tP)}</b></div>
         </div>
         <div class="al-l">
           <div class="al-li"><span>Comisión DEIROS (${d.comm}%)<small>${d.net53?`(${fmtE(d.tI)} facturado − ${fmtE(d.tE)} gastos 5.3) × ${d.comm}%`:`${fmtE(d.tI)} facturado × ${d.comm}%`}</small></span><b>${fmtE(d.commAmt)}</b></div>
@@ -11702,7 +11703,7 @@ function buildFlotaRightPanel(){
     </div>
     <div style="background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:16px">
       <div class="sec" style="margin-bottom:14px">RESUMEN FLOTA</div>
-      ${[['Ingresos totales',fmtF(totalI),'var(--green)'],['Gastos totales',fmtF(totalE),'var(--text2)'],['Beneficio',fmtF(totalI-totalE),(totalI-totalE)>=0?'var(--color-ok)':'var(--red)'],['Alquileres',totalBk,'var(--amber)'],['Días ocupados',totalDays,'var(--blue)']].map(([l,v,clr])=>`
+      ${[['Ingresos totales',fmtF(totalI),'var(--green)'],['Gastos totales',fmtF(totalE),'var(--text2)'],['Beneficio',fmtF(totalI-totalE),(totalI-totalE)>0?'var(--color-ok)':(totalI-totalE)<0?'var(--red)':'var(--text)'],['Alquileres',totalBk,'var(--amber)'],['Días ocupados',totalDays,'var(--blue)']].map(([l,v,clr])=>`
       <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)">
         <span style="font-size:13px;color:var(--text2)">${l}</span>
         <span style="font-family:var(--mono);font-size:16px;font-weight:700;color:${safeColor(clr)}">${v}</span>
@@ -11718,7 +11719,7 @@ function buildFlotaRightPanel(){
         </div>
         <div style="text-align:right;flex-shrink:0">
           <div style="font-family:var(--mono);font-size:14px;font-weight:700;color:var(--green)">${fmt(vI)}</div>
-          <div style="font-family:var(--mono);font-size:11px;color:${vP>=0?'var(--color-ok)':'var(--red)'};margin-top:2px">${vP>=0?'+':''}${fmt(vP)}</div>
+          <div style="font-family:var(--mono);font-size:11px;color:${vP>0?'var(--color-ok)':vP<0?'var(--red)':'var(--text2)'};margin-top:2px">${vP>=0?'+':''}${fmt(vP)}</div>
         </div>
       </div>`}).join('')}
     </div>
@@ -12318,7 +12319,7 @@ function renderBiz(el){
           const _all=_getBizEntries();
           const allI=_all.filter(e=>e.type==='income'&&!_isDepositInc(e)).reduce((s,e)=>s+(Number(e.amount)||0),0);
           const allE=_all.filter(e=>e.type==='expense').reduce((s,e)=>s+(Number(e.amount)||0),0);
-          const items=[['Ingresos totales',allI,'var(--green)'],['Gastos totales',allE,'var(--text2)'],['Beneficio',allI-allE,(allI-allE)>=0?'var(--color-ok)':'var(--red)']];
+          const items=[['Ingresos totales',allI,'var(--green)'],['Gastos totales',allE,'var(--text2)'],['Beneficio',allI-allE,(allI-allE)>0?'var(--color-ok)':(allI-allE)<0?'var(--red)':'var(--text)']];
           return items.map(([l,v,clr])=>'<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)"><span style="font-size:13px;color:var(--text2)">'+l+'</span><span style="font-family:var(--mono);font-size:16px;font-weight:700;color:'+safeColor(clr)+'">'+fmtF(v)+'</span></div>').join('');
         })()}
       </div>
@@ -12681,7 +12682,7 @@ function renderArchiveBody(){
       <div class="spec c3 ow-s">
         <div>Ingresos<b class="cl-in">${fmt(vI)}</b></div>
         <div>Gastos<b class="ow-neg">${fmt(vE)}</b></div>
-        <div>Beneficio<b class="${vP>=0?'c-ok':'ow-neg'}">${fmt(vP)}</b></div>
+        <div>Beneficio<b class="${vP>0?'c-ok':vP<0?'ow-neg':''}">${fmt(vP)}</b></div>
       </div>
       <div class="ar-a">
         <button class="btn-sec" onclick="openV('${escJs(v.id)}')">${ico('eye')} Ver datos</button>
@@ -12954,7 +12955,7 @@ function buildMonthlyChart(v){
     commRow=`<div class="d-card s fl-cm">
       <span class="q">Comisión · ${esc(mLabel)}</span>
       <div class="spec c3 fl-c3"><div>${_ms.net53?'Fact. − gastos':'Facturado'}<b class="ok">${fmtF(_ms.base)}</b></div><div>Comisión<b>${comm}%</b></div><div>Al negocio<b>${fmtF(mComm)}</b></div></div>
-      <div class="fl-own"><span>Queda para el propietario</span><b style="color:${mOwner>=0?'var(--color-ok)':'var(--red)'}">${fmtF(mOwner)}</b></div>
+      <div class="fl-own"><span>Queda para el propietario</span><b style="color:${mOwner>0?'var(--color-ok)':mOwner<0?'var(--red)':'var(--text)'}">${fmtF(mOwner)}</b></div>
     </div>`;
   }
   // #137 Por cobrar de este coche: el mismo cálculo que el Inicio (_porCobrar: sin futuros ni Amovens/Getaround, restando lo recibido); al tocarlo, la lista
@@ -13076,10 +13077,10 @@ function genReport(vId){
       ${isM?`<div class="d-card rp-lq">
         <div class="d-ch"><span class="q ac">Liquidación comisión</span><span class="chip no-dot">${comm}%</span></div>
         <div class="al-l">
-          <div class="al-li"><span>Beneficio neto</span><b class="${tP>=0?'c-ok':'ow-neg'}">${fmtE(tP)}</b></div>
+          <div class="al-li"><span>Beneficio neto</span><b class="${tP>0?'c-ok':tP<0?'ow-neg':''}">${fmtE(tP)}</b></div>
           <div class="al-li"><span>Comisión DEIROS (${comm}% de ${fmtE(commBase)}${_st.net53?' = facturado − gastos 5.3':' facturado'})</span><b>${fmtE(commAmt)}</b></div>
         </div>
-        <div class="d-kv rp-own"><span>Queda para el propietario</span><b class="${toOwnerM>=0?'c-ok':'ow-neg'}">${fmtE(toOwnerM)}</b></div>
+        <div class="d-kv rp-own"><span>Queda para el propietario</span><b class="${toOwnerM>0?'c-ok':toOwnerM<0?'ow-neg':''}">${fmtE(toOwnerM)}</b></div>
       </div>`:''}
       ${!isM&&v.purchase_price?(()=>{
         const pp=Number(v.purchase_price);
@@ -13098,7 +13099,7 @@ function genReport(vId){
           <div class="d-ch"><span class="q ac">Retorno de la inversión</span><span class="q">ROI</span></div>
           <div class="spec rp-sp">
             <div>Precio compra<b>${fmtE(pp)}</b></div>
-            <div>Beneficio acumulado<b class="${allP>=0?'c-ok':'ow-neg'}">${fmtE(allP)}</b></div>
+            <div>Beneficio acumulado<b class="${allP>0?'c-ok':allP<0?'ow-neg':''}">${fmtE(allP)}</b></div>
           </div>
           <div class="d-kpi rp-k"><div><b style="color:${roiClr}">${roi.toFixed(1)}%</b><span>ROI real</span></div><div><b>${fmtE(Math.abs(remaining))}</b><span>${remaining>0?'Por recuperar':'Beneficio extra'}</span></div><div><b>${mthsToBreak?mthsToBreak+'m':'—'}</b><span>Break-even</span></div></div>
           <div><div class="d-bar rp-bar2"><i style="width:${Math.min(100,Math.max(0,roi))}%;background:${roiClr}"></i></div>
