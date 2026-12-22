@@ -52,7 +52,7 @@ with H.playwright() as p:
     pg.click('#PC .sx-eye');t=pg.evaluate(TXT,'PC');e=eye(pg,'#PC .sx-eye')
     chk(all(x in t for x in REAL_C) and not sin(t,MASK_C),'Ficha del cliente: el ojo muestra los datos reales',t[:300])
     chk(e['p']=='true' and e['l']=='Ocultar datos personales','Ficha del cliente: ojo pulsado (aria-pressed y etiqueta)',e)
-    chk(e['c']=='rgb(255, 215, 0)','Ficha del cliente: ojo en dorado mientras se ven (oscuro)',e['c'])
+    chk(e['c']=='rgb(247, 245, 235)','Ficha del cliente: ojo en tinta (lino) mientras se ven',e['c'])
     shot(pg,'02_cliente_visible.png')
     pg.click('#PC .sx-eye');h=pg.evaluate(HTML,'PC')
     chk(not sin(h,REAL_C) and all(x in pg.evaluate(TXT,'PC') for x in MASK_C),'Ficha del cliente: otra vez el ojo → oculto')
@@ -153,11 +153,11 @@ with H.playwright() as p:
     chk('00000001R' in bo and 'ES9121000418450200051332' in bo and '•' not in bo,'Copia v4: con los datos reales, sin máscaras')
     ctx.close()
 
-    # ── Tema claro ──
+    # ── Preferencia «claro» guardada: se ignora (un solo tema) ──
     ctx,pg=H.open_app(br,data=D,theme='light')
     pg.evaluate("()=>{nav('clients');_clientDetail='c1';renderClientDetail(document.getElementById('PC'));}")
-    chk(not sin(pg.evaluate(HTML,'PC'),REAL_C),'Claro: ficha del cliente oculta')
+    chk(not sin(pg.evaluate(HTML,'PC'),REAL_C),'Preferencia «claro»: ficha del cliente oculta')
     pg.click('#PC .sx-eye');e=eye(pg,'#PC .sx-eye')
-    chk(e['c']=='rgb(106, 13, 173)','Claro: ojo morado mientras se ven',e['c'])
+    chk(e['c']=='rgb(247, 245, 235)','Preferencia «claro»: se ignora; el ojo, igual que siempre (tinta lino) mientras se ven',e['c'])
     ctx.close();br.close()
 H.fin()

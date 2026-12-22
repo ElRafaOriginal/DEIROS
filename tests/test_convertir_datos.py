@@ -207,7 +207,7 @@ with H.playwright() as p:
         chk(s and s['visible'],f'{tag}: el diálogo es visible',s)
         chk(s and s['ok']>=44 and s['cancel']>=44,f'{tag}: botones de al menos 44 px',s)
         chk(s and not s['overflow'],f'{tag}: el diálogo no se sale de la pantalla',s)
-        chk(s and s['theme']==theme and s['w']==w,f'{tag}: tema y ancho correctos',s)
+        chk(s and s['theme']=='dark' and s['w']==w,f'{tag}: un solo tema (la preferencia «claro» guardada se ignora) y ancho correcto',s)
         chk(s and 'birthdate' in s['fields'],f'{tag}: pide la fecha de nacimiento',s)
         # contraste básico: el texto y el fondo del diálogo no son el mismo
         col=J("""()=>{

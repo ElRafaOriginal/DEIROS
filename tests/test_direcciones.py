@@ -153,10 +153,10 @@ with H.playwright() as p:
     J("openMgmtContractForm(%s)"%json.dumps(oid));W(500)
     chk(J("document.getElementById('mgOwnerDir').value")=='Calle Sol, 1, 28013 Madrid','Contrato de gestión: «Domicilio del propietario» sale de OW[].address')
     J("closeSheet()");W(300)
-    # ── 8. Tema claro: la lista usa los colores del tema ──
+    # ── 8. Paleta deiros.net (app oscura): la lista de sugerencias en superficie 2 y texto lino (la clase «light» antigua ya no cambia nada) ──
     J("document.documentElement.classList.add('light');openV('v5');openNewRental()");W(400)
     pg.locator('#rDelP').press_sequentially('calle mayor',delay=10);W(900)
     bg=J("(()=>{const b=document.querySelector('.adr-l');return b?[getComputedStyle(b).backgroundColor,getComputedStyle(b.querySelector('.adr-o b')).color]:null})()")
-    chk(bg and bg[0]!='rgb(20, 20, 20)' and bg[1]!='rgb(255, 255, 255)','Tema claro: fondo y texto claros de la lista (no los del oscuro)',bg)
+    chk(bg and bg[0]=='rgb(35, 40, 45)' and bg[1]=='rgb(247, 245, 235)','Lista de sugerencias: fondo superficie 2 (#23282D) y texto lino',bg)
     br.close()
 H.fin()
