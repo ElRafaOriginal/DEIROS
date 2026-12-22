@@ -4764,7 +4764,7 @@ function openPendingDeposits(filter){
   rows.sort((x,y)=>String(x.b.endDate||'').localeCompare(String(y.b.endDate||'')));
   const LBL={pending:'Pendiente',returned:'Devuelta',retained:'Retenida',partial:'Retenida en parte'};
   // Estado como chip con punto (antes texto de color; «en parte» en naranja fuera de paleta)
-  const CHIP={pending:'chip-amber',returned:'chip-green',retained:'chip-red',partial:'chip-red'};
+  const CHIP={pending:'chip-amber',returned:'chip-green',retained:'chip-gray',partial:'chip-amber'};
   const pill=(k,t)=>'<button type="button" onclick="openPendingDeposits(\''+k+'\')" aria-pressed="'+(filter===k)+'">'+t+'</button>';
   let h=('<div class="stitle">'+ico('lock')+' Fianzas</div><div class="ssub">Fianzas de los alquileres, por fecha de devolución</div>')
     +'<div class="d-seg" role="group" aria-label="Filtro">'+pill('pending','Pendientes')+pill('retained','Retenidas')+pill('all','Todas')+'</div>';
@@ -9063,7 +9063,7 @@ function showBooking(k,_overrideId){
         ${_hasFianza?(()=>{
           const _st=_fianzaStatus(b);
           const _L={pending:'Pendiente',returned:'Devuelta',retained:'Retenida',partial:'Retenida en parte'}[_st];
-          const _C={pending:'chip-amber',returned:'chip-green',retained:'chip-red',partial:'chip-amber'}[_st];
+          const _C={pending:'chip-amber',returned:'chip-green',retained:'chip-gray',partial:'chip-amber'}[_st];
           const _id=escJs(b.id);
           return `<div class="al-fz">
             <div class="al-fzs"><span class="q">Fianza reembolsable</span><span class="chip ${_C}">${_L}</span></div>
@@ -13070,7 +13070,7 @@ function genReport(vId){
         const allE=allFins.filter(e=>e.type==='expense').reduce((s,e)=>s+(Number(e.amount)||0),0);
         const allP=allI-allE;
         const roi=allP/pp*100;
-        const roiClr=roi>=100?'var(--green)':roi>=50?'var(--amber)':'var(--text2)';
+        const roiClr=roi>=100?'var(--green)':roi>=50?'var(--amber)':roi<0?'var(--red)':'var(--text2)';
         const remaining=pp-allP;
         const mthsActive=new Set(allFins.map(e=>e.date.slice(0,7))).size||1;
         const monthlyAvg=allP/mthsActive;
@@ -13643,7 +13643,7 @@ function _fxStamp(c,t){
   const x=c.getContext('2d'),k=Math.max(c.width,c.height)/1280,fs=Math.max(12,Math.round(24*k)),p=Math.round(14*k);
   x.font='700 '+fs+'px "JetBrains Mono",monospace';const w=x.measureText(t).width;
   x.fillStyle='rgba(17,20,23,.6)';x.fillRect(c.width-w-p*2,c.height-fs-p*1.6,w+p*2,fs+p*1.6);
-  x.fillStyle='#F5CC02';x.textBaseline='middle';x.fillText(t,c.width-w-p,c.height-(fs+p*1.6)/2);
+  x.fillStyle='#F7F5EB';x.textBaseline='middle';x.fillText(t,c.width-w-p,c.height-(fs+p*1.6)/2);
 }
 function _fxStampTxt(d,fase,plate){return fmtDMY(ymd(d))+' '+_fxHM(d.toISOString())+' · '+(fase==='entrega'?'ENTREGA':'DEVOLUCIÓN')+(plate?' · '+String(plate).replace(/\s/g,'').toUpperCase():'');}
 // Memoria y pantalla (fallo del 09/12/2026): JPEG con toBlob (se codifica fuera del hilo principal; mismos bytes que toDataURL), la foto decodificada
