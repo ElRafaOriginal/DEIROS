@@ -125,11 +125,11 @@ with H.playwright() as p:
     chk(sw<=390,'Nada se sale a 390 px en modo oscuro (salvo la fila de tipos, que se desliza como siempre)',sw)
     if H.CAPTURAS:pg.screenshot(path=os.path.join(H.CAPTURAS,'analitica-oscuro.png'),full_page=True)
     ctx.close()
-    # ── 12. Modo claro ──
+    # ── 12. Preferencia «claro» guardada: se ignora (un solo tema) ──
     ctx,pg=H.open_app(br,theme='light',tag='claro')
     pg.evaluate(SCEN);pg.evaluate("setAnalyticsPeriod('mes')");pg.wait_for_timeout(300)
     pg.evaluate("document.querySelectorAll('details.an-acc').forEach(d=>d.open=true)")
     sw=pg.evaluate("Math.max(document.documentElement.scrollWidth,...[...document.querySelectorAll('.an *')].filter(e=>!e.closest('.d-pills')).map(e=>Math.ceil(e.getBoundingClientRect().right)))")
-    chk(sw<=390 and 'Beneficio neto' in pg.evaluate("document.querySelector('.an-hero').textContent"),'Modo claro: misma pantalla y nada se sale',sw)
+    chk(sw<=390 and 'Beneficio neto' in pg.evaluate("document.querySelector('.an-hero').textContent"),'Preferencia «claro»: misma pantalla y nada se sale',sw)
     ctx.close();br.close()
 H.fin()

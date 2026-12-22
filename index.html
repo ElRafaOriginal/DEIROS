@@ -9,16 +9,16 @@
      los precios de carburante (raw.githubusercontent.com, rama datos-carburantes). Si cambia una versión o una URL, cámbiala también aquí. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://www.gstatic.com/firebasejs/10.7.1/ https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://*.googleapis.com wss://*.googleapis.com https://www.gstatic.com https://waygo-fleet.firebaseapp.com https://raw.githubusercontent.com/ElRafaOriginal/DEIROS/datos-carburantes/ https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ https://www.cartociudad.es/geocoder/api/geocoder/ https://photon.komoot.io/api/ https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self' blob:; frame-src 'self' https://waygo-fleet.firebaseapp.com; manifest-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
-<meta name="theme-color" content="#0D0D0D"/>
+<meta name="theme-color" content="#111417"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="apple-mobile-web-app-title" content="DEIROS"/>
-<link rel="manifest" href="manifest.json?v=2"/>
-<link rel="apple-touch-icon" sizes="180x180" href="apple_touch_icon_180.png?v=2"/>
-<link rel="icon" type="image/png" sizes="32x32" href="favicon_32.png?v=2"/>
-<link rel="icon" type="image/png" sizes="16x16" href="favicon_16.png?v=2"/>
-<link rel="icon" href="favicon.ico?v=2" sizes="16x16 32x32 48x48"/>
+<link rel="manifest" href="manifest.json?v=3"/>
+<link rel="apple-touch-icon" sizes="180x180" href="apple_touch_icon_180.png?v=3"/>
+<link rel="icon" type="image/png" sizes="32x32" href="favicon_32.png?v=3"/>
+<link rel="icon" type="image/png" sizes="16x16" href="favicon_16.png?v=3"/>
+<link rel="icon" href="favicon.ico?v=3" sizes="16x16 32x32 48x48"/>
 <title>DEIROS Fleet</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"/>
@@ -26,46 +26,53 @@
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
 :root{
-  /* DARK THEME (default) */
-  /* Paleta DEIROS: #0D0D0D #141414 #1C1C1C · morado #6A0DAD #8B1FD4 · dorado #FFD700 #D4A800 · #FFFFFF #AAAAAA */
-  --bg:#0D0D0D;--bg2:#141414;--bg3:#1C1C1C;--bg4:#262626;
-  /* --amber es el acento de la interfaz: dorado en oscuro (texto negro encima), morado en claro (texto blanco) */
-  --amber:#FFD700;--green:#10B981;--red:#F87171;--blue:#60A5FA;--purple:#AAAAAA;--on-amber:#0D0D0D;--on-green:#000;--danger-text:#F87171;
-  --acc-s:rgba(255,215,0,.08);--acc-m:rgba(255,215,0,.13);--acc-b:rgba(255,215,0,.25);--acc-sh:rgba(255,215,0,.3);
-  --c-own:#FFD700;--c-man:#2DD4BF;
-  --plat-amovens:#FB7AAC;--plat-getaround:#8B5CF6;--plat-sinapp:#10B981;--plat-otra:#AAAAAA;
-  --text:#FFFFFF;--text2:#AAAAAA;--text3:#AAAAAA;
-  --border:#262626;--border2:#333333;
-  --r-card:24px;--r-sheet:28px;--r-pill:999px;--r-in:14px;
+  /* Paleta deiros.net (22/12/2026). Un solo tema, oscuro: fondo grafito, tarjetas y hojas en superficie, texto lino y amarillo SOLO en la acción principal.
+     Las variables de siempre (--bg, --text, --amber…) salen de los tokens --color-*. */
+  --c-grafito:#111417;--c-lino:#F7F5EB;--c-ambar:#F5CC02;
+  --color-bg:var(--c-grafito);--color-surface:#1A1E22;--color-surface-2:#23282D;
+  --color-ink:var(--c-lino);--color-ink-2:#B4B2A9;--color-line:rgba(247,245,235,.14);--color-line-2:rgba(247,245,235,.26);
+  --color-accent:var(--c-ambar);--color-accent-h:#E6BE00;--color-on-accent:var(--c-grafito);
+  /* Lino como superficie: definido por si hiciera falta algo claro (hoy no se usa: la app es oscura) */
+  --color-paper:var(--c-lino);--color-paper-2:#ECE9DD;--color-paper-card:#FFFDF6;--color-paper-ink:var(--c-grafito);--color-paper-ink-2:#4B5056;
+  --color-paper-line:rgba(17,20,23,.14);--color-paper-line-2:rgba(17,20,23,.26);
+  /* Rojo apagado (errores, deudas, pérdidas, borrar): #DD7A70 sobre oscuro (6,2:1 en grafito, 5,0:1 en superficie 2); #A63D33 por si hubiera algo claro (5,8:1 en lino) */
+  --color-danger:#DD7A70;--color-paper-danger:#A63D33;
+  --r-card:12px;--r-sheet:12px;--r-pill:999px;--r-in:8px;
   --radius:var(--r-card);--rsm:var(--r-in);
   --font:'Syne',sans-serif;--mono:'JetBrains Mono',monospace;
   --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);
-  /* Rediseño deiros.net: tokens compartidos (el acento sigue siendo --amber) */
-  --amber-h:#D4A800;
   --display:'Doto','JetBrains Mono',monospace;--fw-title:800;--ls-title:-.035em;
-  --lbl-size:12px;--lbl-ls:.08em;--lbl-col:var(--text2);
-  --glass:rgba(13,13,13,.72);--glass-blur:16px;
-  --dot-col:rgba(255,255,255,.07);--dots-size:14px;--dots:radial-gradient(circle,var(--dot-col) 1.2px,transparent 1.3px);
+  --lbl-size:12px;--lbl-ls:.08em;
+  --glass-blur:16px;--dots-size:14px;
   --ease:cubic-bezier(.16,1,.3,1);--t-in:.9s;--stagger:85ms;--y-in:24px;
   --ico-stroke:1.5;--tap:48px;
-  --ok-s:rgba(16,185,129,.1);--ok-b:rgba(16,185,129,.4);--err-s:rgba(248,113,113,.1);--err-b:rgba(248,113,113,.4);--info-s:rgba(96,165,250,.1);--info-b:rgba(96,165,250,.4);
 }
-/* LIGHT THEME */
-:root.light{
-  --bg:#F5F7FA;--bg2:#FFFFFF;--bg3:#EEF1F6;--bg4:#E2E7EF;
-  --amber:#6A0DAD;--green:#047857;--red:#B91C1C;--blue:#1D4ED8;--purple:#6A0DAD;--on-amber:#FFFFFF;--on-green:#FFFFFF;--danger-text:#B91C1C;
-  --acc-s:rgba(106,13,173,.06);--acc-m:rgba(106,13,173,.1);--acc-b:rgba(106,13,173,.25);--acc-sh:rgba(106,13,173,.3);
-  --c-own:#6A0DAD;--c-man:#0F766E;
-  --text:#0D0D0D;--text2:#334155;--text3:#556275;
-  --border:#DDE3ED;--border2:#C8D2E0;
-  --amber-h:#8B1FD4;--glass:rgba(245,247,250,.72);--dot-col:rgba(0,0,0,.08);
-  --ok-s:rgba(4,120,87,.08);--ok-b:rgba(4,120,87,.35);--err-s:rgba(185,28,28,.08);--err-b:rgba(185,28,28,.35);--info-s:rgba(29,78,216,.08);--info-b:rgba(29,78,216,.35);
+/* App oscura (Rafael, 22/12/2026: sin superficies lino; el lino solo como texto, iconos y cifras). Tarjetas, fichas, hojas, formularios, tablas y diálogos
+   en superficie (#1A1E22); una tarjeta dentro de otra superficie (o una lista desplegable) pasa a superficie 2 (#23282D) */
+:is(.sheet,.d-dlg>div,.d-card,.dh-card,.vk,.vg,.ck,.sbox,.bcard,.rcard,.arc-card,.fx-pre) :is(.d-card,.dh-card,.vk,.vg,.ck,.sbox,.bcard,.rcard,.arc-card,.fx-pre,.adr-l){--color-surface:var(--color-surface-2);}
+/* Variables de siempre a partir de los tokens: se repiten en esas tarjetas interiores para que se recalculen allí. Estados neutros (cobrado, plataformas,
+   propio/gestión, calendario, avisos): tinta y tinta 2 con su icono y texto; el rojo, solo para errores, deudas y borrar. --amber ya no es amarillo:
+   es el «resaltado» neutro (tinta); el amarillo va solo en la acción principal (--color-accent, al final de la hoja de estilos) */
+:root,.d-card,.dh-card,.vk,.vg,.ck,.sbox,.bcard,.rcard,.arc-card,.fx-pre,.adr-l{
+  --bg:var(--color-bg);--bg2:var(--color-surface);--bg3:var(--color-surface-2);--bg4:var(--color-line-2);
+  --text:var(--color-ink);--text2:var(--color-ink-2);--text3:var(--color-ink-2);--lbl-col:var(--color-ink-2);
+  --border:var(--color-line);--border2:var(--color-line-2);
+  --amber:var(--color-ink);--on-amber:var(--color-bg);--amber-h:var(--color-ink);
+  --green:var(--color-ink);--on-green:var(--color-bg);--blue:var(--color-ink-2);--purple:var(--color-ink-2);
+  --red:var(--color-danger);--danger-text:var(--color-danger);
+  --acc-s:color-mix(in srgb,var(--color-ink) 6%,transparent);--acc-m:color-mix(in srgb,var(--color-ink) 10%,transparent);
+  --acc-b:color-mix(in srgb,var(--color-ink) 45%,transparent);--acc-sh:rgba(0,0,0,.35);
+  --ok-s:var(--acc-s);--ok-b:var(--color-line-2);--info-s:var(--acc-s);--info-b:var(--color-line-2);
+  --err-s:color-mix(in srgb,var(--color-danger) 10%,transparent);--err-b:color-mix(in srgb,var(--color-danger) 55%,transparent);
+  --st-3:color-mix(in srgb,var(--color-ink-2) 50%,var(--color-bg));
+  --c-own:var(--color-ink);--c-man:var(--color-ink-2);
+  --plat-sinapp:var(--color-ink);--plat-amovens:var(--color-ink-2);--plat-getaround:var(--st-3);--plat-otra:color-mix(in srgb,var(--color-ink-2) 25%,var(--color-bg));
+  --glass:color-mix(in srgb,var(--color-bg) 86%,transparent);
+  --dot-col:color-mix(in srgb,var(--color-ink) 7%,transparent);--dots:radial-gradient(circle,var(--dot-col) 1.2px,transparent 1.3px);
 }
-/* Logo: blanco en oscuro, en color en claro */
-.logo-osc,.logo-cla{display:block;height:auto;max-width:100%;}
-.logo-cla{display:none;}
-:root.light .logo-osc{display:none;}
-:root.light .logo-cla{display:block;}
+:root{color-scheme:dark;}
+/* Logo: isotipo amarillo + «DEIROS» lino sobre grafito */
+.logo-osc{display:block;height:auto;max-width:100%;}
 /* Smooth theme transitions */
 *{transition:background-color 0.2s ease,border-color 0.2s ease,color 0.15s ease;}
 /* But NOT for animations, transforms, or specific interactive elements */
@@ -219,7 +226,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
 .fab{position:fixed;right:16px;bottom:calc(82px + var(--sb));width:56px;height:56px;background:var(--amber);color:var(--on-amber);border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:26px;box-shadow:0 4px 20px var(--acc-sh);cursor:pointer;z-index:100;transition:transform 0.15s;will-change:transform;}
 .fab:active{transform:scale(0.92);}
 /* SHEET */
-.ov{position:fixed;inset:0;background:#000c;z-index:500;opacity:0;transition:opacity 0.25s;pointer-events:none;}
+.ov{position:fixed;inset:0;background:rgba(17,20,23,.82);z-index:500;opacity:0;transition:opacity 0.25s;pointer-events:none;}
 .ov.open{opacity:1;pointer-events:all;}
 .sheet{position:fixed;bottom:var(--kb,0px);left:0;right:0;z-index:501;background:var(--bg2);border-radius:var(--r-sheet) var(--r-sheet) 0 0;border:1px solid var(--border2);border-bottom:0;padding:0 16px calc(28px + var(--sb));max-height:calc(94dvh - var(--kb,0px));overflow-y:auto;overscroll-behavior:contain;transform:translateY(100%);transition:transform 0.3s cubic-bezier(0.32,0.72,0,1);will-change:transform;}
 .sheet.open{transform:translateY(0);}
@@ -227,7 +234,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);fon
 .stitle{font-size:var(--fs-h3);font-weight:700;letter-spacing:-.02em;line-height:1.1;margin-bottom:6px;}
 .ssub{font-size:13px;color:var(--text2);margin-bottom:20px;}
 /* INPUTS */
-input,select{font-family:var(--font);font-size:16px;background:transparent;border:1px solid var(--border2);border-radius:var(--r-in);color:var(--text);padding:12px 14px;width:100%;outline:none;-webkit-appearance:none;appearance:none;color-scheme:dark;}.light input,.light select{color-scheme:light;}
+input,select{font-family:var(--font);font-size:16px;background:transparent;border:1px solid var(--border2);border-radius:var(--r-in);color:var(--text);padding:12px 14px;width:100%;outline:none;-webkit-appearance:none;appearance:none;color-scheme:dark;}
 input:focus,select:focus{border-color:var(--amber);}
 input[type=checkbox]{width:24px;height:24px;min-width:24px;padding:0!important;margin:0;-webkit-appearance:checkbox;appearance:auto;accent-color:var(--amber);flex-shrink:0;cursor:pointer;}
 select option{background:var(--bg);}
@@ -288,12 +295,8 @@ select option{background:var(--bg);}
 .plat-opts{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:18px;}
 .plat-opt{border-radius:10px;border:2px solid var(--border2);padding:14px 8px;text-align:center;cursor:pointer;transition:all 0.2s;}
 .plat-opt.sel{border-color:var(--amber);background:var(--acc-s);}
-.plat-amovens{background:#FB7AAC20;color:#F9A8D4;border:1px solid #FB7AAC40;}
-.plat-getaround{background:rgba(139,31,212,.25);color:#FFFFFF;border:1px solid rgba(139,31,212,.5);}
-.plat-sinapp{background:#10B98120;color:var(--green);border:1px solid #10B98140;}
-:root.light .plat-amovens{color:#BE185D;}
-:root.light .plat-sinapp{color:#065F46;}
-:root.light .plat-getaround{background:rgba(106,13,173,.08);color:#6A0DAD;border-color:rgba(106,13,173,.3);}
+/* Plataformas: neutras (el nombre y el icono las distinguen) */
+.plat-amovens,.plat-getaround,.plat-sinapp{background:transparent;color:var(--text);border:1px solid var(--border2);}
 .pb{font-size:10px;font-weight:700;padding:3px 8px;border-radius:20px;letter-spacing:0.3px;white-space:nowrap;}
 /* BOOKING */
 .bcard{background:var(--bg3);border:1px solid var(--border2);border-radius:var(--r-card);padding:16px;margin-bottom:10px;}
@@ -370,18 +373,6 @@ select option{background:var(--bg);}
 @keyframes su{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
 .anim{animation:su 0.22s var(--ease) forwards;}
 
-  /* Light mode specific overrides */
-  :root.light .topbar{background:var(--bg);}
-  :root.light .bnav{background:var(--bg2);}
-  :root.light #deskSidebar{background:var(--bg2);}
-  :root.light #deskTopbar{background:var(--bg2);}
-  :root.light .page{background:var(--bg);}
-  :root.light .sheet{background:var(--bg2);}
-  :root.light #loadingScreen,
-  :root.light #loginScreen{background:var(--bg);}
-  :root.light .tt{color:var(--amber);}
-  :root.light input{color-scheme:light;}
-  :root.light select{color-scheme:light;}
 /* ── STATUS CHIPS ── */
 .chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:var(--r-pill);border:1px solid var(--border2);color:var(--text2);background:transparent;font-family:var(--mono);font-size:var(--fs-min);font-weight:500;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;}
 .chip-green{background:transparent;color:var(--green);border:1px solid var(--ok-b);}
@@ -463,13 +454,13 @@ select option{background:var(--bg);}
 .enter>*:nth-child(n+8){animation-delay:calc(var(--stagger)*7);}
 @media (prefers-reduced-motion:reduce){.enter>*{animation:none!important;}}
 /* ══ Barras: superior de cristal (rgba .72 + blur 16 + línea 1 px) e inferior en UNA píldora flotante con el botón dorado contextual ══ */
-:root .topbar,:root.light .topbar{background:var(--glass);backdrop-filter:blur(var(--glass-blur));-webkit-backdrop-filter:blur(var(--glass-blur));border-bottom:1px solid var(--border);}
-:root .tt,:root.light .tt{font-size:22px;font-weight:800;letter-spacing:-.035em;line-height:1;color:var(--text);}
+:root .topbar{background:var(--glass);backdrop-filter:blur(var(--glass-blur));-webkit-backdrop-filter:blur(var(--glass-blur));border-bottom:1px solid var(--border);}
+:root .tt{font-size:22px;font-weight:800;letter-spacing:-.035em;line-height:1;color:var(--text);}
 .ts{font-family:var(--mono);font-size:11px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--text2);margin-top:6px;}
 .ts::before,.ts::after{content:'"';}
 #hamburgerBtn .hbar{height:1.5px;border-radius:0;background:var(--text);}
 @media(max-width:767px){
-  :root .bnav,:root.light .bnav{left:12px;right:12px;bottom:calc(12px + var(--sb));padding:6px;gap:4px;align-items:stretch;border-radius:var(--r-pill);background:var(--glass);backdrop-filter:blur(var(--glass-blur));-webkit-backdrop-filter:blur(var(--glass-blur));border:1px solid var(--border2);}
+  :root .bnav{left:12px;right:12px;bottom:calc(12px + var(--sb));padding:6px;gap:4px;align-items:stretch;border-radius:var(--r-pill);background:var(--glass);backdrop-filter:blur(var(--glass-blur));-webkit-backdrop-filter:blur(var(--glass-blur));border:1px solid var(--border2);}
   .ni{flex:1 1 0;min-width:0;min-height:52px;justify-content:center;gap:5px;padding:0;border-radius:var(--r-pill);color:var(--text2);}
   .ni-icon{line-height:0;}
   .ni-lbl{font-family:var(--mono);font-size:9.5px;font-weight:500;letter-spacing:.06em;color:var(--text2);}
@@ -871,8 +862,7 @@ input[type=date],input[type=time],input[type=month],input[type=number],input[typ
 input[type=date],input[type=time],input[type=month]{min-width:0;max-width:100%;}
 input::-webkit-date-and-time-value{text-align:left;}
 input::placeholder,textarea::placeholder{color:var(--text2);opacity:.6;}
-select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23AAAAAA' stroke-width='1.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;background-size:18px;padding-right:40px;}
-:root.light select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23334155' stroke-width='1.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");}
+select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23B4B2A9' stroke-width='1.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;background-size:18px;padding-right:40px;}
 @media(max-width:767px){input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px!important;}}
 /* Chip: siempre con punto (o con su icono) */
 .chip:not(:has(.ico))::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;flex-shrink:0;}
@@ -965,7 +955,7 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
 .d-stat.ok::before{background:var(--green);}
 .d-stat.err{border-color:var(--err-b);}.d-stat.err::before{background:var(--red);}
 /* Diálogo de conflicto con otro dispositivo: hoja centrada con los botones de la app */
-.d-dlg{position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:24px;}
+.d-dlg{position:fixed;inset:0;z-index:3000;background:rgba(17,20,23,.82);display:flex;align-items:center;justify-content:center;padding:24px;}
 .d-dlg>div{width:100%;max-width:400px;background:var(--bg2);border:1px solid var(--border2);border-radius:var(--r-sheet);padding:24px;display:grid;gap:10px;color:var(--text);}
 .d-dlg h3{font-size:var(--fs-h3);font-weight:700;letter-spacing:-.02em;line-height:1.1;}
 .d-dlg p{font-size:14px;line-height:1.55;color:var(--text2);margin-bottom:8px;}
@@ -991,7 +981,7 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
 /* ══ PR C · Barra superior: título en frase en una línea (con «…»), botón atrás redondo en las fichas y logo en el Resumen ══ */
 .topbar{gap:12px;}
 .tb-t{flex:1;min-width:0;}
-:root .tt,:root.light .tt{font-size:var(--fs-bar);letter-spacing:-.03em;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+:root .tt{font-size:var(--fs-bar);letter-spacing:-.03em;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .ts{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .tb-back{display:none;}
 .tb-back .ico{width:20px;height:20px;}
@@ -1007,7 +997,7 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
   }
 }
 /* ══ Menú lateral (D2): panel ancho con iconos y el lenguaje del menú de la web (filas Syne 700 20, línea fina, número mono, grupos en acento) ══ */
-#hamburgerMenu>div{background:rgba(0,0,0,.6)!important;backdrop-filter:blur(4px)!important;-webkit-backdrop-filter:blur(4px)!important;}
+#hamburgerMenu>div{background:rgba(17,20,23,.6)!important;backdrop-filter:blur(4px)!important;-webkit-backdrop-filter:blur(4px)!important;}
 .d-menu{position:fixed;top:0;right:0;bottom:0;z-index:601;width:min(88vw,380px);display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain;background:var(--bg);border-left:1px solid var(--border2);padding:0 20px calc(20px + var(--sb));transition:transform .5s var(--ease);}
 .dm-h{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:calc(60px + var(--st));padding-top:var(--st);border-bottom:1px solid var(--border);margin:0 -20px;padding-left:20px;padding-right:16px;}
 .dm-h img{height:40px;width:auto;margin-left:-12px;}
@@ -1834,7 +1824,7 @@ label.btn-sec.aj-up{width:100%;}
 .ph-t .phk{position:absolute;top:5px;right:5px;width:20px;height:20px;border-radius:50%;background:var(--green);color:var(--on-green);display:flex;align-items:center;justify-content:center;}
 .ph-t .phk.p{background:var(--amber);color:var(--on-amber);}
 .ph-t .phk .ico{width:13px;height:13px;}
-.ph-t .phr{position:absolute;left:5px;bottom:5px;font-family:var(--mono);font-size:10px;color:#fff;background:rgba(0,0,0,.6);padding:1px 5px;border-radius:4px;}
+.ph-t .phr{position:absolute;left:5px;bottom:5px;font-family:var(--mono);font-size:10px;color:var(--c-lino);background:rgba(17,20,23,.72);padding:1px 5px;border-radius:4px;}
 .ph-t .l{display:flex;gap:5px;margin-top:5px;font-family:var(--mono);font-size:10.5px;letter-spacing:.03em;text-transform:uppercase;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .ph-t .l em{font-style:normal;color:var(--amber);}.ph-t.nx .l{color:var(--amber);}.ph-t.dn .l em{color:var(--red);}
 .ph-n{display:-webkit-box;font-size:12px;color:var(--text2);margin-top:2px;line-height:1.3;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical;}
@@ -1886,11 +1876,11 @@ label.btn-sec.aj-up{width:100%;}
 .mt-s img,.mt-s canvas{display:block;width:100%;height:auto;pointer-events:none;-webkit-user-drag:none;}
 .mt-s canvas{position:absolute;inset:0;height:100%;}
 .mt-s canvas[hidden],#mtBx[hidden]{display:none;}
-.mt-b{position:absolute;box-sizing:border-box;border:2px solid var(--amber);border-radius:4px;background:rgba(0,0,0,.12);touch-action:none;cursor:move;}
-.mt-b.on{border-width:3px;box-shadow:0 0 0 2px rgba(0,0,0,.55);}
+.mt-b{position:absolute;box-sizing:border-box;border:2px solid var(--color-accent);border-radius:4px;background:rgba(17,20,23,.12);touch-action:none;cursor:move;}
+.mt-b.on{border-width:3px;box-shadow:0 0 0 2px rgba(17,20,23,.6);}
 .mt-b.d{border-style:dashed;}
 .mt-h{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:nwse-resize;}
-.mt-h::after{content:'';width:18px;height:18px;border-radius:50%;background:var(--amber);border:2px solid var(--bg);box-sizing:border-box;}
+.mt-h::after{content:'';width:18px;height:18px;border-radius:50%;background:var(--color-accent);border:2px solid var(--c-grafito);box-sizing:border-box;}
 .mt-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
 .mt-3 .btn-sec{padding:0 6px;font-size:14px;}
 .mt-3 .btn-sec:disabled{opacity:.45;cursor:default;}
@@ -1934,6 +1924,37 @@ label.btn-sec.aj-up{width:100%;}
 .fx-vn{font-size:14px;line-height:1.45;color:var(--text2);}
 .fx-qn{display:flex;flex-wrap:wrap;gap:6px;}
 .fx-qn button{all:unset;box-sizing:border-box;cursor:pointer;min-height:44px;padding:0 14px;display:inline-flex;align-items:center;border:1px solid var(--border2);border-radius:var(--r-pill);font-family:var(--font);font-size:13px;font-weight:600;color:var(--text2);}
+/* ══ Paleta deiros.net (22/12/2026) · va al final para mandar sobre las reglas anteriores ══ */
+/* 10 %: amarillo SOLO en la acción principal (guardar, crear, confirmar, entrar, «Nuevo alquiler»), con texto e icono grafito */
+.btn,.btn-pri,.desk-btn,.qa-new,.fab,.ni-new{background:var(--color-accent);color:var(--color-on-accent);border-color:var(--color-accent);}
+@media(hover:hover){.btn:hover,.btn-pri:hover,.desk-btn:hover,.qa-new:hover,.ni-new:hover{background:var(--color-accent-h);border-color:var(--color-accent-h);}}
+.btn:disabled,.btn-pri:disabled{opacity:.45;cursor:not-allowed;}
+.fab{box-shadow:0 4px 20px rgba(0,0,0,.35);}
+::selection{background:var(--color-accent);color:var(--color-on-accent);}
+/* Secundarios: transparentes con borde y texto lino */
+.btn-sec,.btn-g,.desk-btn-ghost,.qa-free{background:transparent;color:var(--text);border-color:var(--text);}
+/* Campos: superficie 2 con borde de tinta al 45 % (≥ 3:1 sobre grafito y sobre las superficies) */
+input:not([type=checkbox]):not([type=radio]),select,.ct-ta,.wa-tx{border-color:var(--acc-b);}
+input:not([type=checkbox]):not([type=radio]):focus,select:focus,.ct-ta:focus,.wa-tx:focus{border-color:var(--text);}
+input:not([type=checkbox]):not([type=radio]),select,.ct-ta,.wa-tx{background-color:var(--color-surface-2);}
+input.ex-calc{border-style:dashed;}
+/* Puntos del coche (color guardado propio / gestión): neutros, como la matrícula (plateColor) */
+[style*="background:#8B5CF6" i]{background:var(--c-own)!important;}
+[style*="background:#14B8A6" i]{background:var(--c-man)!important;}
+/* Esquinas: tarjetas y hojas 12 px, campos 8 px (las píldoras siguen redondas: chips, botones y selectores) */
+.d-kv,.al-cx,.ex-dias{border-radius:var(--r-card);}
+.fl-vt button{border-radius:var(--r-in);}
+/* Gastos y comparativas: neutros (tinta 2, con su rótulo o signo). El rojo queda para errores, deudas («falta por cobrar»), pérdidas y borrar */
+.dt-err,.vk-bar i:last-child,.d-bar.err i{background:var(--text2);}
+.nb b.err,.al-mv b.err,.fl-mv>b.err,.fl-ie b.err,.nb-m3 b.err{color:var(--text2);} /* en Analítica, .err es margen o variación negativa: sigue en rojo */
+.d-n.rr-n{color:var(--text);}
+/* Calendario y agenda: «Bloqueado» con el tercer tono neutro (no es un error) */
+.ag-c.ag-b::before,.calcell.b::after{background:var(--st-3);}
+.manpill.mp-b[aria-pressed=true]{border-color:var(--text);color:var(--text);}
+/* Tarjetas resaltadas (resultado del mes, beneficio, «Debe»): borde de tinta al 45 %, no lino puro */
+.d-card.hl,.dh-card.hl,.nb-c{border-color:var(--acc-b);}
+/* Una sola masa amarilla: si la pantalla ya tiene su acción principal, «Nuevo …» de la barra inferior pasa a secundario */
+body:has(#PC :is(.btn-pri,.btn)) .ni-new{background:transparent;color:var(--text);box-shadow:inset 0 0 0 1px var(--text);}
 </style>
 </head>
 <body>
@@ -1941,7 +1962,7 @@ label.btn-sec.aj-up{width:100%;}
 <!-- DESKTOP SIDEBAR (hidden on mobile via CSS) -->
 <div id="deskSidebar" style="display:none">
   <div class="desk-logo">
-    <img class="logo-osc" src="logo_horizontal_blanco_600x180.png" alt="DEIROS" width="150" height="45" style="margin-left:-12px"/><img class="logo-cla" src="logo_horizontal_color_600x180.png" alt="DEIROS" width="150" height="45" style="margin-left:-12px"/>
+    <img class="logo-osc" src="logo_horizontal_amarillo_600x180.png" alt="DEIROS" width="150" height="45" style="margin-left:-12px"/>
     <div class="desk-logo-sub">FLEET MANAGER</div>
   </div>
   <div class="desk-nav">
@@ -1985,7 +2006,6 @@ label.btn-sec.aj-up{width:100%;}
     </div>
   </div>
   <div class="desk-footer">
-    <div class="desk-footer-btn" onclick="toggleTheme()" id="deskThemeBtn"><i data-ico="moon"></i> <span id="deskThemeLbl">Modo claro</span></div>
     <div class="desk-footer-btn" onclick="openNotifSettings()"><i data-ico="bell"></i> <span>Notificaciones</span></div>
     <div class="desk-footer-btn" onclick="openBackup()"><i data-ico="save"></i> <span>Copia de seguridad</span></div>
     <div class="desk-footer-btn" onclick="openReviewSettings()"><i data-ico="star"></i> <span>Reseñas de Google</span></div>
@@ -2009,7 +2029,7 @@ label.btn-sec.aj-up{width:100%;}
 <!-- MOBILE CHROME + MAIN CONTENT (always direct children of #app) -->
 <div class="topbar">
   <button type="button" class="d-ib tb-back" id="TB" onclick="var b=document.querySelector('#PC .back');if(b)b.click()" aria-label="Volver"><i data-ico="arrow-left"></i></button>
-  <img class="logo-osc tb-logo" src="logo_horizontal_blanco_600x180.png" alt="DEIROS" width="133" height="40"/><img class="logo-cla tb-logo" src="logo_horizontal_color_600x180.png" alt="DEIROS" width="133" height="40"/>
+  <img class="logo-osc tb-logo" src="logo_horizontal_amarillo_600x180.png" alt="DEIROS" width="133" height="40"/>
   <div class="tb-t"><div class="tt" id="TT">DEIROS</div><div class="ts" id="TS">FLEET MANAGER</div></div>
   <div style="display:flex;gap:8px;align-items:center">
     <div class="tap44" onclick="toggleHamburger()" id="hamburgerBtn" style="width:44px;height:44px;background:transparent;border:1px solid var(--border2);border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;padding:12px">
@@ -2021,13 +2041,13 @@ label.btn-sec.aj-up{width:100%;}
 </div>
 <!-- HAMBURGER MENU OVERLAY -->
 <div id="hamburgerMenu" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;z-index:600;flex-direction:column">
-  <div onclick="closeHamburger()" style="flex:1;background:#00000060;backdrop-filter:blur(2px)"></div>
+  <div onclick="closeHamburger()" style="flex:1;background:rgba(17,20,23,.38);backdrop-filter:blur(2px)"></div>
 </div>
 <!-- HAMBURGER MENU PANEL -->
 <div id="hamburgerPanel" class="d-menu" style="transform:translateX(100%)">
   <!-- Cabecera: logo y cerrar (redondo, como la barra) -->
   <div class="dm-h">
-    <img class="logo-osc" src="logo_horizontal_blanco_600x180.png" alt="DEIROS" width="133" height="40"/><img class="logo-cla" src="logo_horizontal_color_600x180.png" alt="DEIROS" width="133" height="40"/>
+    <img class="logo-osc" src="logo_horizontal_amarillo_600x180.png" alt="DEIROS" width="133" height="40"/>
     <button type="button" class="d-ib" onclick="closeHamburger()" aria-label="Cerrar menú"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
   <!-- Secciones -->
@@ -2061,19 +2081,16 @@ label.btn-sec.aj-up{width:100%;}
   </div>
   <!-- Ajustes -->
   <span class="q ac">Ajustes</span>
-  <div onclick="closeHamburger();toggleTheme()" class="hmenu-item" data-n="10">
-    <span class="hmenu-icon" id="themeBtn"><i data-ico="moon"></i></span><span class="hmenu-lbl" id="themeLbl">Modo claro</span>
-  </div>
-  <div onclick="closeHamburger();openNotifSettings()" class="hmenu-item" data-n="11">
+  <div onclick="closeHamburger();openNotifSettings()" class="hmenu-item" data-n="10">
     <span class="hmenu-icon"><i data-ico="bell"></i></span><span class="hmenu-lbl">Notificaciones</span>
   </div>
-  <div onclick="closeHamburger();openBackup()" class="hmenu-item" data-n="12">
+  <div onclick="closeHamburger();openBackup()" class="hmenu-item" data-n="11">
     <span class="hmenu-icon"><i data-ico="save"></i></span><span class="hmenu-lbl">Copia de seguridad</span>
   </div>
-  <div onclick="closeHamburger();openReviewSettings()" class="hmenu-item" data-n="13">
+  <div onclick="closeHamburger();openReviewSettings()" class="hmenu-item" data-n="12">
     <span class="hmenu-icon"><i data-ico="star"></i></span><span class="hmenu-lbl">Reseñas de Google</span>
   </div>
-  <div onclick="closeHamburger();openCompanySettings()" class="hmenu-item" data-n="14">
+  <div onclick="closeHamburger();openCompanySettings()" class="hmenu-item" data-n="13">
     <span class="hmenu-icon"><i data-ico="building"></i></span><span class="hmenu-lbl">Empresa</span>
   </div>
   <div onclick="closeHamburger();doLogout()" class="hmenu-item err">
@@ -2095,7 +2112,7 @@ label.btn-sec.aj-up{width:100%;}
 <!-- LOADING SCREEN -->
 <div id="loadingScreen" class="d-gate" style="z-index:2000;display:flex">
   <div class="d-load">
-    <img class="logo-osc lg" src="logo_horizontal_blanco_600x180.png" alt="DEIROS" width="160" height="48"/><img class="logo-cla lg" src="logo_horizontal_color_600x180.png" alt="DEIROS" width="160" height="48"/>
+    <img class="logo-osc lg" src="logo_horizontal_amarillo_600x180.png" alt="DEIROS" width="160" height="48"/>
     <span class="q">Conectando...</span>
   </div>
 </div>
@@ -2103,7 +2120,7 @@ label.btn-sec.aj-up{width:100%;}
 <!-- LOGIN SCREEN -->
 <div id="loginScreen" class="d-gate" style="z-index:1999;display:none">
   <div class="d-gate-in">
-    <img class="logo-osc lg" src="logo_horizontal_blanco_600x180.png" alt="DEIROS" width="160" height="48"/><img class="logo-cla lg" src="logo_horizontal_color_600x180.png" alt="DEIROS" width="160" height="48"/>
+    <img class="logo-osc lg" src="logo_horizontal_amarillo_600x180.png" alt="DEIROS" width="160" height="48"/>
     <span class="q ac">Fleet manager</span>
     <h1>Gestión de <em>alquileres.</em></h1>
     <div class="d-f">
@@ -2358,11 +2375,11 @@ const AN_EXP_SIN_IVA=['Seguro','Seguros generales','Impuesto','Impuestos','Multa
 const AN_INC_SIN_IVA=['Fianza retenida','Penalización cancelación (cliente)','Subvención','Reembolso','Seguro'].map(_catKey);
 const BIZ_INC=['Subvención','Consultoría','Servicio','Comisión','Reembolso','Otros ingresos'];
 const BIZ_EXP=['Oficina','Software','Marketing','Gestoría/Asesoría','Seguros generales','Sueldos','Impuestos','Alquiler local','Teléfono/Internet','Material','Préstamo','Formación','Otros gastos'];
-const PLATS={amovens:{label:'Amovens',icon:'<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#FB7AAC;flex-shrink:0"></span>',cls:'plat-amovens'},getaround:{label:'Getaround',icon:'<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#8B5CF6;flex-shrink:0"></span>',cls:'plat-getaround'},sinapp:{label:'Sin app',icon:ico('handshake'),cls:'plat-sinapp'}};
+const PLATS={amovens:{label:'Amovens',icon:'<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--plat-amovens);flex-shrink:0"></span>',cls:'plat-amovens'},getaround:{label:'Getaround',icon:'<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--plat-getaround);flex-shrink:0"></span>',cls:'plat-getaround'},sinapp:{label:'Sin app',icon:ico('handshake'),cls:'plat-sinapp'}};
 const PLAT_QUICK=['amovens','getaround','sinapp']; // quick chips; custom = free text
 Object.defineProperty(PLATS,'direct',{value:PLATS.sinapp,enumerable:false}); // #136: los alquileres creados desde un presupuesto con 'direct' se muestran como «Sin app» (no enumerable: no sale como botón)
 const _platK=p=>p==='direct'?'sinapp':p; // #136: clave para agrupar y colorear por plataforma ('direct' cuenta como «Sin app»); los datos guardados no cambian
-const MAN_ST={maintenance:{label:'Mantenimiento',color:'#0d1f3c',border:'#3B82F6',text:'#3B82F6'},blocked:{label:'Bloqueado',color:'#2d0d0d',border:'#EF4444',text:'#EF4444'}};
+const MAN_ST={maintenance:{label:'Mantenimiento',color:'var(--bg3)',border:'var(--text2)',text:'var(--text2)'},blocked:{label:'Bloqueado',color:'var(--bg3)',border:'var(--st-3)',text:'var(--st-3)'}};
 const ALERT_FIELDS=[['itv_date','ITV','itv'],['insurance_date','Seguro','shield']]; // [campo, texto, icono]
 
 // ═══════════════════════════════════════════════════════════ CLIENTS
@@ -4333,7 +4350,7 @@ function _retFzHtml(b){
   const st=_fianzaStatus(b),c=_bkCobro(b);
   const rc=(Array.isArray(b.finance)?b.finance:[]).filter(f=>f&&f._returnCharge&&f.type==='income').reduce((s,f)=>s+(Number(f.amount)||0),0);
   window._retFz={bid:b.id,fz:fz,plat:c.plat,old:c.old,rec:c.rec,ep:c.ep,alq0:Math.max(0,Math.round((c.alq-rc)*100)/100),m:st==='pending'?'':'none',mU:0,aU:0,rU:0};
-  const L={pending:['Pendiente','chip-amber','hourglass'],returned:['Devuelta','chip-green','check-circle'],retained:['Retenida','chip-red','lock'],partial:['Retenida en parte','chip-amber','lock']}[st];
+  const L={pending:['Pendiente','chip-amber','hourglass'],returned:['Devuelta','chip-green','check-circle'],retained:['Retenida','chip-gray','lock'],partial:['Retenida en parte','chip-amber','lock']}[st];
   let h='<div class="al-h"><span class="q ac">05</span><h3>Fianza</h3><span class="chip '+L[1]+'">'+ico(L[2])+' '+L[0]+'</span></div>';
   if(st!=='pending')return h+'<p class="rf-n">Ya está cerrada'+(st==='partial'||st==='retained'?' (retenido '+fmtF(b.fianzaRetainedAmount)+')':'')+'. Si hay que cambiarla, se hace en la ficha del alquiler.</p>';
   const pl=!!c.plat,seg=(m,t)=>'<button type="button" data-m="'+m+'" aria-pressed="false" onclick="_retFzMode(this)">'+t+'</button>';
@@ -4786,7 +4803,7 @@ function openPorCobrar(vid){
   let h='<div class="stitle">'+ico('coins')+' Por cobrar</div><div class="ssub">'+(v1?esc(v1.name)+' · ':'')+'Lo que falta del alquiler en los ya empezados o terminados. Sin fianzas ni Amovens/Getaround.</div>';
   if(!P.rows.length)h+='<div class="d-empty fz-e">'+ico('check-circle')+'<h3>Nada por cobrar</h3><p>Los alquileres empezados o terminados están cobrados</p></div>';
   else{
-    h+='<div class="d-tot al-pd"><span class="q">Total · '+P.rows.length+' alquiler'+(P.rows.length!==1?'es':'')+'</span><b style="color:var(--amber)">'+fmtF(P.tot)+'</b></div>';
+    h+='<div class="d-tot al-pd"><span class="q">Total · '+P.rows.length+' alquiler'+(P.rows.length!==1?'es':'')+'</span><b style="color:var(--red)">'+fmtF(P.tot)+'</b></div>';
     if(!vid){const G=new Map();P.rows.forEach(r=>{const cl=CL.find(c=>(c.bookingIds||[]).includes(r.b.id));if(cl)G.set(cl,(G.get(cl)||0)+1);}); // estado de cuenta (18/12/2026): clientes que deben 2 o más
       const M=[...G].filter(x=>x[1]>1).map(x=>[x[0],_clDeuda(x[0])]);
       if(M.length)h+='<div class="fz-cl">'+M.map(([cl,D])=>'<button type="button" class="btn-sec" onclick="openClStatement(\''+escJs(cl.id)+'\')">'+ico('receipt')+'<span class="t">'+esc(cl.name||'Sin nombre')+' · '+D.rows.length+' alquileres</span><b>'+fmtF(D.tot)+'</b></button>').join('')+'</div>';}
@@ -4860,7 +4877,7 @@ function _ecFz(b,c){
 function _clDeudaHtml(cl,D){
   D=D||_clDeuda(cl);const n=D.rows.length;
   return '<div class="d-card s cl-dd'+(n?' hl':'')+'"><div class="d-tot al-pd"><span class="q'+(n?' ac':'')+'">'+ico(n?'alert':'check-circle')+' '+(n?'Debe':'Al día')+'</span>'
-    +'<b style="color:var(--'+(n?'amber':'green')+')">'+fmtF(D.tot)+'</b><p>'+(n?n+' alquiler'+(n!==1?'es':'')+(D.nV>1?' en '+D.nV+' coches':'')+' con cobro pendiente · sin fianzas':'Sin cobros pendientes')+'</p></div>'
+    +'<b style="color:var(--'+(n?'red':'green')+')">'+fmtF(D.tot)+'</b><p>'+(n?n+' alquiler'+(n!==1?'es':'')+(D.nV>1?' en '+D.nV+' coches':'')+' con cobro pendiente · sin fianzas':'Sin cobros pendientes')+'</p></div>'
     +'<button type="button" class="btn-sec" onclick="openClStatement(\''+escJs(cl.id)+'\')">'+ico('receipt')+' Estado de cuenta</button></div>';
 }
 // Hoja «Estado de cuenta»: lo pendiente (como «Por cobrar»), «Incluir los ya pagados» y PDF / Enviar (menú de compartir: WhatsApp…)
@@ -4870,7 +4887,7 @@ function openClStatement(id){
   let h='<div class="stitle">'+ico('receipt')+' Estado de cuenta</div><div class="ssub">'+esc(cl.name||'Sin nombre')+' · lo que falta por cobrar de sus alquileres en todos los coches. Sin fianzas ni Amovens/Getaround.</div>';
   if(!n)h+='<div class="d-empty fz-e">'+ico('check-circle')+'<h3>Nada pendiente</h3><p>'+(np?'Puedes enviarle el estado de cuenta con sus alquileres pagados':'No tiene alquileres con importe')+'</p></div>';
   else{
-    h+='<div class="d-tot al-pd"><span class="q">Total adeudado · '+n+' alquiler'+(n!==1?'es':'')+'</span><b style="color:var(--amber)">'+fmtF(D.tot)+'</b></div><div class="d-list fz-l">';
+    h+='<div class="d-tot al-pd"><span class="q">Total adeudado · '+n+' alquiler'+(n!==1?'es':'')+'</span><b style="color:var(--red)">'+fmtF(D.tot)+'</b></div><div class="d-list fz-l">';
     D.rows.forEach(({v,b,c})=>{
       const lb=c.canc?'Cancelado · penalización':c.st==='par'?'Parcial · recibido '+fmtF(c.cub):b.returned?'Devuelto sin cobrar':'Sin cobrar';
       h+='<div class="fz-r"><i class="dh-dot"'+(v.color?' style="background:'+safeColor(v.color)+'"':'')+'></i>'
@@ -7437,7 +7454,7 @@ async function _saveToCloudBody(opts){
     return;
   }
   if(bytes>=WARN){
-    if(!_sizeWarned){_sizeWarned=true;_saveToast('Aviso: los datos ocupan '+Math.round(bytes/1024)+' KB. El límite es 1 MB; conviene exportar una copia y revisar el historial.','#D97706',_rv);}
+    if(!_sizeWarned){_sizeWarned=true;_saveToast('Aviso: los datos ocupan '+Math.round(bytes/1024)+' KB. El límite es 1 MB; conviene exportar una copia y revisar el historial.','warn',_rv);}
   }else _sizeWarned=false;
   // A5b: años de archivo cambiados, en la misma transacción que main (ref con el uid de este guardado)
   const _aw=_archDirty(),_aSet=Object.keys(_aw).map(y=>{const d=JSON.parse(_aw[y]);d.year=Number(y);d.archivedAt=new Date().toISOString();return {y:y,s:_aw[y],d:d,ref:_archRef(uid0,y)};});
@@ -7757,20 +7774,18 @@ function escJs(s){
   return String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\r/g,'\\r').replace(/\n/g,'\\n');
 }
 // Color de datos dentro de style="…". Si no cuadra con un color, uno neutro: un punto y coma o una comilla no pueden salir del atributo.
-// Color de TEXTO por estado de agenda con contraste >=4,5:1 en claro y oscuro
-function _uiLight(){return document.documentElement.classList.contains('light');}
+// Color de TEXTO por estado de agenda (paleta neutra: tinta, tinta 2 y tercer tono)
 // Color de plataforma mezclado con negro (f = parte de color que se conserva), en hex opaco: oscurece los stops del degradado
 function _uiDarkMix(hex,f){
-  const m=/^#([0-9a-f]{6})/i.exec(String(hex||''));if(!m)return '#1C1C1C';
+  const m=/^#([0-9a-f]{6})/i.exec(String(hex||''));if(!m)return '#1A1E22';
   const n=parseInt(m[1],16);
   const h=c=>('0'+Math.round(c*f).toString(16)).slice(-2);
   return '#'+h((n>>16)&255)+h((n>>8)&255)+h(n&255);
 }
 function _uiStatusCol(kind){
-  const L=_uiLight();
-  if(kind==='rented')return L?'#92400E':'#F59E0B';
-  if(kind==='maintenance')return L?'#1D4ED8':'#3B82F6';
-  return L?'#B91C1C':'#EF4444';
+  if(kind==='rented')return 'var(--text)';
+  if(kind==='maintenance')return 'var(--text2)';
+  return 'var(--st-3)';
 }
 // Etiqueta "nombre + matrícula": recorta solo el nombre; matrícula y sufijo siempre completos
 function _vehLbl(name,plate,sep,suffix,max){
@@ -7789,11 +7804,8 @@ function _vehLblW(doc,name,plate,sep,suffix,maxW,bold){
   while(r.length>1&&doc.getTextWidth(r.trimEnd()+'…'+tail)>maxW)r=r.slice(0,-1);
   return r.trimEnd()+'…'+tail;
 }
-// Color de TEXTO de plataforma (claro: tonos oscuros; oscuro: marca aclarada donde la marca no llega a 4,5:1)
-function _uiPlatTxt(plat,dot){
-  if(!_uiLight())return ({getaround:'#A78BFA'})[plat]||(dot==='#6B7280'?'#9CA3AF':dot);
-  return ({amovens:'#9D174D',getaround:'#6A0DAD',sinapp:'#065F46'})[plat]||(dot==='#6B7280'?'#4B5563':dot);
-}
+// Color de TEXTO de plataforma: neutro (el nombre distingue la plataforma)
+function _uiPlatTxt(plat,dot){return 'var(--text)';}
 function safeColor(c){
   const s=String(c==null?'':c).trim();
   if(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(s))return s;
@@ -8260,8 +8272,8 @@ function renderDash(el){
 
   // Platform data
   const pd={
-    amovens:{label:'Amovens',icon:'<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#FB7AAC;vertical-align:middle;margin-right:5px"></span>',inc:0,n:0},
-    getaround:{label:'Getaround',icon:'<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#8B5CF6;vertical-align:middle;margin-right:5px"></span>',inc:0,n:0},
+    amovens:{label:'Amovens',icon:'<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--plat-amovens);vertical-align:middle;margin-right:5px"></span>',inc:0,n:0},
+    getaround:{label:'Getaround',icon:'<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--plat-getaround);vertical-align:middle;margin-right:5px"></span>',inc:0,n:0},
     sinapp:{label:'Sin app',icon:'<span style="margin-right:5px">'+ico('handshake')+'</span>',inc:0,n:0},
     otros:{label:'Otros ingresos',icon:'',inc:0,n:null}
   };
@@ -8429,14 +8441,14 @@ function renderDash(el){
       </div>`;
     }
     if(alerts.length){
-      h+=`<div style="background:var(--bg2);border:1px solid #EF444430;border-radius:14px;padding:20px;margin-bottom:16px">
-        <div class="sec" style="color:var(--red);margin-bottom:14px">${ico('bell')} ALERTAS (${alerts.length})</div>
+      h+=`<div style="background:var(--bg2);border:1px solid var(--err-b);border-radius:14px;padding:20px;margin-bottom:16px">
+        <div class="sec" style="color:var(--text);margin-bottom:14px">${ico('bell')} ALERTAS (${alerts.length})</div>
         ${alerts.slice(0,8).map(a=>`<div onclick="openV('${escJs(a.vid)}')" style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--border);cursor:pointer">
           <div>
             <div style="font-size:13px;font-weight:600">${esc(a.vname)}</div>
             <div style="font-size:11px;color:var(--text3);margin-top:2px">${a.ico?ico(a.ico)+' ':''}${esc(a.label)}</div>
           </div>
-          <span style="font-family:var(--mono);font-size:12px;font-weight:700;padding:3px 8px;border-radius:6px;background:${a.expired?'#EF444420':'var(--acc-s)'};color:${a.expired?'var(--red)':'var(--amber)'}">${a.expired?'Vencido':'En '+a.days+'d'}</span>
+          <span style="font-family:var(--mono);font-size:12px;font-weight:700;padding:3px 8px;border-radius:6px;background:${a.expired?'var(--err-s)':'var(--acc-s)'};color:${a.expired?'var(--red)':'var(--amber)'}">${a.expired?'Vencido':'En '+a.days+'d'}</span>
         </div>`).join('')}
       </div>`;
     }
@@ -8448,7 +8460,7 @@ function renderDash(el){
     // ── PRÓXIMOS ALQUILERES ───────────────────────────────────────────────
     const nowStr=todayStr();
     const upcoming2=[];
-    activeV.forEach(v=>(v.bookings||[]).forEach(b=>{if(b.startDate>nowStr&&!b.cancelled&&!b.cancellation)upcoming2.push({...b,vname:v.name,vcolor:v.color||'#F59E0B',vid:v.id});}));
+    activeV.forEach(v=>(v.bookings||[]).forEach(b=>{if(b.startDate>nowStr&&!b.cancelled&&!b.cancellation)upcoming2.push({...b,vname:v.name,vcolor:v.color||'var(--c-own)',vid:v.id});}));
     upcoming2.sort((a,b)=>a.startDate.localeCompare(b.startDate));
     if(upcoming2.length){
       h+=`<div class="sec" style="margin-top:4px">${ico('clipboard')} PRÓXIMOS ALQUILERES</div>
@@ -8853,15 +8865,15 @@ function renderCal(v){
       const _tomorrowS=addDays(_todayS,1);
       let col,lbl;
       if(b.cancelled){
-        col='var(--red)';lbl=(ico('ban')+' Cancelado');
+        col='var(--text2)';lbl=(ico('ban')+' Cancelado');
       } else if(!b.delivered){
         col='var(--blue)';lbl=(ico('calendar')+' Programado');
       } else if(b.returned){
-        if(_cb.falta>0&&!_cb.plat){col='var(--amber)';lbl=(ico('hourglass')+(_cb.st==='par'?' Parcial':' Pendiente de cobro'));}
+        if(_cb.falta>0&&!_cb.plat){col='var(--red)';lbl=(ico('hourglass')+(_cb.st==='par'?' Parcial':' Pendiente de cobro'));}
         else{col='var(--text3)';lbl=(ico('check-circle')+' Finalizado');}
       } else {
         // Entregado pero no devuelto = en curso
-        if(b.endDate===_todayS){col='var(--red)';lbl=(ico('alert')+' Termina hoy');}
+        if(b.endDate===_todayS){col='var(--text)';lbl=(ico('alert')+' Termina hoy');}
         else if(b.endDate===_tomorrowS){col='var(--amber)';lbl=(ico('clock')+' Termina mañana');}
         else{col='var(--green)';lbl=(ico('car')+' En curso');}
       }
@@ -8967,7 +8979,7 @@ function showBooking(k,_overrideId){
   const _id=escJs(b.id),_hoy=todayStr();
   const _cb=_bkCobro(b); // #137: «Por cobrar» si falta cobro del alquiler (no en Amovens/Getaround, que cobra la plataforma)
   const _st=b.cancelled?'can':b.returned?((_cb.falta>0&&!_cb.plat)?'cob':'fin'):(b.startDate>_hoy?'pro':(!b.delivered&&b.startDate===_hoy)?'ent':'cur');
-  const _stChip={pro:'<span class="chip chip-blue">Próximo</span>',ent:'<span class="chip chip-amber">Entrega hoy</span>',cur:'<span class="chip chip-green">En curso</span>',cob:'<span class="chip chip-amber">Por cobrar</span>',fin:'<span class="chip chip-gray">Terminado</span>',can:'<span class="chip chip-red">Cancelado</span>'}[_st];
+  const _stChip={pro:'<span class="chip chip-blue">Próximo</span>',ent:'<span class="chip chip-amber">Entrega hoy</span>',cur:'<span class="chip chip-green">En curso</span>',cob:'<span class="chip chip-red">Por cobrar</span>',fin:'<span class="chip chip-gray">Terminado</span>',can:'<span class="chip chip-gray">Cancelado</span>'}[_st];
   const _pri={pro:[`closeSheet();openContractForm('${escJs(v.id)}','${_id}')`,'doc','Contrato'],
     ent:[`toggleDelivery('${_id}');closeSheet();renderDetail(document.getElementById('PC'))`,'car','Marcar entregado'],
     cur:[`toggleReturn('${_id}')`,'key','Registrar devolución'],
@@ -9019,8 +9031,8 @@ function showBooking(k,_overrideId){
       const _hasFianza=_fianza>0;
       const _hasAbono=_abono>0||_hasFianza||_cobSinImp||(!!_c.plat&&_c.st==='pen');
       const _fT=_cbFalta(b); // #218: lo que falta (atajos que rellenan el importe)
-      const _chip={cob:'<span class="chip chip-green">'+ico('check-circle')+' Cobrado</span>',par:'<span class="chip chip-amber">'+ico('hourglass')+' Parcial</span>',
-        pen:_c.plat?'<span class="chip chip-gray">'+ico('card')+' Lo cobra '+esc(_c.plat)+'</span>':'<span class="chip chip-amber">'+ico('hourglass')+' Pendiente</span>',nada:'<span class="chip chip-gray">Sin importe</span>'}[_c.st];
+      const _chip={cob:'<span class="chip chip-green">'+ico('check-circle')+' Cobrado</span>',par:'<span class="chip chip-red">'+ico('hourglass')+' Parcial</span>',
+        pen:_c.plat?'<span class="chip chip-gray">'+ico('card')+' Lo cobra '+esc(_c.plat)+'</span>':'<span class="chip chip-red">'+ico('hourglass')+' Pendiente</span>',nada:'<span class="chip chip-gray">Sin importe</span>'}[_c.st];
       return `<section class="al-s">
         <div class="al-h"><h3>Cobros y fianza</h3>${_chip}</div>
         <div class="d-f">${_cbFormHtml(b)}
@@ -9041,7 +9053,7 @@ function showBooking(k,_overrideId){
               ${_hasFianza?`<div>Fianza<b>${fmtF(_fianza)}</b><span class="dh-sub" style="color:${_fiaPend===0?'var(--green)':'var(--text2)'}">${_fiaPend===0?(ico('check')+' incluida'):_fiaPag>0?'incluida '+fmtF(_fiaPag):'no incluida'}</span></div>`:''}
               <div${_hasFianza?' class="w2"':''}>Recibido<b style="color:var(--green)">${_cobSinImp?'Cobrado':fmtF(_abono)}</b></div>
             </div>
-            <div class="d-tot al-pd"><span class="q">Falta por cobrar</span><b style="color:${_cobSinImp||_plat0?'var(--text2)':_alqPend>0?'var(--amber)':'var(--green)'}">${_cobSinImp||_plat0?'—':fmtF(_alqPend)}</b>
+            <div class="d-tot al-pd"><span class="q">Falta por cobrar</span><b style="color:${_cobSinImp||_plat0?'var(--text2)':_alqPend>0?'var(--red)':'var(--green)'}">${_cobSinImp||_plat0?'—':fmtF(_alqPend)}</b>
               ${_cobSinImp?`<p>Marcado como cobrado sin cantidad. Toca «Todo» o escribe la cantidad, elige la forma y pulsa Guardar para registrarla.</p>`:''}
               ${_plat0?`<p>Lo cobra ${esc(_c.plat)}: no cuenta en «Por cobrar».</p>`:''}
               ${_hasFianza&&_fiaPend>0&&!_cobSinImp&&_fianzaStatus(b)==='pending'?`<p>Fianza: ${fmtF(_fiaPend)} no incluida en lo recibido. Si la cobras aparte, no hace falta apuntarla aquí.</p>`:''}
@@ -9757,7 +9769,7 @@ function openNewRental(){
       <div class="al-nav"><button class="btn-sec tap44" onclick="_rwGo(2)">‹ Atrás</button><button class="btn-pri tap44" onclick="submitRental()">${ico('check-circle')} Registrar alquiler</button></div>
     </div>`);
 }
-function _rwMark(id,bad){const e=document.getElementById(id);if(!e)return;e.style.borderColor=bad?'var(--red,#ef4444)':'';}
+function _rwMark(id,bad){const e=document.getElementById(id);if(!e)return;e.style.borderColor=bad?'var(--red)':'';}
 function _rwValidate1(){
   const g=id=>document.getElementById(id)?.value;
   ['rSD','rST','rED','rET','rAmt'].forEach(id=>_rwMark(id,false));
@@ -11671,7 +11683,7 @@ function buildFlotaRightPanel(){
     </div>
     <div style="background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:16px">
       <div class="sec" style="margin-bottom:14px">RESUMEN FLOTA</div>
-      ${[['Ingresos totales',fmtF(totalI),'var(--green)'],['Gastos totales',fmtF(totalE),'var(--red)'],['Beneficio',fmtF(totalI-totalE),(totalI-totalE)>=0?'var(--green)':'var(--red)'],['Alquileres',totalBk,'var(--amber)'],['Días ocupados',totalDays,'var(--blue)']].map(([l,v,clr])=>`
+      ${[['Ingresos totales',fmtF(totalI),'var(--green)'],['Gastos totales',fmtF(totalE),'var(--text2)'],['Beneficio',fmtF(totalI-totalE),(totalI-totalE)>=0?'var(--green)':'var(--red)'],['Alquileres',totalBk,'var(--amber)'],['Días ocupados',totalDays,'var(--blue)']].map(([l,v,clr])=>`
       <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)">
         <span style="font-size:13px;color:var(--text2)">${l}</span>
         <span style="font-family:var(--mono);font-size:16px;font-weight:700;color:${safeColor(clr)}">${v}</span>
@@ -11829,7 +11841,7 @@ function renderAgendaBody(){
       ${days.map(d=>{
         const key=agY+'-'+String(agM+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
         const st=dayStatus(v,key);
-        const bg=st==='rented'?'var(--amber)':st==='maintenance'?'var(--blue)':st==='blocked'?'var(--red)':'transparent';
+        const bg=st==='rented'?'var(--amber)':st==='maintenance'?'var(--blue)':st==='blocked'?'var(--st-3)':'transparent';
         const isT=d===today.getDate()&&agM===today.getMonth()&&agY===today.getFullYear();
         return `<td style="padding:2px;border-bottom:1px solid var(--border)"><div style="width:22px;height:18px;border-radius:3px;background:${bg};margin:auto;${isT?'outline:1px solid var(--amber)':''}">&nbsp;</div></td>`;
       }).join('')}
@@ -11837,7 +11849,7 @@ function renderAgendaBody(){
     </tbody>
   </table></div>
   <div style="display:flex;gap:12px;margin-top:12px;flex-wrap:wrap">
-    ${[['var(--amber)','Alquilado'],['var(--blue)','Mantenimiento'],['var(--red)','Bloqueado'],['var(--bg3)','Libre']].map(([c,l])=>`<span style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text3)"><span style="width:10px;height:10px;border-radius:2px;background:${c};display:inline-block;border:1px solid var(--border)"></span>${l}</span>`).join('')}
+    ${[['var(--amber)','Alquilado'],['var(--blue)','Mantenimiento'],['var(--st-3)','Bloqueado'],['var(--bg3)','Libre']].map(([c,l])=>`<span style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text3)"><span style="width:10px;height:10px;border-radius:2px;background:${c};display:inline-block;border:1px solid var(--border)"></span>${l}</span>`).join('')}
   </div>`;
   res.innerHTML=h;
   // Scroll to today's column (or start of month if not current month)
@@ -11899,7 +11911,7 @@ function renderRentals(el){
   const in30=addDays(hoy,30);
   const activeV=V.filter(v=>!v.archived);
 
-  const PLAT={amovens:{label:'Amovens',col:'#FB7AAC'},getaround:{label:'Getaround',col:'#8B5CF6'},sinapp:{label:'Sin app',col:'#10B981'}};
+  const PLAT={amovens:{label:'Amovens',col:'var(--plat-amovens)'},getaround:{label:'Getaround',col:'var(--plat-getaround)'},sinapp:{label:'Sin app',col:'var(--plat-sinapp)'}};
 
   // Recopilar todos los alquileres
   const all=[];
@@ -12287,7 +12299,7 @@ function renderBiz(el){
           const _all=_getBizEntries();
           const allI=_all.filter(e=>e.type==='income'&&!_isDepositInc(e)).reduce((s,e)=>s+(Number(e.amount)||0),0);
           const allE=_all.filter(e=>e.type==='expense').reduce((s,e)=>s+(Number(e.amount)||0),0);
-          const items=[['Ingresos totales',allI,'var(--green)'],['Gastos totales',allE,'var(--red)'],['Beneficio',allI-allE,(allI-allE)>=0?'var(--green)':'var(--red)']];
+          const items=[['Ingresos totales',allI,'var(--green)'],['Gastos totales',allE,'var(--text2)'],['Beneficio',allI-allE,(allI-allE)>=0?'var(--green)':'var(--red)']];
           return items.map(([l,v,clr])=>'<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)"><span style="font-size:13px;color:var(--text2)">'+l+'</span><span style="font-family:var(--mono);font-size:16px;font-weight:700;color:'+safeColor(clr)+'">'+fmtF(v)+'</span></div>').join('');
         })()}
       </div>
@@ -12333,7 +12345,7 @@ function renderBiz(el){
   const expGroups={};
   expFiltered.forEach(e=>{const g=_catGroup(e);expGroups[g]=(expGroups[g]||0)+Number(e.amount);});
   const expTotal=Object.values(expGroups).reduce((s,v)=>s+v,0)||1;
-  const expColors={'Mantenimiento':'#F59E0B','Pr\u00e9stamos':'#8B5CF6','Seguros':'#3B82F6','Limpieza':'#10B981','Otros':'#6B7280'};
+  const expColors={'Mantenimiento':'var(--text)','Pr\u00e9stamos':'var(--text2)','Seguros':'var(--st-3)','Limpieza':'var(--text2)','Otros':'var(--st-3)'};
 
   // ── INCOME BY SOURCE CHART ────────────────────────────────────
   const incFiltered=filtered.filter(e=>e.type==='income'&&!_isDepositInc(e));
@@ -12859,7 +12871,7 @@ function buildChart(fins,year,selKey,onSelFn,prevFn,nextFn,title,hero){
     const ih=d.inc>0?Math.max(3,Math.round(d.inc/maxVal*CH)):0;
     const eh=d.exp>0?Math.max(3,Math.round(d.exp/maxVal*CH)):0;
     bars+=`<rect x="${gx}" y="${BL-ih}" width="${BW}" height="${Math.max(ih,0)}" rx="2" style="fill:var(--green);fill-opacity:${isSel?1:isCur?.6:.22};cursor:pointer" onclick="${escJs(onSelFn)}('${escJs(d.key)}')"/>`;
-    bars+=`<rect x="${gx+BW+BG}" y="${BL-eh}" width="${BW}" height="${Math.max(eh,0)}" rx="2" style="fill:var(--red);fill-opacity:${isSel?1:isCur?.6:.22};cursor:pointer" onclick="${escJs(onSelFn)}('${escJs(d.key)}')"/>`;
+    bars+=`<rect x="${gx+BW+BG}" y="${BL-eh}" width="${BW}" height="${Math.max(eh,0)}" rx="2" style="fill:var(--text2);fill-opacity:${isSel?1:isCur?.6:.22};cursor:pointer" onclick="${escJs(onSelFn)}('${escJs(d.key)}')"/>`;
     bars+=`<rect x="${gx}" y="0" width="${gW}" height="${BL}" fill="transparent" style="cursor:pointer" onclick="${escJs(onSelFn)}('${escJs(d.key)}')"/>`;
     labels+=`<text x="${cx}" y="${svgH-2}" text-anchor="middle" font-size="9" style="fill:${isSel?'var(--amber)':isCur?'var(--text)':'var(--text2)'}" font-weight="${isSel||isCur?700:400}" font-family="JetBrains Mono,monospace">${d.label}</text>`;
     if(isSel)labels+=`<circle cx="${cx}" cy="${BL+5}" r="2" style="fill:var(--amber)"/>`;
@@ -13041,7 +13053,7 @@ function genReport(vId){
       <div class="d-sh al-sh"><h2>Ingresos</h2><span class="q">${String(inc.length).padStart(2,'0')} · <span class="cl-in">${fmtE(tI)}</span></span></div>
       <div class="d-list">${rows(inc,'var(--green)')}</div>
       <div class="d-sh al-sh"><h2>Gastos</h2><span class="q">${String(exp.length).padStart(2,'0')} · <span class="ow-neg">${fmtE(tE)}</span></span></div>
-      <div class="d-list">${rows(exp,'var(--red)')}</div>
+      <div class="d-list">${rows(exp,'var(--text2)')}</div>
       ${isM?`<div class="d-card rp-lq">
         <div class="d-ch"><span class="q ac">Liquidación comisión</span><span class="chip no-dot">${comm}%</span></div>
         <div class="al-l">
@@ -13058,7 +13070,7 @@ function genReport(vId){
         const allE=allFins.filter(e=>e.type==='expense').reduce((s,e)=>s+(Number(e.amount)||0),0);
         const allP=allI-allE;
         const roi=allP/pp*100;
-        const roiClr=roi>=100?'var(--green)':roi>=50?'var(--amber)':'var(--red)';
+        const roiClr=roi>=100?'var(--green)':roi>=50?'var(--amber)':'var(--text2)';
         const remaining=pp-allP;
         const mthsActive=new Set(allFins.map(e=>e.date.slice(0,7))).size||1;
         const monthlyAvg=allP/mthsActive;
@@ -13630,8 +13642,8 @@ function _fxStamp(c,t){
   if(!t)return; // galería (#123): sin sello
   const x=c.getContext('2d'),k=Math.max(c.width,c.height)/1280,fs=Math.max(12,Math.round(24*k)),p=Math.round(14*k);
   x.font='700 '+fs+'px "JetBrains Mono",monospace';const w=x.measureText(t).width;
-  x.fillStyle='rgba(0,0,0,.6)';x.fillRect(c.width-w-p*2,c.height-fs-p*1.6,w+p*2,fs+p*1.6);
-  x.fillStyle='#FFD700';x.textBaseline='middle';x.fillText(t,c.width-w-p,c.height-(fs+p*1.6)/2);
+  x.fillStyle='rgba(17,20,23,.6)';x.fillRect(c.width-w-p*2,c.height-fs-p*1.6,w+p*2,fs+p*1.6);
+  x.fillStyle='#F5CC02';x.textBaseline='middle';x.fillText(t,c.width-w-p,c.height-(fs+p*1.6)/2);
 }
 function _fxStampTxt(d,fase,plate){return fmtDMY(ymd(d))+' '+_fxHM(d.toISOString())+' · '+(fase==='entrega'?'ENTREGA':'DEVOLUCIÓN')+(plate?' · '+String(plate).replace(/\s/g,'').toUpperCase():'');}
 // Memoria y pantalla (fallo del 09/12/2026): JPEG con toBlob (se codifica fuera del hilo principal; mismos bytes que toDataURL), la foto decodificada
@@ -15613,35 +15625,8 @@ function recalcAllBookings(){
 
 
 // ═══════════════════════════════════════════════════════════ THEME
-function toggleTheme(){
-  const isLight=document.documentElement.classList.toggle('light');
-  localStorage.setItem('wg_theme',isLight?'light':'dark');
-  updateThemeButtons(isLight);
-  // Repintar la vista actual para aplicar los colores calculados con _uiLight()
-  const pc=document.getElementById('PC');
-  if(pc){
-    if(!AV&&CV==='agenda'&&typeof renderAgenda==='function')renderAgenda(pc);
-    else render();
-  }
-  // Hoja de Fianzas abierta: repintarla con los colores del nuevo tema
-  if(window._depOpen&&document.getElementById('OV').classList.contains('open'))openPendingDeposits(window._depOpen);
-}
-function updateThemeButtons(isLight){
-  const btn=document.getElementById('themeBtn');
-  const lbl=document.getElementById('themeLbl');
-  if(lbl)lbl.textContent=isLight?'Modo oscuro':'Modo claro';
-  const dBtn=document.getElementById('deskThemeBtn');
-  const dLbl=document.getElementById('deskThemeLbl');
-  if(btn)btn.innerHTML=ico(isLight?'sun':'moon');
-  if(dBtn){dBtn.innerHTML=ico(isLight?'sun':'moon')+' <span id="deskThemeLbl">'+(isLight?'Modo oscuro':'Modo claro')+'</span>';}
-}
-function initTheme(){
-  const saved=localStorage.getItem('wg_theme');
-  const prefersDark=window.matchMedia('(prefers-color-scheme:dark)').matches;
-  const isLight=saved?saved==='light':!prefersDark;
-  if(isLight)document.documentElement.classList.add('light');
-  updateThemeButtons(isLight);
-}
+// Un solo tema (paleta de deiros.net, 22/12/2026): ya no hay modo claro. Una preferencia antigua «light» (wg_theme) se ignora sin tocarla.
+function initTheme(){document.documentElement.classList.remove('light');}
 initTheme();
 
 // ═══════════════════════════════════════════════════════════ SHEET
@@ -15916,11 +15901,11 @@ function quoteNum(){
 }
 
 // Presupuestos: estado como chip (punto + texto), tira de contadores con líneas de 1 px y filas finas (.d-row). Solo presentación.
-const _QT_ST={pendiente:['chip-amber','Pendiente'],aceptado:['chip-blue','Aceptado'],rechazado:['chip-red','Rechazado'],convertido:['chip-blue','Aceptado']}; // «Aceptado» se guarda como 'convertido' (Rafael, 26/11/2026); los 'aceptado' antiguos se ven igual
+const _QT_ST={pendiente:['chip-amber','Pendiente'],aceptado:['chip-blue','Aceptado'],rechazado:['chip-gray','Rechazado'],convertido:['chip-blue','Aceptado']}; // «Aceptado» se guarda como 'convertido' (Rafael, 26/11/2026); los 'aceptado' antiguos se ven igual
 function _qtChip(s){const c=_QT_ST[s];return '<span class="chip '+(c?c[0]:'chip-gray')+'">'+esc(c?c[1]:(s||'—'))+'</span>';}
 function _qtKpi(){
   const total=QT.length,pend=QT.filter(q=>q.status==='pendiente').length,rech=QT.filter(q=>q.status==='rechazado').length,acep=QT.filter(q=>q.status==='convertido'||q.status==='aceptado').length; // «Aceptado» = 'convertido' + los 'aceptado' antiguos (Rafael, 26/11/2026)
-  return '<div class="d-kpi qt-k">'+[['Total',total,''],['Pendiente',pend,'chip-amber'],['Aceptado',acep,'chip-blue'],['Rechazado',rech,'chip-red']].map(([l,n,c])=>'<div><b'+(c?' class="qt-kd '+c+'"':'')+'>'+n+'</b><span>'+l+'</span></div>').join('')+'</div>';
+  return '<div class="d-kpi qt-k">'+[['Total',total,''],['Pendiente',pend,'chip-amber'],['Aceptado',acep,'chip-blue'],['Rechazado',rech,'chip-gray']].map(([l,n,c])=>'<div><b'+(c?' class="qt-kd '+c+'"':'')+'>'+n+'</b><span>'+l+'</span></div>').join('')+'</div>';
 }
 // Rechazo automático (Rafael, 26/11/2026): al abrir la app (y al restaurar una copia), todo presupuesto «Pendiente» cuyo inicio es ANTERIOR a hoy
 // (fecha de Madrid) pasa a «Rechazado». Los que empiezan hoy, los que no tienen fecha de inicio válida y los aceptados o rechazados no se tocan.
@@ -16500,7 +16485,7 @@ function _saveQuote(){
 
 function openQuoteStatusMenu(id){
   const q=QT.find(q=>q.id===id);if(!q)return;
-  const statuses=[['pendiente','hourglass','Pendiente','var(--amber)'],['rechazado','ban','Rechazado','var(--red)'],['convertido','check-circle','Aceptado','var(--blue)']],cur=q.status==='aceptado'?'convertido':q.status; // «Aceptado» se guarda como 'convertido'; un 'aceptado' antiguo marca esa fila (Rafael, 26/11/2026)
+  const statuses=[['pendiente','hourglass','Pendiente','var(--amber)'],['rechazado','ban','Rechazado','var(--text2)'],['convertido','check-circle','Aceptado','var(--blue)']],cur=q.status==='aceptado'?'convertido':q.status; // «Aceptado» se guarda como 'convertido'; un 'aceptado' antiguo marca esa fila (Rafael, 26/11/2026)
   // Filas finas con el icono del estado; el actual con borde de acento y «Actual» (mismo onclick)
   openSheet(('<div class="stitle">Cambiar estado</div><div class="ssub">'+esc(q.num||'')+'</div><div class="d-list qt-sl">')
     +statuses.map(([s,icon,lbl,col])=>`<button type="button" class="d-row qt-so${cur===s?' on':''}" aria-pressed="${cur===s?'true':'false'}" onclick="setQuoteStatus('${escJs(id)}','${escJs(s)}')"><span class="qt-si" style="color:${safeColor(col)}">${ico(icon)}</span><span class="t">${esc(lbl)}</span><span class="r">${cur===s?'<span class="q ac">Actual</span>':''}</span></button>`).join('')

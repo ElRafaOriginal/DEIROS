@@ -59,10 +59,10 @@ with H.playwright() as p:
     alta(60,'Leo PRUEBA Joven','2002-03-03')
     J("_clStatusUpd('rClientPicker');0");W(150)
     st=J("(()=>{const el=document.getElementById('rClStatus');const rows=[...el.children].map(r=>({t:r.textContent.trim(),c:getComputedStyle(r).color}));"
-         "const s=document.createElement('span');s.style.color='var(--amber)';document.body.appendChild(s);const a=getComputedStyle(s).color;s.remove();return {rows,a};})()")
+         "const s=document.createElement('span');s.style.color='var(--amber)';el.appendChild(s);const a=getComputedStyle(s).color;s.remove();return {rows,a};})()")
     row=[r for r in st['rows'] if 'Menor de 26' in r['t']]
     chk(row and row[0]['t']=='Menor de 26 en la fecha de inicio (24 años): necesitas confirmar para alquilar','Bajo el cliente: «Menor de 26 en la fecha de inicio (24 años): necesitas confirmar para alquilar»',st['rows'])
-    chk(row and row[0]['c']==st['a'] and st['a']=='rgb(255, 215, 0)','La línea va en ámbar (--amber, dorado en oscuro), no en rojo',[row and row[0]['c'],st['a']])
+    chk(row and row[0]['c']==st['a'] and st['a']=='rgb(247, 245, 235)','La línea va en el resaltado neutro (--amber = tinta lino), no en rojo',[row and row[0]['c'],st['a']])
     chk(not any('no se puede alquilar' in r['t'] for r in st['rows']),'Ya no dice «no se puede alquilar»')
     if H.CAPTURAS:J("document.getElementById('rClStatus').scrollIntoView({block:'center'});0");W(200);pg.screenshot(path=os.path.join(H.CAPTURAS,'avisos193-ambar-alta.png'))
     n0=J(NB7);R(False);J("submitRental();0");W(400)

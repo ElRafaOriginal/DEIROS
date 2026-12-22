@@ -101,12 +101,12 @@ def run():
     J("closeSheet()");W(300);pg.locator('#PC .dh-act').nth(2).tap();W(500)
     chk('Nada por cobrar' in J("document.getElementById('SC').textContent"),'Hoja de Por cobrar vacía: «Nada por cobrar»')
     ctx.close()
-    # ── 6. Tema claro ──
+    # ── 6. Preferencia «claro» guardada: se ignora (un solo tema) ──
     ctx,pg=H.open_app(br,theme='light',has_touch=True,is_mobile=True);J=pg.evaluate;nav(pg)
     f=J(ST,1)
-    chk(f['txt']=='FIANZAS' and f['on'] and f['gold'] and f['tgold'] and J("getComputedStyle(document.querySelector('#PC .dh-act:nth-child(2) .q')).color")=='rgb(106, 13, 173)','Tema claro: sin cifras, borde y título en morado de marca')
+    chk(f['txt']=='FIANZAS' and f['on'] and f['gold'] and f['tgold'] and J("getComputedStyle(document.querySelector('#PC .dh-act:nth-child(2) .q')).color")=='rgb(247, 245, 235)','Preferencia «claro»: se ignora; sin cifras, borde y título en el resaltado neutro (lino) de marca')
     pg.locator('#PC .dh-act').nth(1).tap();pg.wait_for_timeout(500)
-    chk(J("document.getElementById('SH').classList.contains('open')"),'Tema claro: abre la hoja')
+    chk(J("document.getElementById('SH').classList.contains('open')"),'Preferencia «claro»: abre la hoja')
     ctx.close()
     # ── 7. Escritorio: sin cambios (3 tarjetas en fila, con sus cifras y «→», abren la hoja) ──
     ctx,pg=H.open_app(br,viewport={'width':1280,'height':900},extra=VIEJAS);J=pg.evaluate;nav(pg,600)

@@ -64,7 +64,7 @@ with H.playwright() as p:
     chk('Convertido' not in J(TXT),'La lista no dice «Convertido» en ningún sitio')
     chips=J("Object.fromEntries([...document.querySelectorAll('#PC .qt-r')].map(r=>[r.querySelector('.s').textContent.split('· ').pop(),[r.querySelector('.chip').textContent,r.querySelector('.chip').className]]))")
     chk(chips['PRE-2026-QD']==['Aceptado','chip chip-blue'] and chips['PRE-2026-QE']==['Aceptado','chip chip-blue'] and chips['PRE-2026-0041']==['Aceptado','chip chip-blue'],"Chip: 'convertido' y 'aceptado' antiguo, iguales («Aceptado», azul)",[chips.get('PRE-2026-QD'),chips.get('PRE-2026-QE')])
-    chk(chips['PRE-2026-QA']==['Rechazado','chip chip-red'] and chips['PRE-2026-QB']==['Pendiente','chip chip-amber'],'Chips de rechazado y pendiente como siempre',[chips.get('PRE-2026-QA'),chips.get('PRE-2026-QB')])
+    chk(chips['PRE-2026-QA']==['Rechazado','chip chip-gray'] and chips['PRE-2026-QB']==['Pendiente','chip chip-amber'],'Chips: rechazado neutro (chip-gray, paleta deiros.net: el rojo solo para errores y deudas) y pendiente como siempre',[chips.get('PRE-2026-QA'),chips.get('PRE-2026-QB')])
     if H.CAPTURAS:
         J("document.querySelectorAll('.d-toast,#saveStatus').forEach(e=>e.remove());window.scrollTo(0,0)");W(300)
         pg.screenshot(path=os.path.join(H.CAPTURAS,'qtacep-01-lista-presupuestos.png'))
