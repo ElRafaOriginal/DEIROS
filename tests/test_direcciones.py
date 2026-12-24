@@ -11,6 +11,9 @@ sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import harness as H
 chk=H.chk
 SRC=open(H.INDEX,encoding='utf-8',newline='').read()
+_jsdir=os.path.join(os.path.dirname(H.INDEX),'js')  # PR 4: las fotos (y con ellas id="fxPlace") están en js/fotos.js
+for _f in sorted(os.listdir(_jsdir)) if os.path.isdir(_jsdir) else []:
+    if _f.endswith('.js'): SRC+='\n'+open(os.path.join(_jsdir,_f),encoding='utf-8',newline='').read()
 CC='https://www.cartociudad.es/geocoder/api/geocoder/'
 PH='https://photon.komoot.io/api/'
 P_MAYOR=[{'id':'280115000123','type':'portal','tip_via':'CALLE','address':'MAYOR','portalNumber':12,'extension':None,'muni':'Pinto','province':'Madrid','postalCode':'28320','poblacion':'Pinto','lat':40.24,'lng':-3.69,'countryCode':'011'},
