@@ -1,7 +1,7 @@
 # DEIROS Fleet — instrucciones para Claude
 
 App interna de gestión de flota de Deiros (alquiler flexible de vehículos en Pinto, Madrid).
-PWA de una sola página: el HTML y casi todo el JS están en `index.html` (~12.000 líneas), los estilos, desde la PR 2 de la división, en `css/estilos.css` y, desde la PR 3, los PDF y el Excel en `js/pdf_excel.js` (se carga justo después del `<script>` principal, con ruta relativa),
+PWA de una sola página: el HTML y casi todo el JS están en `index.html` (~12.000 líneas), los estilos, desde la PR 2 de la división, en `css/estilos.css` y, desde la PR 3, los PDF y el Excel en `js/pdf_excel.js` y, desde la PR 4, las fotos (actas, galería del coche y matrículas) en `js/fotos.js` (rutas relativas; `js/fotos.js` se carga justo antes del `<script>` principal, porque el arranque de sesión puede llamar a `_fxBoot` antes de que se ejecuten los scripts posteriores, y `js/pdf_excel.js` justo después),
 con Firebase (Auth + Firestore, compat 10.7.1) como backend y publicada con GitHub Pages desde `main`.
 Rafael la usa sobre todo **en el móvil y en modo oscuro**.
 
