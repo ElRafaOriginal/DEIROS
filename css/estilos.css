@@ -1948,3 +1948,12 @@ input.ex-calc{border-style:dashed;}
 .d-card.hl,.dh-card.hl,.nb-c{border-color:var(--acc-b);}
 /* Una sola masa amarilla: si la pantalla ya tiene su acción principal, «Nuevo …» de la barra inferior pasa a secundario */
 body:has(#PC :is(.btn-pri,.btn)) .ni-new{background:transparent;color:var(--text);box-shadow:inset 0 0 0 1px var(--text);}
+
+/* ══ PR 7 · Buscador de alquileres: misma caja que Clientes/Archivo (.cl-bar/.cl-se) + botón redondo de 44 px para limpiar ══ */
+.bs-bar{margin-bottom:8px;}
+.cl-se>input[type=search]::-webkit-search-cancel-button,.cl-se>input[type=search]::-webkit-search-decoration{-webkit-appearance:none;appearance:none;}
+.bs-x{width:48px;height:48px;}
+.bs-x[hidden]{display:none;}
+.bs-n{margin:8px 2px;}
+.bs-r .bs-ch{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;}
+.bs-o{cursor:default;}

@@ -1585,6 +1585,7 @@ async function _archLoad(u){
   if(u!==_uid)return;
   const docs={};
   (snap.docs||[]).forEach(x=>{const m=/^archive_(\d{4})$/.exec(x.id);if(m)docs[m[1]]=x.data()||{};});
+  _archState='ok'; // PR 7: si se reintenta tras un fallo (buscador) y ahora carga, el archivo vuelve a estar disponible
   _archMerge(docs,true);
 }
 // JSON importable (claves de la copia v4) con lo archivado de docs recolocado en su sitio
