@@ -1,7 +1,7 @@
 # DEIROS Fleet — instrucciones para Claude
 
 App interna de gestión de flota de Deiros (alquiler flexible de vehículos en Pinto, Madrid).
-PWA de una sola página: el HTML y el JS están en `index.html` (~15.000 líneas) y los estilos, desde la PR 2 de la división, en `css/estilos.css`,
+PWA de una sola página: el HTML y casi todo el JS están en `index.html` (~12.000 líneas), los estilos, desde la PR 2 de la división, en `css/estilos.css` y, desde la PR 3, los PDF y el Excel en `js/pdf_excel.js` (se carga justo después del `<script>` principal, con ruta relativa),
 con Firebase (Auth + Firestore, compat 10.7.1) como backend y publicada con GitHub Pages desde `main`.
 Rafael la usa sobre todo **en el móvil y en modo oscuro**.
 
@@ -9,7 +9,7 @@ Rafael la usa sobre todo **en el móvil y en modo oscuro**.
 
 1. **Nunca hagas push a `main` ni fusiones PRs.** Trabaja siempre en una rama `claude/<tema>` y abre una PR contra `main`. Rafael revisa y fusiona.
 2. **`index.html` usa finales de línea CRLF.** Consérvalos. Antes de cada commit ejecuta
-   `python3 .claude/scripts/check_index.py index.html` (comprueba CRLF y sintaxis de los `<script>`); si falla, no hagas commit.
+   `python3 .claude/scripts/check_index.py index.html` (comprueba CRLF y sintaxis de los `<script>` y de los `js/*.js` que carga `index.html`); si falla, no hagas commit.
 3. **No cambies el formato de los datos guardados**: ni la estructura de Firestore, ni la copia de seguridad v4 (`_backupObject`),
    ni añadas campos nuevos en `V`, `b`, `b.finance` o `v.finances` sin que Rafael lo autorice expresamente en la issue.
 4. **No toques `.github/`**, `firebaseConfig`, ni el texto legal de los contratos (`generateMgmtContractPDF`, cláusula Quinta) salvo orden expresa.

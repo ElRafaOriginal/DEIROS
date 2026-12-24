@@ -42,6 +42,10 @@ chk(not any('jsdelivr' in v for v in D.get('script-src',[])),'A13 · jsDelivr no
 # A13: cada carga externa del código está dentro de su ruta de la CSP
 def _en(url,dr):return any(url==v or (v.endswith('/') and url.startswith(v)) for v in D.get(dr,[]))
 CODE=SRC[SRC.index('<script'):]  # el código (sin la CSP del <head>)
+
+_jsdir=os.path.join(os.path.dirname(H.INDEX),'js')  # PR 3: los PDF y el Excel están en js/pdf_excel.js
+for _f in sorted(os.listdir(_jsdir)) if os.path.isdir(_jsdir) else []:
+    if _f.endswith('.js'): CODE+='\n'+open(os.path.join(_jsdir,_f),encoding='utf-8').read()
 U_ORT=re.findall(r"(?:ort|wasm):'(https://cdn\.jsdelivr\.net/[^']+)'",CODE)
 U_LIB=re.findall(r"src:'(https://cdnjs\.cloudflare\.com/[^']+)'",CODE)
 U_FUEL=re.findall(r"(https://raw\.githubusercontent\.com/[^'\"]+)",CODE)

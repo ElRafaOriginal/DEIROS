@@ -33,13 +33,13 @@ python3 tests/run_all.py test_cobros test_copia   # solo esas
 python3 tests/test_cobros.py        # una sola, viendo cada comprobación
 ```
 
-`run_all.py` primero pasa `.claude/scripts/check_index.py` (finales de línea CRLF y sintaxis de los `<script>`) y luego
+`run_all.py` primero pasa `.claude/scripts/check_index.py` (finales de línea CRLF y sintaxis de los `<script>` y de los `js/*.js`) y luego
 las pruebas. Al final da una tabla con OK y fallos por fichero; la salida completa de cada una queda en
 `tests/.resultados/<prueba>.log`. Cada prueba falla también si hay **cualquier error JS** en la página.
 
 Opciones útiles:
 
-- `DEIROS_INDEX=/ruta/a/otro/index.html python3 tests/run_all.py` prueba otra copia (por ejemplo, la de una rama). La carpeta `css/` tiene que estar al lado de esa copia de `index.html`.
+- `DEIROS_INDEX=/ruta/a/otro/index.html python3 tests/run_all.py` prueba otra copia (por ejemplo, la de una rama). Las carpetas `css/` y `js/` tienen que estar al lado de esa copia de `index.html`.
 - `DEIROS_CAPTURAS=/tmp/capturas` hace que algunas pruebas guarden capturas de pantalla.
 - `DEIROS_CHROME=/ruta/a/chrome` usa otro Chrome/Chromium en vez del de Playwright.
 - `--jobs N` cambia cuántas pruebas van a la vez.
