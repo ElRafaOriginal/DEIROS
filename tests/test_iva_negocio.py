@@ -119,10 +119,11 @@ src=open(H.INDEX,encoding='utf-8',newline='').read()
 a="const IVA_CON_IVA=['bizum','transferencia','tarjeta'];";b="const IVA_GESTION='alquiler';"
 assert a in src and b in src
 src2=src.replace(a,"const IVA_CON_IVA=['bizum','transferencia'];").replace(b,"const IVA_GESTION='comision';")
-tmp=tempfile.NamedTemporaryFile('w',suffix='.html',delete=False,encoding='utf-8',newline='');tmp.write(src2);tmp.close()
+tmpd=tempfile.mkdtemp(prefix='deiros_iva_');tmp=open(os.path.join(tmpd,'index.html'),'w',encoding='utf-8',newline='');tmp.write(src2);tmp.close()
+import shutil;shutil.copytree(os.path.join(os.path.dirname(H.INDEX),'css'),os.path.join(tmpd,'css'))  # la copia necesita css/estilos.css a su lado
 orig=H.INDEX
 try:
     run(tmp.name,{'tarjeta':False,'gestion':'comision','con':lambda m:m in ('bizum','transferencia')},'[tarjeta sin IVA, gestión=comisión] ')
 finally:
-    H.INDEX=orig;os.unlink(tmp.name)
+    H.INDEX=orig;shutil.rmtree(tmpd)
 H.fin()

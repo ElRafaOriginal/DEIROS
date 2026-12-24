@@ -39,7 +39,7 @@ las pruebas. Al final da una tabla con OK y fallos por fichero; la salida comple
 
 Opciones útiles:
 
-- `DEIROS_INDEX=/ruta/a/otro/index.html python3 tests/run_all.py` prueba otra copia (por ejemplo, la de una rama).
+- `DEIROS_INDEX=/ruta/a/otro/index.html python3 tests/run_all.py` prueba otra copia (por ejemplo, la de una rama). La carpeta `css/` tiene que estar al lado de esa copia de `index.html`.
 - `DEIROS_CAPTURAS=/tmp/capturas` hace que algunas pruebas guarden capturas de pantalla.
 - `DEIROS_CHROME=/ruta/a/chrome` usa otro Chrome/Chromium en vez del de Playwright.
 - `--jobs N` cambia cuántas pruebas van a la vez.
