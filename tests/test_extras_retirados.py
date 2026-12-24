@@ -27,8 +27,10 @@ with H.playwright() as p:
     pres=J("ids=>ids.map(i=>!!document.getElementById('row_ex_'+i))",RET)
     chk(not any(pres),'Alta del alquiler: no aparecen los 4 extras retirados',pres)
     chk(J("['exConductorAdicional','exSillaBebe','exEntregaDomicilio','exSeguroLimpieza'].every(i=>!!document.getElementById('row_ex_'+i))"),'Alta: el resto de extras sigue ahí')
-    W(200);import pathlib
-    out='/home/claude/out/extras';os.makedirs(out,exist_ok=True)
+    W(200)
+    # Captura opcional: en DEIROS_CAPTURAS si está definida; si no, en una carpeta temporal (antes era una ruta fija de otro ordenador)
+    import tempfile
+    out=H.CAPTURAS or tempfile.mkdtemp(prefix='deiros_extras_')
     try:
         J("document.querySelector('#SC .al-exl')?.scrollIntoView()");pg.screenshot(path=out+'/alta_extras.png')
     except Exception as e:print('captura:',e)

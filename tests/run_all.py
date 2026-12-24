@@ -30,6 +30,10 @@ TODAS+=[('test_tarifa.py',[],True)] # tarifa por tramos de deiros.net por defect
 TODAS+=[('test_tarifa_ampliar.py',[],True)] # ampliar con la tarifa: min(€/día del contrato, tramo de la duración nueva × 1,10) (18/12/2026, PR 2)
 TODAS+=[('test_estado_cuenta.py',[],True)] # estado de cuenta del cliente: lo que debe en todos los coches, ficha, hoja, «Por cobrar» y PDF (18/12/2026)
 TODAS+=[('test_direcciones.py',[],True)] # direcciones con sugerencias de CartoCiudad (simulado) y formato único (20/12/2026)
+TODAS+=[('test_iva_negocio.py',[],True)] # IVA en Negocio según la forma de pago (#202); se añade a run_all en la PR 1 (auditoría I3)
+TODAS+=[('test_iva_metodo.py',[],True)] # forma de pago por alquiler, ampliación y extra (#202)
+TODAS+=[('test_iva_dividido.py',[],True)] # pago dividido (#203)
+TODAS+=[('test_comision_decimal.py',[],True)] # % de comisión con decimales (PR 1, auditoría I1)
 RAPIDO=[(f,a,r) for f,a,r in TODAS if r]+[('test_pantallas.py',['--rapido'],True)]
 def args():
     a=sys.argv[1:];o={'rapido':'--rapido' in a,'jobs':3,'solo':[]}

@@ -3119,7 +3119,7 @@ function renderAnalytics(el){
       if(pr>=pp)am=`${ico('check-circle')} Amortizado`;
       else{const mm=_amortMeses(v,pp,pr);am=`Amortizado ${Math.max(0,_pct(pr,pp))} %${mm?` · ~${mm} ${mm===1?'mes':'meses'}`:''}`;}
     }
-    const cm=v.vtype==='managed'?' · gestión '+(v.commission==null||v.commission===''?30:Number(v.commission))+' %':'';
+    const cm=v.vtype==='managed'?' · gestión '+_fmtPct(v.commission==null||v.commission===''?30:Number(v.commission))+' %':'';
     h+=`<button type="button" class="an-car" onclick="openV('${escJs(v.id)}')">
       <i class="dh-dot"${v.color?' style="background:'+safeColor(v.color)+'"':''}></i>
       <span class="t"><span class="n">${esc(v.name)}</span>
@@ -3358,7 +3358,7 @@ async function generateAnalyticsPDF(fromMonth,toMonth){
     const pp=Number(v.purchase_price)||0;let am='';
     if(v.vtype!=='managed'&&pp>0){const pr=tInc(v)-tExp(v);
       if(pr>=pp)am='Amortizado';else{const mm=_amortMeses(v,pp,pr);am='Amortizado '+Math.max(0,pct(pr,pp))+' %'+(mm?' · ~'+mm+' '+(mm===1?'mes':'meses'):'');}}
-    const sub=[v.vtype==='managed'?'Gestión '+(v.commission==null||v.commission===''?30:Number(v.commission))+' %':'',am].filter(Boolean).join(' · ');
+    const sub=[v.vtype==='managed'?'Gestión '+_fmtPct(v.commission==null||v.commission===''?30:Number(v.commission))+' %':'',am].filter(Boolean).join(' · ');
     const h=sub?11:8;need(h,thC);
     doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(...PDFS.T);
     doc.text(_pdfFit(doc,v.name+(v.plate?' · '+v.plate:''),64),m,y+5.2);
@@ -6836,8 +6836,16 @@ async function generateContractPDF(vId,bookingId){
   _savePDF(doc,fname);
 }
 
-function _mgPct(raw){if(raw==null||raw==='')return 30;const n=parseInt(raw,10);return Number.isFinite(n)?Math.min(100,Math.max(0,n)):30;}
-function _mgFillComm(){const el=document.getElementById('mgComision');if(!el)return;const id=document.getElementById('mgVehId')?.value||document.getElementById('mgVehSel')?.value;el.value=_mgPct((V.find(v=>v.id===id)||{}).commission);}
+// % de comisión con decimales (PR 1, auditoría I1): se lee con coma o punto («27,5» o «27.5»). Devuelve NaN si no es un número.
+function _commParse(raw){
+  if(typeof raw==='number')return raw;
+  const t=String(raw==null?'':raw).trim().replace(/\s|%/g,'').replace(',','.');
+  return /^\d*\.?\d+$/.test(t)?parseFloat(t):NaN;
+}
+// Texto del % para pantallas y PDF: sin «.0» y con coma decimal (30 → «30», 27.5 → «27,5»).
+function _fmtPct(n){const x=Math.round((Number(n)||0)*100)/100;return String(x).replace('.',',');}
+function _mgPct(raw){if(raw==null||String(raw).trim()==='')return 30;const n=_commParse(raw);return Number.isFinite(n)?Math.min(100,Math.max(0,n)):30;}
+function _mgFillComm(){const el=document.getElementById('mgComision');if(!el)return;const id=document.getElementById('mgVehId')?.value||document.getElementById('mgVehSel')?.value;el.value=_fmtPct(_mgPct((V.find(v=>v.id===id)||{}).commission));}
 function openMgmtContractForm(ownerId,vId){
   const owner=OW.find(o=>o.id===ownerId);if(!owner)return;
   const veh=vId?V.find(v=>v.id===vId):null;
@@ -6886,7 +6894,7 @@ function openMgmtContractForm(ownerId,vId){
 
   <div class="al-h"><span class="q ac">04</span><h3>Condiciones</h3></div>
   <div class="d-2">
-    <div class="d-f"><label class="q" for="mgComision">Comisión</label><div class="d-pre ct-pu"><input id="mgComision" class="ct-pc" value="${_mgPct(veh?veh.commission:(ownerVehicles[0]&&ownerVehicles[0].commission))}" inputmode="numeric"/><span class="ct-u">%</span></div></div>
+    <div class="d-f"><label class="q" for="mgComision">Comisión</label><div class="d-pre ct-pu"><input id="mgComision" class="ct-pc" value="${_fmtPct(_mgPct(veh?veh.commission:(ownerVehicles[0]&&ownerVehicles[0].commission)))}" inputmode="decimal"/><span class="ct-u">%</span></div></div>
     <div class="d-f"><label class="q" for="mgPreaviso">Preaviso</label><div class="d-pre ct-pu"><input id="mgPreaviso" class="ct-pc" value="30" inputmode="numeric"/><span class="ct-u">días</span></div></div>
   </div>
   <div class="d-f"><label class="q" for="mgPlazo">Plazo de pago al propietario</label><input id="mgPlazo" value="10 primeros días del mes siguiente" autocomplete="off"/></div>
@@ -6920,12 +6928,12 @@ async function generateMgmtContractPDF(ownerId,vIdParam){
   if(veh){
     const carPct=_mgPct(veh.commission);
     if(carPct!==comision){
-      if(!confirm('Este coche liquida al '+carPct+' %. ¿Actualizar la comisión del coche a '+comision+' % y generar el contrato?')){
-        const el=document.getElementById('mgComision');if(el)el.value=String(carPct);
+      if(!confirm('Este coche liquida al '+_fmtPct(carPct)+' %. ¿Actualizar la comisión del coche a '+_fmtPct(comision)+' % y generar el contrato?')){
+        const el=document.getElementById('mgComision');if(el)el.value=_fmtPct(carPct);
         return;
       }
       veh.commission=comision;save();
-      const ci=document.getElementById('commInput');if(ci)ci.value=comision;
+      const ci=document.getElementById('commInput');if(ci)ci.value=_fmtPct(comision);
     }
   }
   try{await _libNeed('jspdf');}catch(e){return;}
@@ -7081,7 +7089,7 @@ async function generateMgmtContractPDF(ownerId,vIdParam){
   para('5.1. Se entenderá por facturación mensual la suma de los importes facturados en el mes por el alquiler del vehículo, incluidos los extras contratados por los clientes y las penalizaciones por cancelación. No forman parte de la facturación las fianzas, tampoco cuando se retengan total o parcialmente para cubrir daños o gastos.');
   para('5.2. Correrán a cargo de EL PROPIETARIO, que los abonará directamente con independencia de la facturación del mes, los gastos de seguro del vehículo, mantenimiento (incluido el periódico), ITV, reparaciones y averías no causadas por un cliente, impuesto de circulación, neumáticos y frenos. Estos gastos no se descontarán en la liquidación.');
   para('5.3. Se descontarán de la facturación del mes, antes de calcular la comisión, los gastos inherentes a la actividad de alquiler, tales como combustible, limpieza, comisiones y suscripciones de plataformas y aplicaciones, parking y peajes. No se descontará a EL PROPIETARIO ningún otro gasto. Las multas y sanciones generadas durante un alquiler correrán a cargo del cliente arrendatario.');
-  para('5.4. EL GESTOR percibirá como retribución una comisión del '+comision+'% sobre la facturación mensual, una vez descontados los gastos del apartado 5.3. Si en un mes el vehículo no genera facturación, o si el resultado de descontar dichos gastos es cero o negativo, no se devengará comisión alguna.');
+  para('5.4. EL GESTOR percibirá como retribución una comisión del '+_fmtPct(comision)+'% sobre la facturación mensual, una vez descontados los gastos del apartado 5.3. Si en un mes el vehículo no genera facturación, o si el resultado de descontar dichos gastos es cero o negativo, no se devengará comisión alguna.');
   para('5.5. Corresponderá a EL PROPIETARIO la facturación mensual, menos los gastos del apartado 5.3 y la comisión de EL GESTOR. Si el resultado fuese negativo, la diferencia será asumida por EL GESTOR y la liquidación a EL PROPIETARIO será de cero euros (0 €); en ningún caso se liquidará a EL PROPIETARIO un importe negativo.');
   para('5.6. La liquidación se realizará mensualmente. EL GESTOR presentará un resumen detallado con la facturación, los gastos descontados y la comisión. El pago a EL PROPIETARIO se efectuará mediante transferencia bancaria a la cuenta '+(owner.iban||'indicada por el propietario')+', en un plazo de '+plazo+'.');
 
@@ -8607,7 +8615,7 @@ function vcardH(v){
       <div>DÍAS<b>${vD}d</b></div>
     </div>
     <div class="vk-bar"><i style="width:${Number(iPct)}%"></i><i style="width:${Number(ePct)}%"></i></div>
-    ${isM?`<div class="vk-ln"><span class="q">Comisión Deiros · ${comm}%</span><b style="color:${share>0?'var(--color-ok)':share<0?'var(--red)':'var(--text)'}">${fmtF(share)}</b></div>`:''}
+    ${isM?`<div class="vk-ln"><span class="q">Comisión Deiros · ${_fmtPct(comm)}%</span><b style="color:${share>0?'var(--color-ok)':share<0?'var(--red)':'var(--text)'}">${fmtF(share)}</b></div>`:''}
   </div>`;
 }
 
@@ -10345,7 +10353,7 @@ function renderInfo(v){
   })()}</div>
   <div class="fl-sec"><div class="al-h"><h3>Comisión Deiros</h3></div>
     <div class="d-f"><label class="q" for="commInput">Porcentaje</label>
-    <div class="al-in"><div class="al-suf"><input type="number" id="commInput" value="${comm}" min="0" max="100" step="1" inputmode="decimal"/><span>%</span></div>
+    <div class="al-in"><div class="al-suf"><input type="text" id="commInput" value="${_fmtPct(comm)}" inputmode="decimal"/><span>%</span></div>
       <button class="btn-sec" onclick="saveComm('${escJs(v.id)}')">Guardar</button>
     </div>
     <div class="d-hint">% de lo facturado en el mes, menos los gastos 5.3 (desde 11/2026), que va al negocio.</div></div>
@@ -11181,7 +11189,7 @@ function assignOwner(vId,ownerId){
   if(v.vtype==='managed'&&!OW.some(o=>o.id===ownerId)){alert('Un coche en gestión siempre tiene propietario: elígelo en «Propietario» antes de guardar (si aún no existe, créalo en Propietarios).');renderDetail(document.getElementById('PC'));return;}
   v.ownerId=ownerId||null;save();renderDetail(document.getElementById('PC'));
 }
-function saveComm(id){const val=parseInt(document.getElementById('commInput').value);if(isNaN(val)||val<0||val>100){alert('0-100');return;}const v=V.find(v=>v.id===id);if(!v)return;v.commission=val;save();renderDetail(document.getElementById('PC'));}
+function saveComm(id){const val=_commParse(document.getElementById('commInput').value);if(!Number.isFinite(val)||val<0||val>100){alert('El porcentaje debe estar entre 0 y 100 (se admiten decimales, p. ej. 27,5).');return;}const v=V.find(v=>v.id===id);if(!v)return;v.commission=val;save();renderDetail(document.getElementById('PC'));}
 
 
 // ═══════════════════════════════════════════════════════════ OWNERS
@@ -11209,7 +11217,7 @@ function renderOwnersBody(){
       const vehicles=V.filter(v=>!v.archived&&v.ownerId===owner.id);
       const totalI=vehicles.reduce((s,v)=>s+tInc(v),0);
       const totalP=totalI-vehicles.reduce((s,v)=>s+tExp(v),0);
-      const avgComm=vehicles.length?Math.round(vehicles.reduce((s,v)=>s+((v.commission==null||v.commission===''?30:Number(v.commission))),0)/vehicles.length):0;
+      const avgComm=vehicles.length?Math.round(vehicles.reduce((s,v)=>s+((v.commission==null||v.commission===''?30:Number(v.commission))),0)/vehicles.length*100)/100:0;
       const toOwner=vehicles.reduce((s,v)=>s+_settleTotals(v,_getVehicleAllFinances(v)).toOwner,0);
       h+=`<div class="d-card s cl-gc" onclick="openOwnerProfile('${escJs(owner.id)}')">
         <div><div class="cl-gn">${esc(owner.name)}</div>${owner.dni?`<div class="d-meta cl-gm">${esc(_sxM('dni',owner.dni))}</div>`:''}</div>
@@ -11228,7 +11236,7 @@ function renderOwnersBody(){
       const vehicles=V.filter(v=>!v.archived&&v.ownerId===owner.id);
       const totalI=vehicles.reduce((s,v)=>s+tInc(v),0);
       const totalP=totalI-vehicles.reduce((s,v)=>s+tExp(v),0);
-      const avgComm=vehicles.length?Math.round(vehicles.reduce((s,v)=>s+((v.commission==null||v.commission===''?30:Number(v.commission))),0)/vehicles.length):0;
+      const avgComm=vehicles.length?Math.round(vehicles.reduce((s,v)=>s+((v.commission==null||v.commission===''?30:Number(v.commission))),0)/vehicles.length*100)/100:0;
       const toOwner=vehicles.reduce((s,v)=>s+_settleTotals(v,_getVehicleAllFinances(v)).toOwner,0);
       h+=`<div class="d-row ow-rc">
         <div class="al-b"><div class="t ell">${esc(owner.name)}</div><div class="s ell">${vehicles.length} vehículo${vehicles.length!==1?'s':''}${owner.dni?' · '+esc(_sxM('dni',owner.dni)):''}</div></div>
@@ -11247,7 +11255,7 @@ function renderOwnersBody(){
       const totalI=vehicles.reduce((s,v)=>s+tInc(v),0);
       const totalE=vehicles.reduce((s,v)=>s+tExp(v),0);
       const totalP=totalI-totalE;
-      const avgComm=vehicles.length?Math.round(vehicles.reduce((s,v)=>s+((v.commission==null||v.commission===''?30:Number(v.commission))),0)/vehicles.length):0;
+      const avgComm=vehicles.length?Math.round(vehicles.reduce((s,v)=>s+((v.commission==null||v.commission===''?30:Number(v.commission))),0)/vehicles.length*100)/100:0;
       const toOwner=vehicles.reduce((s,v)=>s+_settleTotals(v,_getVehicleAllFinances(v)).toOwner,0);
       h+=`<div class="d-card ow-c" onclick="openOwnerProfile('${escJs(owner.id)}')">
         <div class="d-ch"><span class="q ac">Propietario</span>
@@ -11325,7 +11333,7 @@ function renderOwnerProfile(el){
   const totalI=vehicles.reduce((s,v)=>s+tInc(v),0);
   const totalE=vehicles.reduce((s,v)=>s+tExp(v),0);
   const totalP=totalI-totalE;
-  const avgComm=vehicles.length?Math.round(vehicles.reduce((s,v)=>s+((v.commission==null||v.commission===''?30:Number(v.commission))),0)/vehicles.length):0;
+  const avgComm=vehicles.length?Math.round(vehicles.reduce((s,v)=>s+((v.commission==null||v.commission===''?30:Number(v.commission))),0)/vehicles.length*100)/100:0;
   const toOwner=vehicles.reduce((s,v)=>s+_settleTotals(v,_getVehicleAllFinances(v)).toOwner,0); // mismo cálculo que la lista de propietarios (cláusula Quinta)
   const totalBk=vehicles.reduce((s,v)=>s+(v.bookings||[]).filter(b=>!b.cancelled&&!b.cancellation).length,0);
   const now=todayStr().slice(0,7);
@@ -11360,7 +11368,7 @@ function renderOwnerProfile(el){
       ${!owner.dni&&!owner.phone&&!owner.email&&!owner.iban&&!owner.address?'<div class="w2">Datos<b>Sin datos de contacto</b></div>':''}
     </div>
     ${_waBtns(owner.phone,'o',owner.id)}
-    <div class="d-tot"><span class="q">Total al propietario</span><div class="d-n n2${toOwner<0?' neg':toOwner>0?' c-ok':''}">${esc(_tE)}<small>${esc(_tD)}</small></div><p>${vehicles.length} vehículo${vehicles.length!==1?'s':''} · ${totalBk} alquiler${totalBk!==1?'es':''} · comisión media ${avgComm}%</p></div>
+    <div class="d-tot"><span class="q">Total al propietario</span><div class="d-n n2${toOwner<0?' neg':toOwner>0?' c-ok':''}">${esc(_tE)}<small>${esc(_tD)}</small></div><p>${vehicles.length} vehículo${vehicles.length!==1?'s':''} · ${totalBk} alquiler${totalBk!==1?'es':''} · comisión media ${_fmtPct(avgComm)}%</p></div>
   </div>
   <div class="own-actions ow-acts">
     <button class="btn-pri" onclick="openOwnerReport('${escJs(owner.id)}')">${ico('doc')} Informe PDF</button>
@@ -11376,7 +11384,7 @@ function renderOwnerProfile(el){
   ${vData.map(d=>`
   <div class="d-card ow-vc2">
     <div class="ow-vh" onclick="openV('${escJs(d.v.id)}')">
-      <div class="d-ch"><span class="dh-cl"><i class="dh-dot"${d.v.color?' style="background:'+safeColor(d.v.color)+'"':''}></i><span class="d-ct ow-vn">${esc(d.v.name)}</span></span><span class="chip no-dot">Com. ${d.comm}%</span></div>
+      <div class="d-ch"><span class="dh-cl"><i class="dh-dot"${d.v.color?' style="background:'+safeColor(d.v.color)+'"':''}></i><span class="d-ct ow-vn">${esc(d.v.name)}</span></span><span class="chip no-dot">Com. ${_fmtPct(d.comm)}%</span></div>
       <div class="d-meta al-mt6">${esc(d.v.plate)}${esc(d.v.model?' · '+d.v.model:'')}${d.v.km?' · '+Number(d.v.km).toLocaleString('es-ES')+' km':''}</div>
     </div>
     <div class="spec ow-vs">
@@ -11537,7 +11545,7 @@ function genOwnerReport(ownerId){
       <div class="d-sh al-sh"><h2>Por vehículo</h2><span class="q">${String(vData.length).padStart(2,'0')}</span></div>
       ${vData.map(d=>`
       <div class="d-card rp-vc">
-        <div class="d-ch"><span class="dh-cl"><i class="dh-dot"${d.v.color?' style="background:'+safeColor(d.v.color)+'"':''}></i><span class="d-ct ow-vn">${esc(d.v.name)}</span></span><span class="chip no-dot">Comisión ${d.comm}%</span></div>
+        <div class="d-ch"><span class="dh-cl"><i class="dh-dot"${d.v.color?' style="background:'+safeColor(d.v.color)+'"':''}></i><span class="d-ct ow-vn">${esc(d.v.name)}</span></span><span class="chip no-dot">Comisión ${_fmtPct(d.comm)}%</span></div>
         <div class="d-meta rp-pm">${esc(d.v.plate)}${esc(d.v.model?' · '+d.v.model:'')}</div>
         <div class="spec c3 ow-s">
           <div>Ingresos<b class="cl-in">${fmtE(d.tI)}</b></div>
@@ -11545,7 +11553,7 @@ function genOwnerReport(ownerId){
           <div>Beneficio<b class="${d.tP>0?'c-ok':d.tP<0?'ow-neg':''}">${fmtE(d.tP)}</b></div>
         </div>
         <div class="al-l">
-          <div class="al-li"><span>Comisión DEIROS (${d.comm}%)<small>${d.net53?`(${fmtE(d.tI)} facturado − ${fmtE(d.tE)} gastos 5.3) × ${d.comm}%`:`${fmtE(d.tI)} facturado × ${d.comm}%`}</small></span><b>${fmtE(d.commAmt)}</b></div>
+          <div class="al-li"><span>Comisión DEIROS (${_fmtPct(d.comm)}%)<small>${d.net53?`(${fmtE(d.tI)} facturado − ${fmtE(d.tE)} gastos 5.3) × ${_fmtPct(d.comm)}%`:`${fmtE(d.tI)} facturado × ${_fmtPct(d.comm)}%`}</small></span><b>${fmtE(d.commAmt)}</b></div>
           <div class="al-li"><span>Propietario</span><b>${fmtE(d.toOwner)}</b></div>
         </div>
         ${d.paid>0?`<p class="d-hint">Pagado directamente por el propietario (no se descuenta): ${fmtE(d.paid)}</p>`:''}
@@ -11603,7 +11611,7 @@ async function dlOwnerReport(ownerId,month){
     const vKmStr=d.v.km?Number(d.v.km).toLocaleString('es-ES')+' km':'—';
     doc.text(d.v.plate+(d.v.model?' · '+d.v.model:'')+' · Km: '+vKmStr,margin,y+10);
     doc.setFontSize(7.5);doc.setTextColor(...PDFS.P);
-    doc.text('Comisión '+d.comm+'%',margin+cW-3,y+7,{align:'right'});
+    doc.text('Comisión '+_fmtPct(d.comm)+'%',margin+cW-3,y+7,{align:'right'});
     y+=14;
     const bW=(cW-6)/4;
     [['Ingresos',fmtE(d.tI),...PDFS.OK],['Gastos descontados',fmtE(d.tE),...PDFS.KO],['Beneficio',fmtE(d.tP),...(d.tP>=0?PDFS.OK:PDFS.KO)],['Al propietario',fmtE(d.toOwner),...PDFS.P]].forEach(([l,val,r,g,b],i)=>{
@@ -12507,7 +12515,7 @@ function renderBizMgmt(){
     // Fila de la lista: nombre y matrícula · al negocio (verde/rojo) / comisión y periodo · ficha técnica Ingresos | Gastos | Al propietario
     h+=`<div class="nb-mg">
       <div class="nb-mt"><div class="t">${esc(v.name)} <span>${esc(v.plate)}</span></div><b class="${commAmt>0?'c-ok':commAmt<0?'c-err':''}">${isPos?'+':''}${fmtF(commAmt)}</b></div>
-      <div class="nb-mm"><span>Comisión ${Math.round(comm*100)}%${period?' · '+period:' · acumulado'}</span><span>al negocio</span></div>
+      <div class="nb-mm"><span>Comisión ${_fmtPct(comm*100)}%${period?' · '+period:' · acumulado'}</span><span>al negocio</span></div>
       <div class="spec c3 nb-m3"><div>Ingresos<b class="ok">${fmtF(vI)}</b></div><div>Gastos<b class="err">${fmtF(vE)}</b></div><div>Al propietario<b>${fmtF(toOwner)}</b></div></div>
     </div>`;
   });
@@ -12955,7 +12963,7 @@ function buildMonthlyChart(v){
     // Comisión del mes como ficha técnica (sin rellenos morados): base (facturado, o facturado − gastos 5.3 desde COMM_RULE_FROM) × % = al negocio; queda para el propietario
     commRow=`<div class="d-card s fl-cm">
       <span class="q">Comisión · ${esc(mLabel)}</span>
-      <div class="spec c3 fl-c3"><div>${_ms.net53?'Fact. − gastos':'Facturado'}<b class="ok">${fmtF(_ms.base)}</b></div><div>Comisión<b>${comm}%</b></div><div>Al negocio<b>${fmtF(mComm)}</b></div></div>
+      <div class="spec c3 fl-c3"><div>${_ms.net53?'Fact. − gastos':'Facturado'}<b class="ok">${fmtF(_ms.base)}</b></div><div>Comisión<b>${_fmtPct(comm)}%</b></div><div>Al negocio<b>${fmtF(mComm)}</b></div></div>
       <div class="fl-own"><span>Queda para el propietario</span><b style="color:${mOwner>0?'var(--color-ok)':mOwner<0?'var(--red)':'var(--text)'}">${fmtF(mOwner)}</b></div>
     </div>`;
   }
@@ -13076,10 +13084,10 @@ function genReport(vId){
       <div class="d-sh al-sh"><h2>Gastos</h2><span class="q">${String(exp.length).padStart(2,'0')} · <span class="ow-neg">${fmtE(tE)}</span></span></div>
       <div class="d-list">${rows(exp,'var(--text2)')}</div>
       ${isM?`<div class="d-card rp-lq">
-        <div class="d-ch"><span class="q ac">Liquidación comisión</span><span class="chip no-dot">${comm}%</span></div>
+        <div class="d-ch"><span class="q ac">Liquidación comisión</span><span class="chip no-dot">${_fmtPct(comm)}%</span></div>
         <div class="al-l">
           <div class="al-li"><span>Beneficio neto</span><b class="${tP>0?'c-ok':tP<0?'ow-neg':''}">${fmtE(tP)}</b></div>
-          <div class="al-li"><span>Comisión DEIROS (${comm}% de ${fmtE(commBase)}${_st.net53?' = facturado − gastos 5.3':' facturado'})</span><b>${fmtE(commAmt)}</b></div>
+          <div class="al-li"><span>Comisión DEIROS (${_fmtPct(comm)}% de ${fmtE(commBase)}${_st.net53?' = facturado − gastos 5.3':' facturado'})</span><b>${fmtE(commAmt)}</b></div>
         </div>
         <div class="d-kv rp-own"><span>Queda para el propietario</span><b class="${toOwnerM>0?'c-ok':toOwnerM<0?'ow-neg':''}">${fmtE(toOwnerM)}</b></div>
       </div>`:''}
@@ -13448,9 +13456,9 @@ async function dlReport(vId,month){
   // Comisión (managed only)
   if(isM){
     if(y>240){doc.addPage();y=PDFS.TOP;}else y+=6;
-    y=_pdfSection(doc,margin,cW,y,'LIQUIDACIÓN COMISIÓN ('+comm+'%)',...PDFS.P);
+    y=_pdfSection(doc,margin,cW,y,'LIQUIDACIÓN COMISIÓN ('+_fmtPct(comm)+'%)',...PDFS.P);
     [['Beneficio neto',fmtE(tP),tP>=0?PDFS.OK:PDFS.KO],
-     ['Comisión DEIROS ('+comm+'% de '+fmtE(commBase)+(_st.net53?' = facturado - gastos 5.3)':' facturado)'),fmtE(commAmt),PDFS.P],
+     ['Comisión DEIROS ('+_fmtPct(comm)+'% de '+fmtE(commBase)+(_st.net53?' = facturado - gastos 5.3)':' facturado)'),fmtE(commAmt),PDFS.P],
      ['Queda para el propietario',fmtE(toOwnerM),toOwnerM>=0?PDFS.OK:PDFS.KO]
     ].forEach(([l,val,col])=>{
       doc.setFontSize(8.5);doc.setFont(undefined,'normal');doc.setTextColor(...PDFS.T2);doc.text(l,margin+3,y+5);
