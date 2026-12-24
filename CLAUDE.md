@@ -1,15 +1,22 @@
 # DEIROS Fleet — instrucciones para Claude
 
 App interna de gestión de flota de Deiros (alquiler flexible de vehículos en Pinto, Madrid).
-PWA de una sola página: el HTML y casi todo el JS están en `index.html` (~12.000 líneas), los estilos, desde la PR 2 de la división, en `css/estilos.css` y, desde la PR 3, los PDF y el Excel en `js/pdf_excel.js` y, desde la PR 4, las fotos (actas, galería del coche y matrículas) en `js/fotos.js` (rutas relativas; `js/fotos.js` se carga justo antes del `<script>` principal, porque el arranque de sesión puede llamar a `_fxBoot` antes de que se ejecuten los scripts posteriores, y `js/pdf_excel.js` justo después), y, desde la PR 5, `js/datos_clientes.js` (configuración, constantes, Firebase, clientes, cobros y fianzas, datos de empresa, guardado en la nube, archivado, estado, utilidades, cálculos de Negocio e IVA; se carga antes de `js/fotos.js`) y `js/copia_auth.js` (copia v4, notificaciones, ajustes, hojas, login y arranque; se carga el último, después de `js/pdf_excel.js`). Orden de carga: aviso de errores → `js/datos_clientes.js` → `js/fotos.js` → script principal → `js/pdf_excel.js` → `js/copia_auth.js`
+PWA de una sola página. La **división de `index.html` está completada** (PR 2 a 6): `index.html` (~225 líneas) solo tiene el HTML, el aviso de errores inline `window.onerror` y la carga de los ficheros externos con rutas relativas; los estilos están en `css/estilos.css` y el JS, en 5 ficheros de `js/`:
+- `js/datos_clientes.js`: configuración, constantes, Firebase, clientes, cobros y fianzas, datos de empresa, guardado en la nube, archivado, estado, utilidades, cálculos de Negocio e IVA.
+- `js/fotos.js`: fotos de entrega y devolución (actas), galería del coche y matrículas tapadas.
+- `js/pantallas.js`: navegación, todas las pantallas y las hojas (`openSheet`/`closeSheet`). Es el antiguo `<script>` principal.
+- `js/pdf_excel.js`: PDF y Excel.
+- `js/copia_auth.js`: copia de seguridad v4, notificaciones, ajustes, tema, login y arranque (`auth.onAuthStateChanged`).
+
+Orden de carga: scripts de Firebase → aviso de errores (`window.onerror`) → `js/datos_clientes.js` → `js/fotos.js` → `js/pantallas.js` → `js/pdf_excel.js` → `js/copia_auth.js`. No cambies ese orden: `js/fotos.js` va antes de `js/pantallas.js` porque el arranque puede llamar a `_fxBoot`, y `js/copia_auth.js` va el último.
 con Firebase (Auth + Firestore, compat 10.7.1) como backend y publicada con GitHub Pages desde `main`.
 Rafael la usa sobre todo **en el móvil y en modo oscuro**.
 
 ## Reglas obligatorias (no negociables)
 
 1. **Nunca hagas push a `main` ni fusiones PRs.** Trabaja siempre en una rama `claude/<tema>` y abre una PR contra `main`. Rafael revisa y fusiona.
-2. **`index.html` usa finales de línea CRLF.** Consérvalos. Antes de cada commit ejecuta
-   `python3 .claude/scripts/check_index.py index.html` (comprueba CRLF y sintaxis de los `<script>` y de los `js/*.js` que carga `index.html`); si falla, no hagas commit.
+2. **`index.html`, `css/estilos.css` y `js/*.js` usan finales de línea CRLF.** Consérvalos. Antes de cada commit ejecuta
+   `python3 .claude/scripts/check_index.py index.html` (comprueba CRLF y sintaxis del aviso inline de `index.html` y de todos los `js/*.js`); si falla, no hagas commit.
 3. **No cambies el formato de los datos guardados**: ni la estructura de Firestore, ni la copia de seguridad v4 (`_backupObject`),
    ni añadas campos nuevos en `V`, `b`, `b.finance` o `v.finances` sin que Rafael lo autorice expresamente en la issue.
 4. **No toques `.github/`**, `firebaseConfig`, ni el texto legal de los contratos (`generateMgmtContractPDF`, cláusula Quinta) salvo orden expresa.
