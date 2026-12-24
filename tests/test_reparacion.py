@@ -7,6 +7,9 @@
 import sys,os,json
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import harness as H
+def _srcAll():  # index.html y los js/*.js de al lado (PR 5 de la división)
+    d=os.path.dirname(H.INDEX);j=os.path.join(d,'js')
+    return ''.join(open(f,encoding='utf-8').read() for f in [H.INDEX]+([os.path.join(j,x) for x in sorted(os.listdir(j)) if x.endswith('.js')] if os.path.isdir(j) else []))
 chk=H.chk
 SETUP=r"""(()=>{
 V=V.filter(v=>['v1','v2'].includes(v.id));BF.length=0;RR=[];
@@ -69,7 +72,7 @@ def run():
         J("openV('v1');switchTab('finances')");W(400)
         t=J("document.getElementById('PC').innerText")
         chk('Sincronizar ampliaciones' not in t and 'Añadir movimiento' in t,'Finanzas del coche: no está el botón «Sincronizar ampliaciones» (sí «Añadir movimiento»)')
-        chk(J("typeof syncBookingExtensions")=='undefined' and 'syncBookingExtensions' not in open(H.INDEX,encoding='utf-8').read(),'La función syncBookingExtensions ya no existe en index.html')
+        chk(J("typeof syncBookingExtensions")=='undefined' and 'syncBookingExtensions' not in _srcAll(),'La función syncBookingExtensions ya no existe en index.html ni en js/*.js')
         # ── 2 · Datos que dejó el botón antiguo: no cuentan en nada (A3) ──
         J("__oldSync()")
         C1=J(CNT)
