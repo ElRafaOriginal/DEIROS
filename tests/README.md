@@ -39,7 +39,7 @@ las pruebas. Al final da una tabla con OK y fallos por fichero; la salida comple
 
 Opciones útiles:
 
-- `DEIROS_INDEX=/ruta/a/otro/index.html python3 tests/run_all.py` prueba otra copia (por ejemplo, la de una rama). Las carpetas `css/` y `js/` tienen que estar al lado de esa copia de `index.html`.
+- `DEIROS_INDEX=/ruta/a/otro/index.html python3 tests/run_all.py` prueba otra copia (por ejemplo, la de una rama). Las carpetas `css/` y `js/` tienen que estar al lado de esa copia de `index.html`. Desde la PR 5 de la división, `js/` incluye también `js/datos_clientes.js` (se carga antes de `js/fotos.js`) y `js/copia_auth.js` (se carga el último); `test_iva_negocio.py` cambia las constantes de IVA en el fichero donde estén.
 - `DEIROS_CAPTURAS=/tmp/capturas` hace que algunas pruebas guarden capturas de pantalla.
 - `DEIROS_CHROME=/ruta/a/chrome` usa otro Chrome/Chromium en vez del de Playwright.
 - `--jobs N` cambia cuántas pruebas van a la vez.

@@ -3,7 +3,7 @@
 # IVA_CON_IVA (Bizum, transferencia y tarjeta); efectivo y plataforma, no. Solo cuenta lo COBRADO, repartido entre los conceptos del alquiler en
 # proporción a su importe; las fianzas (también la retenida) no llevan IVA; un cancelado, solo si cobró la penalización. Coches en gestión: IVA sobre el
 # alquiler completo (IVA_GESTION) y se resta entero del beneficio. La tarjeta «IVA» de Negocio sigue el mes de la cabecera: beneficio total,
-# «si todo llevara IVA», beneficio mixto y IVA a declarar. Las dos constantes se cambian en un sitio: se prueban también otros valores en una copia de index.html.
+# «si todo llevara IVA», beneficio mixto y IVA a declarar. Las dos constantes se cambian en un sitio: se prueban también otros valores en una copia de la app.
 # La copia de seguridad v4 conserva el campo; las copias antiguas sin él valen. Datos inventados (PRUEBA). Fecha fija: 20/11/2026 (Madrid).
 # Uso: python3 tests/test_iva_negocio.py
 import sys,os,re,json,tempfile
@@ -115,16 +115,23 @@ def run(indice,modo,etiqueta):
 modo0={'tarjeta':True,'gestion':'alquiler','con':lambda m:m in ('bizum','transferencia','tarjeta')}
 run(H.INDEX,modo0,'')
 # Constantes cambiadas en un sitio: tarjeta SIN IVA y gestión solo sobre la comisión
-src=open(H.INDEX,encoding='utf-8',newline='').read()
+# PR 5 de la división: las constantes están en js/datos_clientes.js (antes, en index.html). Se parchea el fichero donde estén.
 a="const IVA_CON_IVA=['bizum','transferencia','tarjeta'];";b="const IVA_GESTION='alquiler';"
-assert a in src and b in src
-src2=src.replace(a,"const IVA_CON_IVA=['bizum','transferencia'];").replace(b,"const IVA_GESTION='comision';")
-tmpd=tempfile.mkdtemp(prefix='deiros_iva_');tmp=open(os.path.join(tmpd,'index.html'),'w',encoding='utf-8',newline='');tmp.write(src2);tmp.close()
+_dir=os.path.dirname(H.INDEX)
+_cand=[H.INDEX]+[os.path.join(_dir,'js',_f) for _f in sorted(os.listdir(os.path.join(_dir,'js'))) if _f.endswith('.js')] if os.path.isdir(os.path.join(_dir,'js')) else [H.INDEX]
+_hit=[_p for _p in _cand if a in open(_p,encoding='utf-8',newline='').read() and b in open(_p,encoding='utf-8',newline='').read()]
+assert len(_hit)==1,_hit
+tmpd=tempfile.mkdtemp(prefix='deiros_iva_')
+import shutil;shutil.copy(H.INDEX,os.path.join(tmpd,'index.html'))
 import shutil;shutil.copytree(os.path.join(os.path.dirname(H.INDEX),'css'),os.path.join(tmpd,'css'))  # la copia necesita css/estilos.css a su lado
 if os.path.isdir(os.path.join(os.path.dirname(H.INDEX),'js')):shutil.copytree(os.path.join(os.path.dirname(H.INDEX),'js'),os.path.join(tmpd,'js'))  # y js/ (PR 3)
+_rel=os.path.relpath(_hit[0],_dir);_dst=os.path.join(tmpd,_rel)
+src=open(_hit[0],encoding='utf-8',newline='').read()
+src2=src.replace(a,"const IVA_CON_IVA=['bizum','transferencia'];").replace(b,"const IVA_GESTION='comision';")
+tmp=open(_dst,'w',encoding='utf-8',newline='');tmp.write(src2);tmp.close()
 orig=H.INDEX
 try:
-    run(tmp.name,{'tarjeta':False,'gestion':'comision','con':lambda m:m in ('bizum','transferencia')},'[tarjeta sin IVA, gestión=comisión] ')
+    run(os.path.join(tmpd,'index.html'),{'tarjeta':False,'gestion':'comision','con':lambda m:m in ('bizum','transferencia')},'[tarjeta sin IVA, gestión=comisión] ')
 finally:
     H.INDEX=orig;shutil.rmtree(tmpd)
 H.fin()
