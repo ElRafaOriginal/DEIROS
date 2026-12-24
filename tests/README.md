@@ -33,13 +33,13 @@ python3 tests/run_all.py test_cobros test_copia   # solo esas
 python3 tests/test_cobros.py        # una sola, viendo cada comprobación
 ```
 
-`run_all.py` primero pasa `.claude/scripts/check_index.py` (finales de línea CRLF y sintaxis de los `<script>` y de los `js/*.js`) y luego
+`run_all.py` primero pasa `.claude/scripts/check_index.py` (finales de línea CRLF y sintaxis del aviso inline de `index.html` y de todos los `js/*.js`) y luego
 las pruebas. Al final da una tabla con OK y fallos por fichero; la salida completa de cada una queda en
 `tests/.resultados/<prueba>.log`. Cada prueba falla también si hay **cualquier error JS** en la página.
 
 Opciones útiles:
 
-- `DEIROS_INDEX=/ruta/a/otro/index.html python3 tests/run_all.py` prueba otra copia (por ejemplo, la de una rama). Las carpetas `css/` y `js/` tienen que estar al lado de esa copia de `index.html`. Desde la PR 5 de la división, `js/` incluye también `js/datos_clientes.js` (se carga antes de `js/fotos.js`) y `js/copia_auth.js` (se carga el último); `test_iva_negocio.py` cambia las constantes de IVA en el fichero donde estén.
+- `DEIROS_INDEX=/ruta/a/otro/index.html python3 tests/run_all.py` prueba otra copia (por ejemplo, la de una rama). Las carpetas `css/` y `js/` tienen que estar al lado de esa copia de `index.html`. Con la división de `index.html` completada (PR 2 a 6), ahí están `css/estilos.css` y los 5 ficheros de `js/` (`datos_clientes.js`, `fotos.js`, `pantallas.js`, `pdf_excel.js` y `copia_auth.js`, en ese orden de carga); `index.html` ya no tiene el `<script>` principal. Las pruebas que leen código buscan en `index.html` y en los `js/*.js`; `test_iva_negocio.py` cambia las constantes de IVA en el fichero donde estén.
 - `DEIROS_CAPTURAS=/tmp/capturas` hace que algunas pruebas guarden capturas de pantalla.
 - `DEIROS_CHROME=/ruta/a/chrome` usa otro Chrome/Chromium en vez del de Playwright.
 - `--jobs N` cambia cuántas pruebas van a la vez.
