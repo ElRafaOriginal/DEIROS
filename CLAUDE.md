@@ -1,7 +1,7 @@
 # DEIROS Fleet — instrucciones para Claude
 
 App interna de gestión de flota de Deiros (alquiler flexible de vehículos en Pinto, Madrid).
-PWA de una sola página: todo el código está en `index.html` (HTML + CSS + JS, ~12.000 líneas),
+PWA de una sola página: el HTML y el JS están en `index.html` (~15.000 líneas) y los estilos, desde la PR 2 de la división, en `css/estilos.css`,
 con Firebase (Auth + Firestore, compat 10.7.1) como backend y publicada con GitHub Pages desde `main`.
 Rafael la usa sobre todo **en el móvil y en modo oscuro**.
 

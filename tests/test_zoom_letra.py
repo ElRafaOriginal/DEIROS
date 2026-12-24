@@ -6,6 +6,8 @@ import harness as H
 chk=H.chk
 
 html=open(H.INDEX,encoding='utf-8').read()
+_css=os.path.join(os.path.dirname(H.INDEX),'css','estilos.css')  # PR 2: los estilos están en css/estilos.css
+if os.path.isfile(_css): html+=open(_css,encoding='utf-8').read()
 meta=re.search(r'<meta name="viewport" content="([^"]+)"',html)
 chk(meta and 'user-scalable=no' not in meta.group(1) and 'maximum-scale' not in meta.group(1),
     'El viewport ya no bloquea el zoom',meta.group(1) if meta else 'sin meta')
