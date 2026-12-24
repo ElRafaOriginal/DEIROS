@@ -6,6 +6,10 @@ import harness as H
 chk=H.chk
 html=open(H.INDEX,encoding='utf-8').read()
 
+_jsdir=os.path.join(os.path.dirname(H.INDEX),'js')  # PR 3: los PDF y el Excel están en js/pdf_excel.js
+for _f in sorted(os.listdir(_jsdir)) if os.path.isdir(_jsdir) else []:
+    if _f.endswith('.js'): html+='\n'+open(os.path.join(_jsdir,_f),encoding='utf-8').read()
+
 def count(name):
     return len(re.findall(r'\b'+re.escape(name)+r'\b', html))
 

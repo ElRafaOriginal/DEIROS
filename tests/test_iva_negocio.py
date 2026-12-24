@@ -121,6 +121,7 @@ assert a in src and b in src
 src2=src.replace(a,"const IVA_CON_IVA=['bizum','transferencia'];").replace(b,"const IVA_GESTION='comision';")
 tmpd=tempfile.mkdtemp(prefix='deiros_iva_');tmp=open(os.path.join(tmpd,'index.html'),'w',encoding='utf-8',newline='');tmp.write(src2);tmp.close()
 import shutil;shutil.copytree(os.path.join(os.path.dirname(H.INDEX),'css'),os.path.join(tmpd,'css'))  # la copia necesita css/estilos.css a su lado
+if os.path.isdir(os.path.join(os.path.dirname(H.INDEX),'js')):shutil.copytree(os.path.join(os.path.dirname(H.INDEX),'js'),os.path.join(tmpd,'js'))  # y js/ (PR 3)
 orig=H.INDEX
 try:
     run(tmp.name,{'tarjeta':False,'gestion':'comision','con':lambda m:m in ('bizum','transferencia')},'[tarjeta sin IVA, gestión=comisión] ')
