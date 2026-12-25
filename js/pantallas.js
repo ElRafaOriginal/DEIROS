@@ -5868,7 +5868,7 @@ function renderBizMgmt(){
 
 
 function setBizFilter(f){bizFilter=f;renderBiz(document.getElementById('PC'));}
-function setBizFM(k){bizMonth=k;if(k)bizChartYear=parseInt(k.split('-')[0]);renderBiz(document.getElementById('PC'));}
+function setBizFM(k){bizMonth=k;_ivaTriSel=null;if(k)bizChartYear=parseInt(k.split('-')[0]);renderBiz(document.getElementById('PC'));}
 function prevBizYr(){bizChartYear--;renderBiz(document.getElementById('PC'));}
 function nextBizYr(){bizChartYear++;renderBiz(document.getElementById('PC'));}
 function delBiz(id){BF=BF.filter(e=>e.id!==id);saveBiz();renderBiz(document.getElementById('PC'));}

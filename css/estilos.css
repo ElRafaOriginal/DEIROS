@@ -1328,6 +1328,18 @@ input.ex-calc{border-style:dashed;color:var(--text2);}
 .nb-ivn{margin:12px 0 0;}
 .nb-iva .dh-h{flex-wrap:wrap;gap:10px 12px;}
 .nb-iva .dh-h>.q{flex:1 1 100%;}
+/* PR 8: resumen trimestral de IVA para la gestoría, dentro de la tarjeta «IVA» */
+.nb-ivt{border-top:1px dashed var(--border2);margin-top:14px;padding-top:4px;}
+.nb-ivth{margin:10px 0 8px;}
+.nb-ivts{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.nb-ivts>div{min-width:0;}
+.nb-ivts label.q{display:block;margin-bottom:4px;}
+.nb-ivts select{width:100%;min-height:44px;}
+.nb-ivtr{margin:10px 0 0;}
+.nb-ivtr b{font-family:var(--mono);font-weight:500;color:var(--text);white-space:nowrap;}
+.nb-ivtn{margin:6px 0 0;}
+.nb-ivtb{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;}
+.nb-ivtb .btn-sec{min-height:44px;width:100%;}
 .iva-r label{display:flex;justify-content:space-between;align-items:baseline;gap:12px;}
 .iva-r label b{font-family:var(--mono);font-weight:500;color:var(--text);}
 .iva-sp{min-height:44px;margin-top:4px;}
