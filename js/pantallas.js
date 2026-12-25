@@ -5005,6 +5005,7 @@ function renderOwners(el){
       <button type="button" class="tap44" id="otog-grid" onclick="_vOwnersMode='grid';renderOwnersBody()" aria-pressed="false" aria-label="Cuadrícula">⊞</button>
     </div>
   </div>
+  <button type="button" class="btn-sec tap44 cm-open" id="cmOpenBtn" onclick="openCierreMes()">${ico('coins')} Cierre de mes con propietarios</button>
   <div id="owners-results"></div></div>${isD?'</div>'+owStats+'</div>':''}`;
   }
   renderOwnersBody();
@@ -7912,4 +7913,157 @@ function _fiRepintar(bid){
   const vb=_fiVB(bid);if(!vb)return;
   const tmp=document.createElement('div');tmp.innerHTML=_fiFichaHtml(vb.b);
   if(tmp.firstElementChild)s.replaceWith(tmp.firstElementChild);
+}
+// ═══════════════════════════════════════════════════════ PR 12 · CIERRE DE MES CON PROPIETARIOS
+// Panel por mes y año (desde Propietarios): cada coche en gestión con su importe a liquidar (mismo cálculo que la liquidación),
+// estado del mes (pendiente · generada · enviada · pagada), acciones rápidas (PDF, enviada, pagada, contacto) y resumen del mes.
+let _cmYM='';
+const CM_LBL={pendiente:'Pendiente',generada:'Generada',enviada:'Enviada',pagada:'Pagada'};
+function _cmMesLabel(ym){const m=/^(\d{4})-(\d{2})$/.exec(String(ym||''));return m?MON_ES[+m[2]-1]+' '+m[1]:String(ym||'');}
+function _cmShift(ym,n){const [y,m]=ym.split('-').map(Number);const d=new Date(y,m-1+n,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}
+function openCierreMes(ym){
+  const m=safeMonth(ym||'');
+  _cmYM=m||_cmYM||_cmShift(todayStr().slice(0,7),-1); // por defecto, el mes anterior (el que se cierra)
+  let ov=document.getElementById('cierreOv');
+  if(!ov){ov=document.createElement('div');ov.id='cierreOv';ov.className='rp-ov cm-ov';
+    ov.style.cssText='position:fixed;inset:0;z-index:450;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;';
+    document.body.appendChild(ov);}
+  _cmRender();
+}
+function closeCierreMes(){const ov=document.getElementById('cierreOv');if(ov)ov.remove();}
+// Años del selector: desde el primer movimiento o alquiler (también archivado) hasta el año actual, más el año elegido
+function _cmAnios(ym){
+  const cur=+todayStr().slice(0,4);let min=cur;
+  const add=d=>{const y=+String(d||'').slice(0,4);if(y>=2000&&y<min)min=y;};
+  (V||[]).forEach(v=>{if(!v)return;(v.bookings||[]).forEach(b=>b&&add(b.startDate));(v.finances||[]).forEach(f=>f&&add(f.date));});
+  (BF||[]).forEach(f=>f&&add(f.date));
+  const sel=+String(ym||'').slice(0,4);if(sel>=2000&&sel<min)min=sel;
+  const max=Math.max(cur,sel||cur),out=[];for(let y=max;y>=min;y--)out.push(y);return out;
+}
+function _cmSelMes(){const m=document.getElementById('cmMesN'),y=document.getElementById('cmAnio');if(m&&y)_cmSetMes(y.value+'-'+m.value);}
+function _cmSetMes(ym){const m=safeMonth(ym||'');if(!m)return;_cmYM=m;_cmRender();}
+function _cmMove(n){_cmYM=_cmShift(_cmYM||todayStr().slice(0,7),n);_cmRender();}
+function _cmRender(){
+  const ov=document.getElementById('cierreOv');if(!ov)return;
+  const ym=_cmYM,rows=_cmRows(ym),S=_cmSummary(ym),top=ov.scrollTop;
+  const stChip=s=>'<span class="cm-st cm-'+s+'">'+CM_LBL[s]+'</span>';
+  let h='<div class="rp-bar cm-bar">'
+    +'<button class="d-ib tap44" onclick="closeCierreMes()" aria-label="Volver a propietarios">'+ico('arrow-left')+'</button>'
+    +'<div class="rp-tt"><div class="rp-t">Cierre de mes</div><div class="rp-s">'+esc(_cmMesLabel(ym))+'</div></div>'
+    +'</div><div class="rp-c cm-c">'
+    +'<div class="cm-nav" role="group" aria-label="Mes del cierre">'
+    +'<button type="button" class="d-ib tap44" id="cmPrev" onclick="_cmMove(-1)" aria-label="Mes anterior">‹</button>'
+    +'<div class="cm-ml"><span class="q">Mes y año</span><div class="cm-sels"><select id="cmMesN" class="d-in" aria-label="Mes" onchange="_cmSelMes()">'+MON_ES.map((n,i)=>'<option value="'+String(i+1).padStart(2,'0')+'"'+(String(i+1).padStart(2,'0')===ym.slice(5)?' selected':'')+'>'+n+'</option>').join('')+'</select>'
+    +'<select id="cmAnio" class="d-in" aria-label="Año" onchange="_cmSelMes()">'+_cmAnios(ym).map(y=>'<option value="'+y+'"'+(String(y)===ym.slice(0,4)?' selected':'')+'>'+y+'</option>').join('')+'</select></div>'
+    +'<input type="hidden" id="cmMes" value="'+esc(ym)+'"/></div>'
+    +'<button type="button" class="d-ib tap44" id="cmNext" onclick="_cmMove(1)" aria-label="Mes siguiente">›</button>'
+    +'</div>'
+    +'<div class="d-card xl cm-sum" id="cmResumen">'
+    +'<div class="d-ch"><span class="q ac">Resumen del mes</span><span class="q">'+esc(_cmMesLabel(ym))+'</span></div>'
+    +'<div class="spec c3 cm-sp">'
+    +'<div>Faltan por pagar<b id="cmFaltan" class="'+(S.faltan?'cm-warn':'')+'">'+S.faltan+'</b></div>'
+    +'<div>Pagadas<b id="cmPagadas" class="cl-in">'+S.pagadas+'</b></div>'
+    +'<div>Coches en gestión<b>'+S.total+'</b></div>'
+    +'</div>'
+    +'<div class="d-tot"><span class="q">Queda por pagar</span><div class="d-n n2'+(S.porPagar>0?'':' c-ok')+'" id="cmPorPagar">'+esc(fmt(S.porPagar))+'</div>'
+    +'<p>Total a liquidar del mes: '+esc(fmt(S.importe))+(S.sinGenerar?' · '+S.sinGenerar+' sin generar':'')+'</p></div>'
+    +'</div>';
+  if(!rows.length){
+    h+='<div class="d-empty ow-e" id="cmVacio">'+ico('handshake')+'<h3>Sin coches en gestión</h3><p>Aquí salen los coches en gestión con propietario asignado y su liquidación del mes</p></div>';
+  }else{
+    h+='<div class="d-sh al-sh"><h2>Liquidaciones</h2><span class="q">'+String(rows.length).padStart(2,'0')+'</span></div><div class="cm-list">';
+    let lastOwner=null;
+    rows.forEach(r=>{
+      const v=r.v,o=r.o,s=r.st.status,ij=escJs(v.id),io=escJs(o.id);
+      if(o.id!==lastOwner){
+        lastOwner=o.id;
+        const n=rows.filter(x=>x.o.id===o.id).length;
+        h+='<div class="cm-oh"><span class="q ac">'+esc(o.name)+'</span><span class="q">'+n+' coche'+(n!==1?'s':'')+'</span></div>';
+      }
+      const ph=_waNum(o.phone),em=String(o.email||'').trim(),emOk=/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(em);
+      const fecha=r.st.date?' el '+fmtDMY(r.st.date):'';
+      h+='<div class="d-card cm-row" data-vid="'+esc(v.id)+'" data-st="'+s+'">'
+        +'<div class="cm-hd"><div class="cm-vn"><span class="dh-cl"><i class="dh-dot"'+(v.color?' style="background:'+safeColor(v.color)+'"':'')+'></i><span class="d-ct ow-vn">'+esc(v.name)+'</span></span>'
+        +'<div class="d-meta">'+esc(v.plate||'')+' · comisión '+_fmtPct(v.commission==null||v.commission===''?30:Number(v.commission))+'%</div></div>'
+        +'<div class="cm-amt"><b>'+esc(fmt(r.amount))+'</b><span class="mono2">a liquidar</span></div></div>'
+        +'<div class="cm-stl">'+stChip(s)+(s!=='pendiente'?'<span class="cm-dt">'+esc((s==='pagada'?'Pagada':'Estado desde')+fecha)+'</span>':'')+'</div>'
+        +(r.st.note?'<p class="d-hint cm-note">'+ico('edit')+' '+esc(r.st.note)+'</p>':'')
+        +'<div class="cm-acts">'
+        +'<button type="button" class="btn-sec tap44 cm-pdf" onclick="cmPdf(\''+io+'\',\''+escJs(ym)+'\')" aria-label="PDF de la liquidación de '+esc(o.name)+'">'+ico('doc')+' PDF</button>'
+        +'<button type="button" class="btn-sec tap44 cm-send" onclick="_pdfSend(\'lq\',\''+io+'\',\''+escJs(ym)+'\')" aria-label="Enviar el PDF de la liquidación de '+esc(o.name)+'">'+ico('send')+' Enviar PDF</button>'
+        +(s!=='enviada'&&s!=='pagada'?'<button type="button" class="btn-sec tap44 cm-env" onclick="cmEstado(\''+ij+'\',\''+escJs(ym)+'\',\'enviada\')">'+ico('check-circle')+' Marcar enviada</button>':'')
+        +(s!=='pagada'?'<button type="button" class="btn-pri tap44 cm-pay" onclick="cmPagarSheet(\''+ij+'\',\''+escJs(ym)+'\')">'+ico('coins')+' Marcar pagada</button>':'')
+        +'<button type="button" class="btn-sec tap44 cm-chg" onclick="cmEstadoSheet(\''+ij+'\',\''+escJs(ym)+'\')">'+ico('edit')+' Cambiar estado</button>'
+        +'</div>'
+        +((ph||emOk)?'<div class="cm-ct" aria-label="Contacto con '+esc(o.name)+'">'
+          +(ph?'<a class="btn-sec tap44" href="tel:+'+ph+'" aria-label="Llamar a '+esc(o.name)+'">'+ico('call')+' Llamar</a>'
+              +'<button type="button" class="btn-sec tap44" onclick="_waPick(\'o\',\''+io+'\')" aria-label="WhatsApp a '+esc(o.name)+'">'+ico('chat')+' WhatsApp</button>':'')
+          +(emOk?'<a class="btn-sec tap44" href="mailto:'+esc(em)+'?subject='+encodeURIComponent('Liquidación '+_cmMesLabel(ym)+' · '+(v.name||''))+'" aria-label="Email a '+esc(o.name)+'">'+ico('mail')+' Email</a>':'')
+          +'</div>':'<p class="d-hint cm-noct">Sin datos de contacto del propietario</p>')
+        +'</div>';
+    });
+    h+='</div>';
+  }
+  h+='<p class="rp-ft">Al generar el PDF de la liquidación de un mes, si estaba pendiente pasa a «Generada». DEIROS Fleet</p></div>';
+  ov.innerHTML=h;ov.scrollTop=top;
+}
+// PDF de la liquidación mensual del propietario (el mismo de siempre); al generarse, pendiente → generada
+async function cmPdf(ownerId,ym){try{await dlOwnerReport(ownerId,ym);}catch(e){}}
+function cmEstado(vid,ym,st,date,note){
+  ym=safeMonth(ym);const v=V.find(x=>x.id===vid);
+  if(!ym||!v||!CM_ESTADOS.includes(st))return;
+  const k=_cmKey(vid,ym),prev=_cmGet(vid,ym);
+  if(st==='pendiente')delete OC[k];
+  else{
+    let dt=date!=null?safeDate(date):'';
+    if(!dt)dt=(prev.status===st&&prev.date)?prev.date:todayStr();
+    const nt=note!=null?String(note).trim().slice(0,500):(prev.note||'');
+    OC[k]={status:st,date:dt,note:nt};
+  }
+  save();_cmRefresh();
+}
+function cmPagarSheet(vid,ym){
+  const v=V.find(x=>x.id===vid);if(!v)return;
+  const o=OW.find(x=>x.id===v.ownerId)||{name:''},st=_cmGet(vid,ym);
+  const amt=_cmSettle(v,ym).toOwner;
+  openSheet('<div class="stitle">'+ico('coins')+' Marcar como pagada</div>'
+    +'<div class="ssub">'+esc(o.name)+' · '+esc(v.name)+' · '+esc(_cmMesLabel(ym))+'</div>'
+    +'<div class="cm-paybox"><span class="q">Importe a liquidar</span><b>'+esc(fmt(amt))+'</b></div>'
+    +'<div class="d-f"><label class="q" for="cmPayDate">Fecha del pago</label><input type="date" id="cmPayDate" class="d-in" value="'+esc(st.status==='pagada'&&st.date?st.date:todayStr())+'"/></div>'
+    +'<div class="d-f"><label class="q" for="cmPayNote">Nota (opcional)</label><input type="text" id="cmPayNote" class="d-in" maxlength="500" value="'+esc(st.note||'')+'" placeholder="Referencia de la transferencia, comentario…"/></div>'
+    +'<p class="d-hint cm-msg" id="cmPayMsg" role="alert"></p>'
+    +'<div class="d-acts al-end"><button class="btn-pri tap44" id="cmPayOk" onclick="cmPagarOk(\''+escJs(vid)+'\',\''+escJs(ym)+'\')">'+ico('check-circle')+' Guardar como pagada</button>'
+    +'<button class="btn-txt tap44" onclick="closeSheet()">Cancelar</button></div>');
+}
+function cmPagarOk(vid,ym){
+  const dEl=document.getElementById('cmPayDate'),nEl=document.getElementById('cmPayNote'),msg=document.getElementById('cmPayMsg');
+  const dt=dEl?safeDate(dEl.value):'';
+  if(!dt){if(msg)msg.textContent='Indica la fecha del pago.';return;}
+  cmEstado(vid,ym,'pagada',dt,nEl?nEl.value:'');
+  closeSheet();
+  _saveToast('Liquidación marcada como pagada','ok');
+}
+function cmEstadoSheet(vid,ym){
+  const v=V.find(x=>x.id===vid);if(!v)return;
+  const o=OW.find(x=>x.id===v.ownerId)||{name:''},st=_cmGet(vid,ym),ij=escJs(vid),yj=escJs(ym);
+  openSheet('<div class="stitle">'+ico('edit')+' Estado de la liquidación</div>'
+    +'<div class="ssub">'+esc(o.name)+' · '+esc(v.name)+' · '+esc(_cmMesLabel(ym))+' · ahora: '+CM_LBL[st.status]+'</div>'
+    +'<div class="cm-sts" role="group" aria-label="Estado">'+CM_ESTADOS.map(s=>'<button type="button" class="btn-sec tap44 cm-sb'+(s===st.status?' on':'')+'" data-st="'+s+'" aria-pressed="'+(s===st.status)+'" onclick="cmEstadoElegir(\''+s+'\')">'+CM_LBL[s]+'</button>').join('')+'</div>'
+    +'<input type="hidden" id="cmStSel" value="'+st.status+'"/>'
+    +'<div class="d-f"><label class="q" for="cmStDate">Fecha del estado</label><input type="date" id="cmStDate" class="d-in" value="'+esc(st.date||todayStr())+'"/></div>'
+    +'<div class="d-f"><label class="q" for="cmStNote">Nota (opcional)</label><input type="text" id="cmStNote" class="d-in" maxlength="500" value="'+esc(st.note||'')+'" placeholder="Referencia, comentario…"/></div>'
+    +'<p class="d-hint">Si te equivocaste, puedes volver a un estado anterior (por ejemplo, de pagada a enviada o a pendiente).</p>'
+    +'<div class="d-acts al-end"><button class="btn-pri tap44" id="cmStOk" onclick="cmEstadoOk(\''+ij+'\',\''+yj+'\')">Guardar estado</button>'
+    +'<button class="btn-txt tap44" onclick="closeSheet()">Cancelar</button></div>');
+}
+function cmEstadoElegir(s){
+  const sel=document.getElementById('cmStSel');if(sel)sel.value=s;
+  document.querySelectorAll('#SC .cm-sb').forEach(b=>{const on=b.dataset.st===s;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});
+}
+function cmEstadoOk(vid,ym){
+  const sel=document.getElementById('cmStSel'),dEl=document.getElementById('cmStDate'),nEl=document.getElementById('cmStNote');
+  const st=sel?sel.value:'';if(!CM_ESTADOS.includes(st))return;
+  if(st==='pendiente'){const k=_cmKey(vid,ym);delete OC[k];save();_cmRefresh();}
+  else cmEstado(vid,ym,st,dEl?dEl.value:null,nEl?nEl.value:'');
+  closeSheet();
 }

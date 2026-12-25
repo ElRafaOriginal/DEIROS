@@ -2054,6 +2054,7 @@ async function dlOwnerReport(ownerId,month){
   }
   _pdfBrand(doc,'LIQUIDACIÓN MENSUAL',[o.name,mLabel]);
   _pdfDownload(doc,filename);
+  try{_cmGenerated(vehicles.filter(v=>v&&v.vtype==='managed').map(v=>v.id),month);}catch(e){} // PR 12: pendiente → generada
 }
 
 async function exportGlobalExcel(){
@@ -2651,6 +2652,7 @@ async function dlReport(vId,month){
   }
   _pdfBrand(doc,'INFORME DE VEHÍCULO',[v.name+' · '+v.plate,mLabel]);
   _pdfDownload(doc,filename);
+  if(isM&&v.ownerId){try{_cmGenerated([v.id],month);}catch(e){}} // PR 12: informe mensual de un coche en gestión: pendiente → generada
 }
 
 // ═══════════════════════════════════════════════════════════ EXCEL EXPORT

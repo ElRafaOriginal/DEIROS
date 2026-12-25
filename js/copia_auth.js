@@ -107,6 +107,7 @@ function _backupObject(){
     quotes:JSON.parse(JSON.stringify(QT||[])),
     settings:_ajNorm(AJ), // #139 ajustes sincronizados (enlace de reseñas)
     fines:JSON.parse(JSON.stringify(FN||[])), // PR 9: multas (campo opcional al importar; las copias antiguas no lo traen)
+    ownerClosings:JSON.parse(JSON.stringify(_cmNorm(OC))), // PR 12: cierre de mes con propietarios (campo opcional al importar)
     company:(function(){const c=Object.assign({},getCompanyData()||{});delete c._coUid;delete c.updatedAt;delete c.fieldsAt;return c;})(),
     photos
   };
@@ -219,6 +220,22 @@ function _checkFine(f,label){
   }
   return '';
 }
+// PR 12: cierre de mes con propietarios (campo opcional ownerClosings). Objeto con claves «<id del coche>|<AAAA-MM>» y valores
+// {status:'generada'|'enviada'|'pagada', date:'AAAA-MM-DD'|'', note}. «pendiente» no se guarda.
+function _checkClosings(o){
+  const L='cierre de mes con propietarios';
+  if(!_isPlainObject(o))return '«'+L+'» tiene que ser un objeto.';
+  for(const k of Object.keys(o)){
+    const e=o[k];
+    if(!CM_KEY_RE.test(k))return '«'+L+'» tiene una clave no válida («'+k+'»): tiene que ser «coche|AAAA-MM».';
+    if(!_isPlainObject(e))return '«'+L+' · '+k+'» tiene que ser un objeto.';
+    let err=_expectStr(e,'status',L+' · '+k+' · estado')||_expectStr(e,'date',L+' · '+k+' · fecha')||_expectStr(e,'note',L+' · '+k+' · nota');
+    if(err)return err;
+    if(!['generada','enviada','pagada'].includes(e.status))return '«'+L+' · '+k+' · estado» tiene que ser generada, enviada o pagada.';
+    if(e.date!=null&&e.date!==''&&safeDate(e.date)!==e.date)return '«'+L+' · '+k+' · fecha» tiene que ser una fecha AAAA-MM-DD.';
+  }
+  return '';
+}
 function _validateBackup(data){
   if(!_isPlainObject(data))return 'El fichero no es un objeto JSON.';
   if('version' in data&&data.version!=null&&typeof data.version!=='number')return '«version» tiene que ser un número.';
@@ -233,6 +250,7 @@ function _validateBackup(data){
   }
   if('fotosActas' in data&&data.fotosActas!=null&&!Array.isArray(data.fotosActas))return '«fotosActas» tiene que ser una lista.';
   if('fines' in data&&data.fines!=null){err=_listError(data.fines,'fines');if(err)return err;for(let i=0;i<data.fines.length;i++){err=_checkFine(data.fines[i],'fines nº '+(i+1));if(err)return err;}} // PR 9: copias antiguas sin «fines»: válidas
+  if('ownerClosings' in data&&data.ownerClosings!=null){err=_checkClosings(data.ownerClosings);if(err)return err;} // PR 12: copias antiguas sin «ownerClosings»: válidas
   if('settings' in data&&data.settings!=null){if(!_isPlainObject(data.settings))return '«settings» tiene que ser un objeto.';err=_expectStr(data.settings,'resenasUrl','settings · enlace de reseñas');if(err)return err;} // #139 copias antiguas sin él: válidas
   if(Array.isArray(data.bizFinances)){
     for(let i=0;i<data.bizFinances.length;i++){err=_checkEntry(data.bizFinances[i],'bizFinances nº '+(i+1));if(err)return err;}
@@ -402,6 +420,7 @@ function importData(event){
         if(_isPlainObject(data.company))saveCompanyData(data.company,{replace:true});
         if(_isPlainObject(data.settings))AJ=_ajNorm(Object.assign(_ajNorm(AJ),data.settings)); // #139 sin «settings» (copia antigua): se conservan los actuales
         if(Array.isArray(data.fines))FN=_muNorm(data.fines); // PR 9: sin «fines» (copia antigua) se conservan las multas actuales
+        OC=_cmNorm(data.ownerClosings); // PR 12: sin «ownerClosings» (copia antigua) el cierre queda vacío
         if(_isPlainObject(data.photos)){
           const skipped=_replacePhotos(data.photos);
           if(skipped)alert('Algunas fotos no cabían en este navegador y no se han restaurado.');

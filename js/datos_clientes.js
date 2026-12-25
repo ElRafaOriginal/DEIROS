@@ -1446,6 +1446,7 @@ function _snapshotCounts(){_cloudCounts={vehicles:(V||[]).length,movements:_coun
 function _emptyCloudState(){
   V=[];BF=[];OW=[];CL=[];RR=[];QT=[];AJ=_ajNorm(); // #139
   FN=[]; // PR 9
+  OC={}; // PR 12
   _invalidateRsCache();
 }
 function _saveToast(text,bg,act){
@@ -1692,7 +1693,7 @@ function _cloudPayload(rev){
   const clean=_stripPhotos(JSON.parse(JSON.stringify(vs)));
   const _safeJSON=x=>JSON.parse(JSON.stringify(x??[]));
   const bf=has?(BF||[]).filter(e=>!(e&&A.bf.has(e.id))):BF,qt=has?(QT||[]).filter(q=>!(q&&A.q.has(q.id))):QT;
-  return {vehicles:clean,bizFinances:_safeJSON(bf),owners:_safeJSON(OW),clients:_safeJSON(CL),recurring:_safeJSON(RR),quotes:_safeJSON(qt),settings:_ajNorm(AJ),fines:_safeJSON(FN),rev:rev, // PR 9: siempre (si se borran todas, no quedan las antiguas por el merge)
+  return {vehicles:clean,bizFinances:_safeJSON(bf),owners:_safeJSON(OW),clients:_safeJSON(CL),recurring:_safeJSON(RR),quotes:_safeJSON(qt),settings:_ajNorm(AJ),fines:_safeJSON(FN),ownerClosings:JSON.parse(JSON.stringify(_cmNorm(OC))),rev:rev, // PR 9: siempre (si se borran todas, no quedan las antiguas por el merge)
     updatedAt:new Date().toISOString()};
 }
 function _jsonBytes(obj){return new Blob([JSON.stringify(obj)]).size;}
@@ -1936,6 +1937,7 @@ function _pendRecover(){
   BF=d.bizFinances||[];OW=d.owners||[];CL=d.clients||[];RR=d.recurring||[];QT=d.quotes||[];
   AJ=_ajNorm(d.settings);
   FN=_muNorm(d.fines); // PR 9
+  OC=_cmNorm(d.ownerClosings); // PR 12
   if(_archState==='ok'){const _sv=_archSaved;_ARCH={b:new Map(),f:new Map(),bf:new Map(),q:new Map()};_archOrph={};_archMerge(Object.assign({},_archDocs,p.arch||{}),false);_archSaved=_sv;} // A5b: lo archivado (y lo archivado sin subir de esta copia)
   _normalizeState();
   try{if(_pendParse(localStorage.getItem(_pendAnt(_uid)),_uid))localStorage.removeItem(_pendAnt(_uid));}catch(e){} // era la única copia: ya está en memoria y se vuelve a copiar si falla
@@ -2001,6 +2003,7 @@ async function _loadFromCloud(){
       QT=d.quotes||[];
       AJ=_ajNorm(d.settings); // #139
       FN=_muNorm(d.fines); // PR 9: multas (campo opcional)
+      OC=_cmNorm(d.ownerClosings); // PR 12: cierre de mes con propietarios (campo opcional)
       _archReset();await _archLoad(_uid);_invalidateRsCache(); // A5b: historial archivado (archive_YYYY) mezclado en memoria
       _normalizeState();
       if(_normFixes){_holdCloudWrite=true;_showNormNotice(_normFixes,'local');}
@@ -2818,3 +2821,53 @@ function _fiGet(b,tipo){const f=b&&b.firmas&&typeof b.firmas==='object'&&!Array.
 function _fiArch(b){try{return !!(b&&b.id&&_ARCH&&_ARCH.b&&_ARCH.b.has(b.id));}catch(e){return false;}}
 // «20/11/2026 10:00» en hora local
 function _fiCuando(at){const d=new Date(at||'');if(isNaN(d))return '';const p=n=>String(n).padStart(2,'0');return p(d.getDate())+'/'+p(d.getMonth()+1)+'/'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes());}
+// ── PR 12 · Cierre de mes con propietarios (A4 de las propuestas del 23/12/2026; Rafael aprobó el 24/12/2026 el campo nuevo opcional) ──
+// Estado del cierre mensual de cada coche en gestión: OC (ownerClosings), objeto de nivel superior que viaja en Firestore
+// (users/{uid}/data/main → ownerClosings) y en la copia v4 (→ ownerClosings), igual que fines (PR 9).
+// Clave determinista por coche y mes: «<id del coche>|<AAAA-MM>». Valor: {status:'generada'|'enviada'|'pagada', date:'AAAA-MM-DD', note}.
+// Sin entrada = «pendiente» (no se guarda nada hasta que cambia el estado). Se escribe siempre el objeto (vacío si no hay cierres)
+// para que volver todo a pendiente no deje estados antiguos en la nube (guardado con merge).
+let OC={};
+const CM_ESTADOS=['pendiente','generada','enviada','pagada'];
+const CM_KEY_RE=/^([^|\s][^|]{0,79})\|(\d{4}-(?:0[1-9]|1[0-2]))$/;
+function _cmNorm(o){
+  const out={};
+  if(!o||typeof o!=='object'||Array.isArray(o))return out;
+  Object.keys(o).forEach(k=>{
+    const e=o[k];
+    if(!CM_KEY_RE.test(k)||!e||typeof e!=='object'||Array.isArray(e))return;
+    if(!['generada','enviada','pagada'].includes(e.status))return; // «pendiente» = sin entrada
+    const dt=typeof e.date==='string'&&safeDate(e.date)===e.date?e.date:'';
+    out[k]={status:e.status,date:dt,note:typeof e.note==='string'?e.note.slice(0,500):''};
+  });
+  return out;
+}
+function _cmKey(vid,ym){return String(vid)+'|'+String(ym);}
+function _cmGet(vid,ym){const e=OC&&OC[_cmKey(vid,ym)];return (e&&typeof e==='object'&&['generada','enviada','pagada'].includes(e.status))?e:{status:'pendiente',date:'',note:''};}
+// Coches en gestión con propietario asignado (los propios y los archivados no entran en el cierre)
+function _cmCars(){return (V||[]).filter(v=>v&&!v.archived&&v.vtype==='managed'&&v.ownerId&&(OW||[]).some(o=>o&&o.id===v.ownerId));}
+// Importe a liquidar de UN coche en UN mes: exactamente el mismo cálculo que el informe/PDF de liquidación del propietario
+function _cmSettle(v,ym){
+  const fins=_fzCompFins(v,_getVehicleAllFinancesDisplay(v).filter(e=>!e._bfEntry&&typeof e.date==='string'&&e.date.slice(0,7)===ym)); // #195
+  return _ownerSettle(v,fins,ym);
+}
+function _cmRows(ym){
+  return _cmCars().map(v=>{const o=OW.find(x=>x.id===v.ownerId);return {v:v,o:o,amount:_cmSettle(v,ym).toOwner,st:_cmGet(v.id,ym)};})
+    .sort((a,b)=>String(a.o.name||'').localeCompare(String(b.o.name||''),'es')||String(a.v.name||'').localeCompare(String(b.v.name||''),'es'));
+}
+function _cmSummary(ym){
+  const rows=_cmRows(ym),r2=n=>Math.round(n*100)/100;
+  const pend=rows.filter(r=>r.st.status!=='pagada');
+  return {total:rows.length,pagadas:rows.length-pend.length,faltan:pend.length,porPagar:r2(pend.reduce((s,r)=>s+r.amount,0)),importe:r2(rows.reduce((s,r)=>s+r.amount,0)),
+    sinGenerar:rows.filter(r=>r.st.status==='pendiente').length};
+}
+// Al generar el PDF de liquidación de un mes: pendiente → generada (con la fecha). Si ya estaba generada, enviada o pagada, no se toca.
+function _cmGenerated(vids,ym){
+  ym=safeMonth(ym);if(!ym||!Array.isArray(vids))return false;
+  let ch=false;
+  vids.forEach(id=>{const v=(V||[]).find(x=>x&&x.id===id);if(!v||v.vtype!=='managed'||!v.ownerId)return;
+    if(_cmGet(id,ym).status==='pendiente'){OC[_cmKey(id,ym)]={status:'generada',date:todayStr(),note:''};ch=true;}});
+  if(ch){save();_cmRefresh();}
+  return ch;
+}
+function _cmRefresh(){if(document.getElementById('cierreOv'))_cmRender();}

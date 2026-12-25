@@ -67,7 +67,7 @@ with H.playwright() as p:
     bo=J("JSON.parse(JSON.stringify(_backupObject()))")
     bb=[x for v in bo['vehicles'] for x in v['bookings'] if x['id']==nid][0]
     chk(bb.get('payMethod')=='transferencia' and bb['extras'][0].get('payMethod')=='tarjeta' and any(f.get('payMethod')=='transferencia' for f in bb['finance']),'La copia exporta el método del alquiler, del extra y de la ampliación',[bb.get('payMethod'),bb['extras'],[f.get('payMethod') for f in bb['finance']]])
-    chk(','.join(bo)=='version,exportedAt,vehicles,bizFinances,owners,clients,recurring,quotes,settings,fines,company,photos','La copia mantiene sus claves de siempre',','.join(bo))
+    chk(','.join(bo)=='version,exportedAt,vehicles,bizFinances,owners,clients,recurring,quotes,settings,fines,ownerClosings,company,photos','La copia mantiene sus claves de siempre',','.join(bo))
     chk(J("_validateBackup(_backupObject())")=='','La copia con método es válida')
     antes=J(BK,nid)
     J(IMP,bo);W(1800)
