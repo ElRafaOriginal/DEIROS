@@ -156,6 +156,8 @@ function renderAnalytics(el){
     <div class="d-n n1 ${S.ben<0?'neg':S.ben>0?'ac c-ok':'ac'}">${esc(_bE)}<small>${esc(_bD)}</small></div>
     <div class="d-meta an-mg">Margen ${_anMgH(S)}</div>
     <div class="d-meta an-si">sin IVA (aprox.) ${esc(fmt(S.sin))}</div>
+    <p class="mes-acl an-iva-acl" id="aclIvaAnalitica">«sin IVA (aprox.)» es una estimación aproximada. El IVA real según la forma de pago está en Negocio, en la tarjeta «IVA».</p>
+    <p class="mes-acl" id="aclAnalitica">Qué incluye el beneficio neto: la misma cifra que Negocio (coches propios y movimientos generales y, de los coches en gestión, solo la comisión de DEIROS, sin la parte del propietario), en el período elegido y sin fianzas.</p>
     ${_sg?`<div class="d-meta an-sg">sin gastos generales</div>`:''}
     ${_meta?`<div class="d-meta an-dl">${_meta}</div>`:''}
     ${_hs.length>1?`<div class="spec an-hs">${_hs.map(([l,v,c,sb])=>`<div>${esc(l)}<b class="${v<0?'err':v>0?'c-ok':c}">${fmt(v)}</b>${sb?`<span class="dh-sub">${esc(sb)}</span>`:''}</div>`).join('')}</div>`:''}
@@ -305,12 +307,12 @@ function renderLiquidaciones(ownerId,el){
   ${liqs.map(l=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)">
     <div>
       <div style="font-size:13px;font-weight:700">${l.month}</div>
-      <div style="font-size:10px;color:var(--text3);margin-top:2px">${l.paidAt?new Date(l.paidAt).toLocaleDateString('es-ES'):''}</div>
-      ${l.notes?`<div style="font-size:10px;color:var(--text3)">${esc(l.notes)}</div>`:''}
+      <div style="font-size:12px;color:var(--text3);margin-top:2px">${l.paidAt?new Date(l.paidAt).toLocaleDateString('es-ES'):''}</div>
+      ${l.notes?`<div style="font-size:12px;color:var(--text3)">${esc(l.notes)}</div>`:''}
     </div>
     <div style="text-align:right">
       <div style="font-family:var(--mono);font-size:14px;font-weight:700;color:${l.paid?'var(--color-ok)':'var(--color-warn)'}">${fmt(l.amount)}</div>
-      <div style="font-size:10px;margin-top:2px;color:${l.paid?'var(--color-ok)':'var(--color-warn)'}">${l.paid?(ico('check-circle')+' Pagada'):(ico('hourglass')+' Pendiente')}</div>
+      <div style="font-size:12px;margin-top:2px;color:${l.paid?'var(--color-ok)':'var(--color-warn)'}">${l.paid?(ico('check-circle')+' Pagada'):(ico('hourglass')+' Pendiente')}</div>
     </div>
   </div>`).join('')}
   </div>`;
@@ -2357,7 +2359,7 @@ function render(){
   else if(CV==='quotes')renderQuotes(el);
   else if(CV==='multas')renderMultas(el); // PR 9
   if(_enterAnim){_enterAnim=false;const _r=el.firstElementChild;if(_r)_r.classList.add('enter');}
-  const TITLES={dashboard:['Resumen','FLEET MANAGER'],rentals:['Alquileres','EN CURSO Y PRÓXIMOS'],vehicles:['Flota','MIS VEHÍCULOS'],contracts:['Contratos','CONTRATOS Y PRESUPUESTOS'],agenda:['Agenda','DISPONIBILIDAD GLOBAL'],biz:['Negocio','GASTOS E INGRESOS GENERALES'],owners:['Propietarios','GESTIÓN Y LIQUIDACIONES'],archive:['Archivo','VEHÍCULOS INACTIVOS'],clients:['Clientes','HISTORIAL Y VALORACIONES'],analytics:['Analítica','COMPARATIVA Y ROI'],quotes:['Presupuestos','OFERTAS Y PROPUESTAS'],recurring:['Recurrentes','GASTOS PERIÓDICOS'],ownerProfile:[(_ownerProfileId&&OW.find(o=>o.id===_ownerProfileId)?.name)||'Propietario','PERFIL Y DATOS']};
+  const TITLES={dashboard:['Resumen','FLEET MANAGER'],rentals:['Alquileres','EN CURSO Y PRÓXIMOS'],vehicles:['Flota','MIS VEHÍCULOS'],contracts:['Presupuestos','PRESUPUESTOS Y CONTRATOS'],agenda:['Agenda','DISPONIBILIDAD GLOBAL'],biz:['Negocio','GASTOS E INGRESOS GENERALES'],owners:['Propietarios','GESTIÓN Y LIQUIDACIONES'],archive:['Archivo','VEHÍCULOS INACTIVOS'],clients:['Clientes','HISTORIAL Y VALORACIONES'],analytics:['Analítica','COMPARATIVA Y ROI'],quotes:['Presupuestos','OFERTAS Y PROPUESTAS'],recurring:['Recurrentes','GASTOS PERIÓDICOS'],ownerProfile:[(_ownerProfileId&&OW.find(o=>o.id===_ownerProfileId)?.name)||'Propietario','PERFIL Y DATOS']};
   const [title,sub]=AV?[gV()?.name||'—',gV()?.plate||'']:(TITLES[CV]||['DEIROS','FLEET MANAGER']);
   const tt=document.getElementById('TT'),ts=document.getElementById('TS');
   if(tt)tt.textContent=title;if(ts)ts.textContent=sub;
@@ -2468,6 +2470,7 @@ function renderDash(el){
     <div class="dh-h"><span class="q ac">Resultado flota</span><span class="dh-hr"><span class="q">${MON_LABEL.slice(0,3).toUpperCase()} ${now.getFullYear()}</span><button type="button" class="dh-eye" onclick="_dashEye(this)" aria-pressed="${_hid}" aria-label="${_hid?'Mostrar cifras':'Ocultar cifras'}">${ico(_hid?'eye-off':'eye')}</button></span></div>
     <div class="dh-big mx${mP<0?' neg':mP>0?' c-ok':''}${_mpE.length>6?' l':''}">${esc(_mpE)}<small>${esc(_mpD)}</small></div><div class="dh-big mx dh-mk" aria-hidden="true">••••<small>€</small></div>
     <div class="dh-note">Incl. coches en gestión (parte del propietario) · ${mI>0?'<span class="dh-mv">Margen '+Math.round(mP/mI*100)+' % · </span><span class="dh-mk" aria-hidden="true">Margen •• % · </span>':''}${mBks} alq. este mes</div>
+    <p class="mes-acl" id="aclResumen">Qué incluye: ingresos menos gastos del mes de todos los coches activos (también el alquiler completo de los coches en gestión, con la parte del propietario) y los movimientos generales, sin fianzas. Por eso puede no coincidir con Negocio ni con Analítica.</p>
     <div class="spec">
       <div><i class="dt dt-ok"></i>INGRESOS MES<b class="lg">${fmt(mI)}</b><b class="lg dh-mk" aria-hidden="true">•••• €</b></div>
       <div><i class="dt dt-err"></i>GASTOS MES<b class="lg">${fmt(mE)}</b><b class="lg dh-mk" aria-hidden="true">•••• €</b></div>
@@ -2576,11 +2579,11 @@ function renderDash(el){
                 <span style="font-size:14px;font-weight:700">${p.icon}${esc(p.label)}</span>
               </div>
               <div style="font-family:var(--mono);font-size:22px;font-weight:800;color:var(--green);margin-bottom:4px">${fmt(p.inc)}</div>
-              <div style="font-size:11px;color:var(--text3);margin-bottom:10px">${p.n===null?'Sin plataforma':p.n+' alquileres'}</div>
+              <div style="font-size:12px;color:var(--text3);margin-bottom:10px">${p.n===null?'Sin plataforma':p.n+' alquileres'}</div>
               <div style="height:6px;background:var(--bg4);border-radius:3px;overflow:hidden">
                 <div style="height:100%;width:${Number(pct)}%;background:var(--amber);border-radius:3px"></div>
               </div>
-              <div style="font-size:11px;color:var(--amber);margin-top:4px;font-weight:600">${pct}% del total</div>
+              <div style="font-size:12px;color:var(--amber);margin-top:4px;font-weight:600">${pct}% del total</div>
             </div>`;
           }).join('')}
         </div>
@@ -2595,11 +2598,11 @@ function renderDash(el){
         ${activeRentals.map(b=>`<div onclick="openV('${escJs(b.vid)}')" style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--border);cursor:pointer">
           <div>
             <div style="font-size:13px;font-weight:600">${esc(b.vname)}</div>
-            <div style="font-size:11px;color:var(--text3);margin-top:2px">${b.clientName?(ico('user')+' ')+esc(b.clientName):''}</div>
+            <div style="font-size:12px;color:var(--text3);margin-top:2px">${b.clientName?(ico('user')+' ')+esc(b.clientName):''}</div>
           </div>
           <div style="text-align:right">
             <div style="font-family:var(--mono);font-size:12px;font-weight:700;color:var(--green)">${fmt(b.amount)}</div>
-            <div style="font-size:10px;color:var(--amber)">hasta ${esc(fmtDMY(b.endDate))}</div>
+            <div style="font-size:12px;color:var(--amber)">hasta ${esc(fmtDMY(b.endDate))}</div>
           </div>
         </div>`).join('')}
       </div>`;
@@ -2637,11 +2640,11 @@ function renderDash(el){
             +'<div style="width:4px;height:36px;border-radius:2px;background:'+safeColor(b.vcolor)+';flex-shrink:0"></div>'
             +'<div style="flex:1;min-width:0">'
             +'<div style="font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(b.vname)+(b.clientName?' · '+esc(b.clientName):'')+'</div>'
-            +'<div style="font-size:10px;color:var(--text3);margin-top:2px">'+esc(fmtDMY(b.startDate))+' → '+esc(fmtDMY(b.endDate))+' · '+dur+(p?' · '+esc(p.label):'')+'</div>'
+            +'<div style="font-size:12px;color:var(--text3);margin-top:2px">'+esc(fmtDMY(b.startDate))+' → '+esc(fmtDMY(b.endDate))+' · '+dur+(p?' · '+esc(p.label):'')+'</div>'
             +'</div>'
             +'<div style="text-align:right;flex-shrink:0">'
             +'<div style="font-family:var(--mono);font-size:13px;font-weight:700;color:var(--green)">'+fmtF(b.amount)+'</div>'
-            +'<div style="font-size:10px;color:'+(daysUntil<=3?'var(--amber)':'var(--text3)')+';margin-top:2px">En '+daysUntil+'d</div>'
+            +'<div style="font-size:12px;color:'+(daysUntil<=3?'var(--amber)':'var(--text3)')+';margin-top:2px">En '+daysUntil+'d</div>'
             +'</div>'
             +'</div>';
         }).join('')}
@@ -2866,7 +2869,7 @@ function renderListBody(){
                 ${_dot(v)}
                 <div>
                   <div style="font-weight:700;font-size:13px">${esc(v.name)}</div>
-                  <div style="font-family:var(--mono);font-size:10px;color:var(--text2)">${esc(v.plate)}${v.model?' · '+esc(v.model):''}</div>
+                  <div style="font-family:var(--mono);font-size:12px;color:var(--text2)">${esc(v.plate)}${v.model?' · '+esc(v.model):''}</div>
                 </div>
               </div>
             </td>
@@ -5021,7 +5024,7 @@ function buildOwnersStats(){
     </div>
     <div style="background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:20px">
       <div class="sec" style="margin-bottom:14px">LIQUIDACIONES PENDIENTES</div>
-      ${OW.map(o=>{const vs=V.filter(v=>!v.archived&&v.ownerId===o.id);const tot=vs.reduce((s,v)=>s+_settleTotals(v,_getVehicleAllFinances(v)).toOwner,0);return `<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);cursor:pointer" onclick="openOwnerReport('${escJs(o.id)}')"><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700">${esc(o.name)}</div><div style="font-size:11px;color:var(--text3);margin-top:2px">${vs.length} vehículo${vs.length!==1?'s':''}</div></div><div style="text-align:right;flex-shrink:0"><div style="font-family:var(--mono);font-size:14px;font-weight:700;color:var(--amber)">${fmt(tot)}</div><div style="font-size:10px;color:var(--text3);margin-top:2px">Total acum.</div></div></div>`;}).join('')||'<div style="font-size:13px;color:var(--text3);padding:10px 0">Sin propietarios registrados</div>'}
+      ${OW.map(o=>{const vs=V.filter(v=>!v.archived&&v.ownerId===o.id);const tot=vs.reduce((s,v)=>s+_settleTotals(v,_getVehicleAllFinances(v)).toOwner,0);return `<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);cursor:pointer" onclick="openOwnerReport('${escJs(o.id)}')"><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700">${esc(o.name)}</div><div style="font-size:12px;color:var(--text3);margin-top:2px">${vs.length} vehículo${vs.length!==1?'s':''}</div></div><div style="text-align:right;flex-shrink:0"><div style="font-family:var(--mono);font-size:14px;font-weight:700;color:var(--amber)">${fmt(tot)}</div><div style="font-size:12px;color:var(--text3);margin-top:2px">Total acum.</div></div></div>`;}).join('')||'<div style="font-size:13px;color:var(--text3);padding:10px 0">Sin propietarios registrados</div>'}
     </div>
   </div>`;
 }
@@ -5207,11 +5210,11 @@ function buildDashRightPanel(activeV){
     <div style="width:4px;height:38px;border-radius:2px;background:${safeColor(b.vcolor)};flex-shrink:0"></div>
     <div style="flex:1;min-width:0">
       <div style="font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(b.vname)}</div>
-      <div style="font-family:var(--mono);font-size:11px;color:var(--text3);margin-top:2px">${esc(fmtDMY(b.startDate))}${esc(b.clientName&&!isD?' · '+b.clientName:'')}</div>
+      <div style="font-family:var(--mono);font-size:12px;color:var(--text3);margin-top:2px">${esc(fmtDMY(b.startDate))}${esc(b.clientName&&!isD?' · '+b.clientName:'')}</div>
     </div>
     <div style="text-align:right;flex-shrink:0">
       <div style="font-family:var(--mono);font-size:14px;font-weight:700;color:var(--green)">${fmtF(b.amount)}</div>
-      <div style="font-size:10px;color:var(--text3);margin-top:1px">${esc(p?p.label:b.platform)}</div>
+      <div style="font-size:12px;color:var(--text3);margin-top:1px">${esc(p?p.label:b.platform)}</div>
     </div>
   </div>`;};
   const upcomingPanel=`<div style="background:var(--bg2);border:1px solid var(--border);border-radius:14px;display:flex;flex-direction:column;${isD?'flex:1;min-height:0;':'margin-bottom:16px'}">
@@ -5264,11 +5267,11 @@ function buildFlotaRightPanel(){
         <div style="width:5px;height:40px;border-radius:3px;background:${safeColor(v.color)};flex-shrink:0"></div>
         <div style="flex:1;min-width:0">
           <div style="font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(v.name)}</div>
-          <div style="font-family:var(--mono);font-size:10px;color:var(--text3);margin-top:2px">${esc(v.plate)} · ${tDays(v)}d</div>
+          <div style="font-family:var(--mono);font-size:12px;color:var(--text3);margin-top:2px">${esc(v.plate)} · ${tDays(v)}d</div>
         </div>
         <div style="text-align:right;flex-shrink:0">
           <div style="font-family:var(--mono);font-size:14px;font-weight:700;color:var(--green)">${fmt(vI)}</div>
-          <div style="font-family:var(--mono);font-size:11px;color:${vP>0?'var(--color-ok)':vP<0?'var(--red)':'var(--text2)'};margin-top:2px">${vP>=0?'+':''}${fmt(vP)}</div>
+          <div style="font-family:var(--mono);font-size:12px;color:${vP>0?'var(--color-ok)':vP<0?'var(--red)':'var(--text2)'};margin-top:2px">${vP>=0?'+':''}${fmt(vP)}</div>
         </div>
       </div>`}).join('')}
     </div>
@@ -5398,14 +5401,14 @@ function renderAgendaBody(){
   <div id="agenda-scroll" style="overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -16px;padding:0 16px">
   <table class="agenda-table" style="min-width:${Number(dim*26+140)}px;width:100%">
     <thead><tr>
-      <th style="width:140px;min-width:100px;padding:4px 6px;font-size:9px;letter-spacing:1px;color:var(--text3);text-align:left;position:sticky;left:0;background:var(--bg);z-index:2">VEHÍCULO</th>
-      ${days.map(d=>{const isT=d===today.getDate()&&agM===today.getMonth()&&agY===today.getFullYear();const dow=['D','L','M','X','J','V','S'][new Date(agY,agM,d).getDay()];return `<th style="width:26px;min-width:26px;padding:2px;text-align:center;${isT?'color:var(--amber);font-weight:800;':'color:var(--text3);'}font-size:9px">${d}<br>${dow}</th>`;}).join('')}
+      <th style="width:140px;min-width:100px;padding:4px 6px;font-size:12px;letter-spacing:1px;color:var(--text3);text-align:left;position:sticky;left:0;background:var(--bg);z-index:2">VEHÍCULO</th>
+      ${days.map(d=>{const isT=d===today.getDate()&&agM===today.getMonth()&&agY===today.getFullYear();const dow=['D','L','M','X','J','V','S'][new Date(agY,agM,d).getDay()];return `<th style="width:26px;min-width:26px;padding:2px;text-align:center;${isT?'color:var(--amber);font-weight:800;':'color:var(--text3);'}font-size:12px">${d}<br>${dow}</th>`;}).join('')}
     </tr></thead>
     <tbody>
     ${activeV.map(v=>`<tr onclick="openV('${escJs(v.id)}')" style="cursor:pointer">
       <td style="padding:3px 6px;position:sticky;left:0;background:var(--bg2);z-index:1;border-bottom:1px solid var(--border)">
-        <div style="font-size:11px;font-weight:700;word-break:break-word;max-width:140px">${esc(v.name)}</div>
-        <div style="font-family:var(--mono);font-size:9px;color:${plateColor(v.color)}">${esc(v.plate)}</div>
+        <div style="font-size:12px;font-weight:700;word-break:break-word;max-width:140px">${esc(v.name)}</div>
+        <div style="font-family:var(--mono);font-size:12px;color:${plateColor(v.color)}">${esc(v.plate)}</div>
       </td>
       ${days.map(d=>{
         const key=agY+'-'+String(agM+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
@@ -5418,7 +5421,7 @@ function renderAgendaBody(){
     </tbody>
   </table></div>
   <div style="display:flex;gap:12px;margin-top:12px;flex-wrap:wrap">
-    ${[['var(--amber)','Alquilado'],['var(--blue)','Mantenimiento'],['var(--st-3)','Bloqueado'],['var(--bg3)','Libre']].map(([c,l])=>`<span style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text3)"><span style="width:10px;height:10px;border-radius:2px;background:${c};display:inline-block;border:1px solid var(--border)"></span>${l}</span>`).join('')}
+    ${[['var(--amber)','Alquilado'],['var(--blue)','Mantenimiento'],['var(--st-3)','Bloqueado'],['var(--bg3)','Libre']].map(([c,l])=>`<span style="display:flex;align-items:center;gap:5px;font-size:12px;color:var(--text3)"><span style="width:10px;height:10px;border-radius:2px;background:${c};display:inline-block;border:1px solid var(--border)"></span>${l}</span>`).join('')}
   </div>`;
   res.innerHTML=h;
   // Scroll to today's column (or start of month if not current month)
@@ -5834,12 +5837,13 @@ function renderBiz(el){
       </div>
       <div style="background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:20px">
         <div class="sec" style="margin-bottom:14px">ÚLTIMOS MOVIMIENTOS</div>
-        ${_getBizEntries().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,8).map(e=>{const isIn=e.type==='income';return '<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border)"><div style="width:4px;height:32px;border-radius:2px;background:'+(isIn?'var(--green)':'var(--red)')+';flex-shrink:0"></div><div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(e.category)+'</div><div style="font-family:var(--mono);font-size:10px;color:var(--text3);margin-top:1px">'+esc(fmtDMY(e.date))+(e.description?' · '+esc(String(e.description).slice(0,30)):'')+'</div></div><div style="font-family:var(--mono);font-size:14px;font-weight:700;color:'+(isIn?'var(--green)':'var(--red)')+';white-space:nowrap">'+(isIn?'+':'-')+fmt(e.amount)+'</div></div>';}).join('')}
+        ${_getBizEntries().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,8).map(e=>{const isIn=e.type==='income';return '<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border)"><div style="width:4px;height:32px;border-radius:2px;background:'+(isIn?'var(--green)':'var(--red)')+';flex-shrink:0"></div><div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(e.category)+'</div><div style="font-family:var(--mono);font-size:12px;color:var(--text3);margin-top:1px">'+esc(fmtDMY(e.date))+(e.description?' · '+esc(String(e.description).slice(0,30)):'')+'</div></div><div style="font-family:var(--mono);font-size:14px;font-weight:700;color:'+(isIn?'var(--green)':'var(--red)')+';white-space:nowrap">'+(isIn?'+':'-')+fmt(e.amount)+'</div></div>';}).join('')}
       </div>
     </div>`:'';
   // Cabecera con el beneficio del mes en Doto (en buildChart), exportar e informe como secundarios, filtros en píldoras y el mes en su propia línea
   let h=`<div class="anim nb">${isD?'<div style="display:grid;grid-template-columns:1fr 320px;gap:24px;align-items:start"><div>':''}
   ${buildBizChart()}
+  <p class="mes-acl" id="aclNegocio">Qué incluye el beneficio del mes: coches propios y movimientos generales y, de los coches en gestión, solo la comisión de DEIROS (no la parte del propietario), sin fianzas. El Resumen suma además la parte de los propietarios.</p>
   ${_ivaCardHtml()}
   <div class="d-acts nb-acts"><div class="two">
     <button class="btn-sec" onclick="exportGlobalExcel()">${ico('chart')} Excel</button>
@@ -6204,7 +6208,7 @@ function pickNewVPhoto(){
     const lbl=document.getElementById('photoLabel');
     const prev=document.getElementById('photoPreview');
     if(lbl){lbl.style.padding='4px';lbl.style.borderColor='var(--green)';}
-    if(prev)prev.innerHTML='<img src="'+esc(data)+('" style="max-height:120px;max-width:100%;border-radius:6px;object-fit:cover"/><span style="font-size:11px;color:var(--green);margin-top:4px;display:block">'+ico('check-circle')+' Foto seleccionada</span>');
+    if(prev)prev.innerHTML='<img src="'+esc(data)+('" style="max-height:120px;max-width:100%;border-radius:6px;object-fit:cover"/><span style="font-size:12px;color:var(--green);margin-top:4px;display:block">'+ico('check-circle')+' Foto seleccionada</span>');
   });
 }
 
@@ -7905,6 +7909,7 @@ function _fiGuardar(){
   save();
   _fiClose();
   _fiRepintar(bid);
+  if(typeof _fxPreRefresh==='function')_fxPreRefresh(bid); // PR 13: «Antes de entregar» refleja el contrato firmado
   _saveToast(FI_NOM[tipo]+': firma guardada.','ok');
 }
 // Vuelve a pintar la sección «Firmas» de la ficha si sigue abierta

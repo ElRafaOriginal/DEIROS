@@ -174,7 +174,7 @@ def run():
     import datetime
     exp=(H.HOY+datetime.timedelta(days=2)).strftime('%d/%m/%Y')
     chk(r[2]==['e','El carnet caduca antes de la devolución ('+exp+')',''],'Carnet que caduca antes de la devolución: aviso rojo con la fecha (texto de la ficha del cliente)',r[2])
-    chk(pchip()=='3 por revisar' and len(r)==3,'Cabecera «3 por revisar»',pchip())
+    chk(pchip()=='5 por revisar' and len(r)==5,'Cabecera «5 por revisar» (3 de antes + DNI/NIE y carnet sin comprobar + contrato sin firmar, PR 13)',pchip())
     chk(J("[...document.querySelectorAll('#fxPre button')].every(b=>b.getBoundingClientRect().height>=44)"),'Botones de la franja ≥ 44 px')
     if SHOTS:J("document.getElementById('actaOf')?.remove();document.querySelector('#SC .d-ch').scrollIntoView({block:'start'})");W(300);pg.screenshot(path=SHOTS+'/c2-3-entregar-antes.png')
     pg.fill('#fxKm','12345')
@@ -186,12 +186,12 @@ def run():
     tap(pg.locator('#fxPre button',has_text='Todo'));W(300)
     chk(J("document.getElementById('abonoInput_dW').value")=='200','«Todo» rellena lo que falta: la fianza (200)')
     pg.select_option('#cbM_dW',label='Efectivo');tap(pg.locator('#fxPreCb button',has_text='Guardar'));W(500);s=S('dW');r=rows()
-    chk(s['rec']==600 and N(r[1][1])==N('Fianza cobrada · '+F(200)) and pchip()=='1 por revisar','«Todo»: recibido 600, «Fianza cobrada» y queda 1 aviso (el carnet)',(s,r[1],pchip()))
+    chk(s['rec']==600 and N(r[1][1])==N('Fianza cobrada · '+F(200)) and pchip()=='3 por revisar','«Todo»: recibido 600, «Fianza cobrada» y quedan 3 avisos (el carnet + DNI/NIE y carnet sin comprobar + contrato sin firmar, PR 13)',(s,r[1],pchip()))
     J("window.__AL=[]");J("_fxConfirmDelivery()");W(600);s=S('dW')
     chk(s['del'] and J("window.__AL")==[],'No bloquea: se entrega con el aviso del carnet')
     J("closeSheet()")
     J("openV('v1');_fxDeliver('dOk')");W(500);r=rows()
-    chk([x[0] for x in r]==['ok','ok','ok'] and pchip()=='Todo en orden','Todo cobrado (alquiler + fianza) y ficha en regla: «Todo en orden» con 3 filas en verde',r)
+    chk([x[0] for x in r]==['ok','ok','ok','w','w'] and pchip()=='2 por revisar','Todo cobrado (alquiler + fianza) y ficha en regla: 3 filas en verde; quedan DNI/NIE y carnet sin comprobar y contrato sin firmar (PR 13)',r)
     J("closeSheet();openV('v2');_fxDeliver('dNo')");W(500);r=[[a,N(b_)] for a,b_,_ in rows()]
     chk(['w','Falta la fecha de nacimiento del cliente: es obligatoria para comprobar la edad mínima (26 años).'] in r and ['w','Falta la caducidad del carnet'] in r,'Ficha sin nacimiento ni caducidad: avisos con el texto de #112',r)
     chk(any(x[0]=='w' and x[1].startswith('Conductor adicional: menor de 26 en la fecha de inicio (') and x[1].endswith(' años): excepción a la edad mínima') for x in r) and not any('no se puede alquilar' in x[1] for x in r),'Conductor adicional menor de 26: aviso en ámbar «excepción a la edad mínima» (#193), sin «no se puede alquilar»',r)

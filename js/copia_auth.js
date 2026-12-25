@@ -180,6 +180,11 @@ function _checkBooking(b,label){
   }
   if('extras' in b&&b.extras!=null&&!Array.isArray(b.extras))return '«'+label+' · extras» tiene que ser una lista.';
   if('firmas' in b&&b.firmas!=null){err=_checkFirmas(b.firmas,label+' · firmas');if(err)return err;} // PR 10
+  // PR 13: «Antes de entregar» (campo opcional b.preEntrega). Copias antiguas sin él: válidas. Si viene, objeto con «docs» verdadero o falso.
+  if('preEntrega' in b&&b.preEntrega!=null){
+    if(!_isPlainObject(b.preEntrega))return '«'+label+' · antes de entregar» tiene que ser un objeto.';
+    if('docs' in b.preEntrega&&b.preEntrega.docs!=null&&typeof b.preEntrega.docs!=='boolean')return '«'+label+' · antes de entregar · documentos comprobados» tiene que ser verdadero o falso.';
+  }
   return '';
 }
 function _checkVehicle(v,label){

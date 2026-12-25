@@ -35,16 +35,16 @@
   </div>
   <div class="desk-nav">
     <div class="desk-ni active" id="dni-dashboard" onclick="nav('dashboard')">
-      <span class="desk-icon"><i data-ico="chart"></i></span><span class="desk-lbl">Dashboard</span>
+      <span class="desk-icon"><i data-ico="chart"></i></span><span class="desk-lbl">Resumen</span>
     </div>
     <div class="desk-ni" id="dni-rentals" onclick="nav('rentals')">
       <span class="desk-icon"><i data-ico="key"></i></span><span class="desk-lbl">Alquileres</span>
     </div>
     <div class="desk-ni" id="dni-vehicles" onclick="nav('vehicles')">
-      <span class="desk-icon"><i data-ico="car"></i></span><span class="desk-lbl">Vehículos</span>
+      <span class="desk-icon"><i data-ico="car"></i></span><span class="desk-lbl">Flota</span>
     </div>
     <div class="desk-ni" id="dni-contracts" onclick="nav('contracts')">
-      <span class="desk-icon"><i data-ico="doc"></i></span><span class="desk-lbl">Contratos</span>
+      <span class="desk-icon"><i data-ico="doc"></i></span><span class="desk-lbl">Presupuestos</span>
     </div>
     <div class="desk-ni" id="dni-biz" onclick="nav('biz')">
       <span class="desk-icon"><i data-ico="briefcase"></i></span><span class="desk-lbl">Negocio</span>
@@ -91,7 +91,7 @@
   <div id="deskTopbar">
     <div>
       <div class="desk-page-title" id="deskTitle">RESUMEN</div>
-      <div class="desk-page-sub" id="deskSub">DASHBOARD GENERAL</div>
+      <div class="desk-page-sub" id="deskSub">FLEET MANAGER</div>
     </div>
     <div class="desk-actions" id="deskActions"></div>
   </div>
@@ -124,7 +124,7 @@
   <!-- Secciones -->
   <span class="q ac">Secciones</span>
   <div onclick="closeHamburger();nav('contracts')" class="hmenu-item" id="hni-contracts" data-n="01">
-    <span class="hmenu-icon"><i data-ico="doc"></i></span><span class="hmenu-lbl">Contratos</span>
+    <span class="hmenu-icon"><i data-ico="doc"></i></span><span class="hmenu-lbl">Presupuestos</span>
   </div>
   <div onclick="closeHamburger();openFreeVehiclesSearch()" class="hmenu-item" data-n="02">
     <span class="hmenu-icon"><i data-ico="search"></i></span><span class="hmenu-lbl">Coches libres</span>
@@ -203,7 +203,7 @@
     </div>
     <div class="d-f" style="margin-bottom:24px">
       <label class="q" for="loginPass">Contraseña</label>
-      <input id="loginPass" type="password" placeholder="••••••••" autocomplete="current-password" style="width:100%"/>
+      <input id="loginPass" type="password" placeholder="Tu contraseña" autocomplete="current-password" style="width:100%"/>
     </div>
     <button class="btn-pri" onclick="doLogin()" style="margin-bottom:12px">Entrar</button>
     <button type="button" class="btn-sec" id="loginResetBtn" onclick="doResetPassword()" style="margin-bottom:12px">He olvidado la contraseña</button>
