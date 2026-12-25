@@ -2607,13 +2607,13 @@ function renderDash(el){
     if(alerts.length){
       h+=`<div style="background:var(--bg2);border:1px solid var(--err-b);border-radius:14px;padding:20px;margin-bottom:16px">
         <div class="sec" style="color:var(--text);margin-bottom:14px">${ico('bell')} ALERTAS (${alerts.length})</div>
-        ${alerts.slice(0,8).map(a=>`<div onclick="openV('${escJs(a.vid)}')" style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--border);cursor:pointer">
-          <div>
-            <div style="font-size:13px;font-weight:600">${esc(a.vname)}</div>
-            <div style="font-size:11px;color:var(--text3);margin-top:2px">${a.ico?ico(a.ico)+' ':''}${esc(a.label)}</div>
+        ${_alGrupos(alerts.slice(0,8)).map(g=>`<div class="al-g" data-vid="${esc(g.vid)}"><div class="al-gh" onclick="openV('${escJs(g.vid)}')">${ico('car')} ${esc(g.vname)}<span class="q">${g.items.length} alerta${g.items.length>1?'s':''}</span></div>`+g.items.map(a=>`<div class="al-gi" style="padding:9px 0;border-bottom:1px solid var(--border)">
+          <div onclick="openV('${escJs(a.vid)}')" style="display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer">
+            <div style="font-size:12px;color:var(--text2);min-width:0">${a.ico?ico(a.ico)+' ':''}${esc(a.label)}</div>
+            <span style="font-family:var(--mono);font-size:12px;font-weight:700;padding:3px 8px;border-radius:6px;white-space:nowrap;background:${a.expired?'var(--err-s)':'var(--warn-s)'};color:${a.expired?'var(--red)':'var(--color-warn)'}">${esc(_alChip(a))}</span>
           </div>
-          <span style="font-family:var(--mono);font-size:12px;font-weight:700;padding:3px 8px;border-radius:6px;background:${a.expired?'var(--err-s)':'var(--warn-s)'};color:${a.expired?'var(--red)':'var(--color-warn)'}">${a.expired?'Vencido':'En '+a.days+'d'}</span>
-        </div>`).join('')}
+          ${_alActs(a)}
+        </div>`).join('')+`</div>`).join('')}
       </div>`;
     }
     h+='<div style="flex:1;min-height:0;display:flex;flex-direction:column;">'+buildDashRightPanel(activeV)+'</div>';
@@ -2659,11 +2659,12 @@ function renderDash(el){
       if(_alSig&&_alSig!==_alS)_alO=true;
       h+=`<details class="dh-yr dh-al"${_alO?' open':''} data-sig="${esc(_alSig)}" ontoggle="try{localStorage.setItem('deiros_dashAlOpen',this.open?'1':'0');localStorage.setItem('deiros_dashAlSeen',this.dataset.sig)}catch(e){}">
         <summary><span class="q${_alV.length?' err':''}">Alertas${_alV.length?' · '+_alV.length+' vencida'+(_alV.length>1?'s':''):''}</span><span class="dh-nn"><span class="q ${_alV.length?'err':'ac c-warn'}">${_n2(alerts.length)}</span>${_PLUS}</span></summary>
-        <div class="dh-list">${alerts.slice(0,5).map((a,i)=>`<div class="dh-row" onclick="openV('${escJs(a.vid)}')">
-          <span class="q">${_n2(i+1)}</span>
-          <div style="min-width:0"><div class="t">${esc(a.vname)}</div><div class="s">${a.ico?ico(a.ico)+' ':''}${esc(a.label)}</div></div>
-          <span class="chip ${a.expired?'chip-err':'chip-warn'}">${a.expired?'Vencido':'En '+a.days+'d'}</span>
-        </div>`).join('')}</div>
+        <div class="dh-list">${(()=>{let _ai=0;return _alGrupos(alerts.slice(0,5)).map(g=>`<div class="al-g" data-vid="${esc(g.vid)}"><div class="al-gh" onclick="openV('${escJs(g.vid)}')">${ico('car')} ${esc(g.vname)}<span class="q">${g.items.length} alerta${g.items.length>1?'s':''}</span></div>`+g.items.map(a=>{_ai++;return `<div class="dh-row al-gi" onclick="openV('${escJs(a.vid)}')">
+          <span class="q">${_n2(_ai)}</span>
+          <div style="min-width:0"><div class="s">${a.ico?ico(a.ico)+' ':''}${esc(a.label)}</div></div>
+          <span class="chip ${a.expired?'chip-err':'chip-warn'}">${esc(_alChip(a))}</span>
+          ${_alActs(a)}
+        </div>`;}).join('')+`</div>`).join('');})()}</div>
       </details>`;
     }
     h+=_hoyH; // y lo del día: entregas y devoluciones de hoy y atrasadas
@@ -3005,6 +3006,7 @@ function renderCal(v){
     <div class="cal-mp">
       <span class="q">Marcar días</span>
       ${Object.entries(MAN_ST).map(([k,cv])=>`<button type="button" class="manpill mp-${k==='blocked'?'b':'m'}" onclick="setManSel('${escJs(k)}')" aria-pressed="${calSel===k}">${cv.label}</button>`).join('')}
+      <button type="button" class="btn-sec tap44 bl-rg" id="blRangoBtn" onclick="openBloqueoRango()">${ico('calendar')} Varios días…</button>
     </div>
   </div>`;
 
@@ -3121,6 +3123,155 @@ function dKey(d){return calY+'-'+String(calM+1).padStart(2,'0')+'-'+String(d).pa
 function setManSel(k){calSel=k;renderDetail(document.getElementById('PC'));}
 function calPrev(){if(calM===0){calM=11;calY--;}else calM--;renderDetail(document.getElementById('PC'));}
 function calNext(){if(calM===11){calM=0;calY++;}else calM++;renderDetail(document.getElementById('PC'));}
+
+// ── PR 11 · Alertas agrupadas por coche, con «Hecho» y «Recordármelo en una semana» ──
+function _alActs(a){
+  const v=escJs(a.vid),k=escJs(a.key||'');
+  return '<div class="al-ac">'
+    +'<button type="button" class="btn-sec tap44 al-bh" onclick="event.stopPropagation();openMantHecho(\''+v+'\',\''+k+'\')" aria-label="Hecho: '+esc(a.label)+' · '+esc(a.vname)+'">'+ico('check')+' Hecho</button>'
+    +'<button type="button" class="btn-sec tap44 al-bs" onclick="event.stopPropagation();alertSnooze(\''+v+'\',\''+k+'\')" aria-label="Recordármelo en una semana: '+esc(a.label)+' · '+esc(a.vname)+'">'+ico('clock')+' Recordármelo en una semana</button>'
+    +'</div>';
+}
+function alertSnooze(vid,key){
+  const v=V.find(x=>x.id===vid);if(!v||!AL_SNZ_KEYS.includes(key))return;
+  if(!v.alertSnooze||typeof v.alertSnooze!=='object'||Array.isArray(v.alertSnooze))v.alertSnooze={};
+  v.alertSnooze[key]=addDays(todayStr(),7);
+  save();render();
+  _saveToast('Te lo recordaré el '+fmtDMY(v.alertSnooze[key])+'. Mientras tanto lo verás en la ficha del coche.','ok');
+}
+function alertUnsnz(vid,key){
+  const v=V.find(x=>x.id===vid);if(!v)return;
+  _alSnzClear(v,key);save();
+  if(AV===vid)renderDetail(document.getElementById('PC'));else render();
+}
+
+// ── PR 11 · «Mantenimiento hecho» en un solo paso (M3) ──
+const MH_TIPOS=[['itv','ITV'],['seguro','Seguro'],['revision','Revisión / aceite'],['otro','Otro']];
+const MH_CAT={itv:'ITV',seguro:'Seguro',revision:'Mantenimiento periódico',otro:'Mantenimiento'};
+let _mhVid=null,_mhTipo='revision';
+function openMantHecho(vid,key){
+  const v=V.find(x=>x.id===vid);if(!v)return;
+  _mhVid=vid;
+  _mhTipo=key==='itv'?'itv':key==='seguro'?'seguro':'revision';
+  const man=v.vtype==='managed'&&v.ownerId;
+  const km=Number(v.km)||0;
+  const lblNext={itv:'Próxima ITV (fecha)',seguro:'Próximo vencimiento del seguro (fecha)',revision:'Próxima revisión (fecha)',otro:'Próxima revisión (fecha)'};
+  openSheet(`<div class="stitle">${ico('wrench')} Mantenimiento hecho</div>
+    <div class="ssub">${esc(v.name)}${v.plate?' · '+esc(v.plate):''} · apunta en un solo paso la fecha, los km, la próxima revisión y el gasto</div>
+    <div class="d-f"><label class="q" for="mhTipo">Tipo</label><select id="mhTipo" onchange="_mhTipoChg()">${MH_TIPOS.map(([k,l])=>`<option value="${k}"${k===_mhTipo?' selected':''}>${l}</option>`).join('')}</select></div>
+    <div class="d-2">
+      <div class="d-f"><label class="q" for="mhFecha">Fecha</label><input id="mhFecha" type="date" value="${esc(todayStr())}"/></div>
+      <div class="d-f"><label class="q" for="mhKm">Km actuales</label><input id="mhKm" type="text" inputmode="numeric" value="${km?km:''}" placeholder="Km del coche"/><div class="d-hint">${km?'Ahora: '+km.toLocaleString('es-ES')+' km. ':''}Si es mayor, se actualiza el cuentakilómetros.</div></div>
+    </div>
+    <div class="d-2">
+      <div class="d-f"><label class="q" for="mhNext" id="mhNextL">${lblNext[_mhTipo]}</label><input id="mhNext" type="date"/><div class="d-hint">Opcional</div></div>
+      <div class="d-f" id="mhNextKmW"><label class="q" for="mhNextKm">Próxima revisión (km)</label><input id="mhNextKm" type="text" inputmode="numeric" placeholder="Ej: 108000"/><div class="d-hint">Opcional, solo para el historial</div></div>
+    </div>
+    <div class="al-h" style="margin-top:6px"><h3>Gasto</h3><span class="q">opcional</span></div>
+    <div class="d-2">
+      <div class="d-f"><label class="q" for="mhImp">Importe</label><div class="d-pre"><span>€</span><input id="mhImp" type="number" step="0.01" min="0" placeholder="0.00" inputmode="decimal"/></div></div>
+      <div class="d-f"><label class="q" for="mhNota">Nota o taller</label><input id="mhNota" placeholder="Opcional" autocomplete="off"/></div>
+    </div>
+    ${man?`<p class="d-note mh-own" id="mhOwn">${ico('handshake')} Coche en gestión: el mantenimiento, las reparaciones, la ITV y el seguro los paga el propietario. Este gasto queda anotado en el coche, pero no se descuenta en su liquidación ni cuenta como gasto tuyo en Negocio.</p>`:''}
+    <p class="d-hint" id="mhRev">${_mhTipo==='revision'?'Al guardar, los km actuales quedan como km del último mantenimiento y el aviso por km vuelve a contar desde aquí.':''}</p>
+    <div class="d-acts al-end"><button class="btn-pri tap44" onclick="saveMantHecho()">${ico('save')} Guardar</button>
+    <button class="btn-txt" onclick="closeSheet()">Cancelar</button></div>`);
+  _mhTipoChg();
+}
+function _mhTipoChg(){
+  const s=document.getElementById('mhTipo');if(!s)return;
+  _mhTipo=s.value;
+  const l=document.getElementById('mhNextL');
+  if(l)l.textContent={itv:'Próxima ITV (fecha)',seguro:'Próximo vencimiento del seguro (fecha)'}[_mhTipo]||'Próxima revisión (fecha)';
+  const w=document.getElementById('mhNextKmW');if(w)w.style.display=(_mhTipo==='itv'||_mhTipo==='seguro')?'none':'';
+  const r=document.getElementById('mhRev');if(r)r.textContent=_mhTipo==='revision'?'Al guardar, los km actuales quedan como km del último mantenimiento y el aviso por km vuelve a contar desde aquí.':'';
+}
+function saveMantHecho(){
+  const v=V.find(x=>x.id===_mhVid);if(!v)return;
+  const g=id=>{const e=document.getElementById(id);return e?String(e.value||'').trim():'';};
+  const tipo=MH_TIPOS.some(t=>t[0]===g('mhTipo'))?g('mhTipo'):'revision';
+  const fecha=safeDate(g('mhFecha'))||todayStr();
+  const kmRaw=g('mhKm');
+  const km=kmRaw?_parseKm(kmRaw):null;
+  if(kmRaw&&(!_kmOrAlert(km)||km<0)){if(km<0)alert('Km no válidos');return;}
+  const nextKmRaw=(tipo==='revision'||tipo==='otro')?g('mhNextKm'):'';
+  const nextKm=nextKmRaw?_parseKm(nextKmRaw):null;
+  if(nextKmRaw&&!_kmOrAlert(nextKm))return;
+  const next=safeDate(g('mhNext'))||'';
+  const impRaw=g('mhImp').replace(',','.');
+  const imp=impRaw?parseFloat(impRaw):0;
+  if(impRaw&&(!isFinite(imp)||imp<0)){alert('Introduce un importe válido');return;}
+  const nota=g('mhNota');
+  // Cuentakilómetros: solo sube
+  if(km!=null&&km>(Number(v.km)||0))v.km=km;
+  if(tipo==='itv'){if(next)v.itv_date=next;_alSnzClear(v,'itv');}
+  else if(tipo==='seguro'){if(next)v.insurance_date=next;_alSnzClear(v,'seguro');}
+  else if(tipo==='revision'){
+    const base=km!=null?km:(Number(v.km)||0);
+    if(base>0)v.maint_km=String(base);
+    if(next)v.maint_date=next;
+    _alSnzClear(v,'revision');_alSnzClear(v,'km');
+  }
+  if(imp>0){
+    if(!v.finances)v.finances=[];
+    const e={id:uid(),type:'expense',date:fecha,category:MH_CAT[tipo],amount:Math.round(imp*100)/100,description:nota};
+    if(tipo==='revision'||tipo==='otro'){
+      e.maint={work:nota||MH_TIPOS.find(t=>t[0]===tipo)[1],km:km!=null?km:null,nextKm:nextKm||null,nextDate:next,shop:nota};
+    }
+    v.finances.push(e);
+  }
+  save();closeSheet();
+  if(AV===v.id)renderDetail(document.getElementById('PC'));else render();
+  _saveToast('Mantenimiento guardado'+(imp>0?' con su gasto de '+fmt(imp):'')+'.','ok');
+}
+// ── PR 11 · Bloquear varios días seguidos (M4) ──
+const BL_MAX_DIAS=366;
+function openBloqueoRango(){
+  const v=gV();if(!v)return;
+  const mm=calY+'-'+String(calM+1).padStart(2,'0');
+  const hoy=todayStr();
+  const desde=hoy.slice(0,7)===mm?hoy:mm+'-01';
+  openSheet(`<div class="stitle">${ico('calendar')} Bloquear varios días</div>
+    <div class="ssub">${esc(v.name)} · marca o libera de una vez todos los días desde una fecha hasta otra</div>
+    <div class="d-2">
+      <div class="d-f"><label class="q" for="blDesde">Desde</label><input id="blDesde" type="date" value="${esc(desde)}"/></div>
+      <div class="d-f"><label class="q" for="blHasta">Hasta</label><input id="blHasta" type="date" value="${esc(desde)}"/></div>
+    </div>
+    <div class="d-f"><span class="q" id="blTipoL">Marcar como</span><div class="d-seg" role="group" aria-labelledby="blTipoL">
+      <button type="button" class="tap44" id="blM" aria-pressed="${calSel!=='blocked'}" onclick="_blTipo('maintenance')">Mantenimiento</button>
+      <button type="button" class="tap44" id="blB" aria-pressed="${calSel==='blocked'}" onclick="_blTipo('blocked')">Bloqueado</button></div></div>
+    <p class="d-hint">Los días con un alquiler no se cambian: se quedan como están y se te avisa. Para marcar o quitar un solo día, sigue tocando el día en el calendario.</p>
+    <div id="blMsg" class="d-hint" role="status"></div>
+    <div class="d-acts al-end"><button class="btn-pri tap44" id="blGo" onclick="aplicarBloqueoRango(false)">${ico('check')} Marcar días</button>
+    <button class="btn-sec tap44" id="blUn" onclick="aplicarBloqueoRango(true)">${ico('undo')} Desbloquear rango</button>
+    <button class="btn-txt" onclick="closeSheet()">Cancelar</button></div>`);
+}
+function _blTipo(t){const m=document.getElementById('blM'),b=document.getElementById('blB');if(m)m.setAttribute('aria-pressed',String(t==='maintenance'));if(b)b.setAttribute('aria-pressed',String(t==='blocked'));}
+function aplicarBloqueoRango(quitar){
+  const v=gV();if(!v)return;
+  const msg=t=>{const m=document.getElementById('blMsg');if(m){m.textContent=t;m.classList.add('err');}else alert(t);};
+  const a=safeDate((document.getElementById('blDesde')||{}).value||''),b=safeDate((document.getElementById('blHasta')||{}).value||'');
+  if(!a||!b){msg('Elige la fecha de inicio y la de fin.');return;}
+  if(b<a){msg('La fecha de fin tiene que ser igual o posterior a la de inicio.');return;}
+  const dias=_eachDate(a,b);
+  if(dias.length>BL_MAX_DIAS){msg('El rango es demasiado largo: como mucho '+BL_MAX_DIAS+' días cada vez.');return;}
+  const tipo=(document.getElementById('blB')||{}).getAttribute&&document.getElementById('blB').getAttribute('aria-pressed')==='true'?'blocked':'maintenance';
+  if(!v.calendar)v.calendar={};
+  const rs=rentedSet(v);
+  const ocupados=dias.filter(k=>rs.has(k));
+  const libres=dias.filter(k=>!rs.has(k));
+  let n=0;
+  libres.forEach(k=>{
+    if(quitar){if(v.calendar[k]==='maintenance'||v.calendar[k]==='blocked'){delete v.calendar[k];n++;}}
+    else if(v.calendar[k]!==tipo){v.calendar[k]=tipo;n++;}
+  });
+  save();closeSheet();renderDetail(document.getElementById('PC'));
+  const et=tipo==='blocked'?'bloqueados':'en mantenimiento';
+  let t=quitar?(n?n+' día'+(n>1?'s':'')+' desbloqueado'+(n>1?'s':'')+'.':'No había días bloqueados en ese rango.'):(n+' día'+(n===1?'':'s')+' marcado'+(n===1?'':'s')+' '+et+'.');
+  if(ocupados.length)t+=' '+ocupados.length+' día'+(ocupados.length>1?'s':'')+' con alquiler no se ha'+(ocupados.length>1?'n':'')+' cambiado ('+ocupados.slice(0,4).map(fmtDMY).join(', ')+(ocupados.length>4?'…':'')+').';
+  _saveToast(t,ocupados.length?'warn':'ok');
+}
+
 function toggleDay(k){const v=gV();if(!v)return;if(!v.calendar)v.calendar={};const cur=v.calendar[k]||'available';if(cur===calSel)delete v.calendar[k];else v.calendar[k]=calSel;save();renderDetail(document.getElementById('PC'));}
 // Abre la ficha de cualquier alquiler por su ID, independientemente del vehículo activo
 function showBookingById(bookingId){
@@ -4511,6 +4662,9 @@ function renderInfo(v){
       }).join('')
       +'</div>';
   })()}</div>
+  ${(()=>{const L=_alSnzLista(v);return `<div class="fl-sec mh-sec"><div class="al-h"><h3>Mantenimiento</h3><span class="q">ITV · seguro · taller</span></div>
+  <div class="d-acts"><button type="button" class="btn-sec tap44" id="mhOpen" onclick="openMantHecho('${escJs(v.id)}','')">${ico('wrench')} Mantenimiento hecho</button></div>
+  ${L.length?`<div class="al-snz"><div class="d-hint">Alertas pospuestas</div>`+L.map(x=>`<div class="al-sr"><span>${esc(x.label)} · vuelve el ${esc(fmtDMY(x.hasta))}</span><button type="button" class="btn-sec tap44" onclick="alertUnsnz('${escJs(v.id)}','${escJs(x.key)}')">${ico('bell')} Reactivar</button></div>`).join('')+`</div>`:''}</div>`;})()}
   <div class="fl-sec"><div class="al-h"><h3>Mantenimientos</h3>${ico('wrench')}</div>
   ${(()=>{
     const maints=(v.finances||[]).filter(e=>(e.category==='Mantenimiento periódico'||e.category==='Mantenimiento')).sort((a,b)=>b.date.localeCompare(a.date));
