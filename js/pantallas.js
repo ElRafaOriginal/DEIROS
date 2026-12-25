@@ -913,6 +913,7 @@ function openReturnModal(bookingId){
     +'</div>'
     +'<div class="al-h"><span class="q ac">01</span><h3>Fotos de devolución</h3><span class="q">Opcionales</span></div>'
     +'<div id="fxGrid" data-bid="'+esc(bookingId)+'"><p class="d-hint">Cargando fotos…</p></div>'
+    +_dnHtml(bookingId,'devolucion') // PR 17: daños en el dibujo del coche (previos de la entrega y nuevos)
     +'<div class="al-h"><span class="q ac">02</span><h3>Kilómetros</h3></div>'
     +'<div class="d-f"><label class="q" for="retKm">Km actuales *</label>'
     +'<input id="retKm" type="text" inputmode="numeric" placeholder="Ej: 141200" oninput="_calcReturnSummary()"/></div>'
@@ -3432,6 +3433,7 @@ function showBooking(k,_overrideId){
       h+='</div></div></section>';return h;
     })()}
     ${b.delivered?`<section class="al-s" id="fxSec" data-bid="${esc(b.id)}"></section>`:''}
+    ${b.delivered||b.danos?`<section class="al-s">${_dnHtml(b.id,'entrega','todo')}</section>`:''}
     ${_fiFichaHtml(b)}
     <section class="al-s">
       <div class="al-h"><h3>Más acciones</h3></div>

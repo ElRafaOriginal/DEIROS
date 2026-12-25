@@ -103,5 +103,6 @@ def main():
     print('\nRESULTADO: TODO OK (%d comprobaciones, sin errores JS)'%tot_ok);sys.exit(0)
 TODAS+=[('test_documentos_coche.py',[],True)] # PR 15: documentos del coche en la nube (A7)
 TODAS+=[('test_tarifas_temporada.py',[],True)] # PR 16: tarifas por temporada y por coche (A8)
+TODAS+=[('test_danos_coche.py',[],True)] # PR 17: marcar daños en un dibujo del coche (A10)
 
 if __name__=='__main__':main()

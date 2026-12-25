@@ -2133,3 +2133,58 @@ html.fi-lock,html.fi-lock body{overflow:hidden;}
 .fv-t b{font-size:14px;color:var(--text);}
 .fv-t span{font-size:12px;color:var(--text2);overflow-wrap:anywhere;}
 @media (min-width:900px){.vt-g{grid-template-columns:repeat(5,minmax(0,1fr));}}
+
+/* ── PR 17 · Daños en el dibujo del coche (entrega, devolución, fotos y ficha) ── */
+.dn-box{margin:14px 0 6px;min-width:0;}
+.dn-box .dn-h{margin-top:4px;}
+.dn-sum{font-size:14px;color:var(--text2);margin:2px 0 8px;}
+.dn-sum b{color:var(--text);}
+.dn-sum b.dn-ko{color:var(--color-danger);}
+.dn-tp{margin:4px 0 6px;}
+.dn-tl{display:block;margin-bottom:6px;}
+.dn-tpg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;}
+.dn-tb{min-height:44px;padding:6px 12px;border-radius:var(--r-pill);border:1px solid var(--color-line-2);background:var(--color-surface-2);color:var(--text);font:inherit;font-size:13px;cursor:pointer;}
+.dn-tb[aria-pressed="true"]{border-color:var(--c-lino);background:var(--c-lino);color:var(--c-grafito);font-weight:700;}
+.dn-hint{margin:0 0 8px;}
+.dn-stage{position:relative;width:100%;max-width:340px;margin:0 auto;aspect-ratio:300/480;border-radius:14px;background:var(--color-surface-2);border:1px solid var(--color-line);overflow:visible;touch-action:manipulation;}
+.dn-stage.dn-add{cursor:crosshair;}
+.dn-svg{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;user-select:none;}
+.dn-m{position:absolute;width:44px;height:44px;margin:0;padding:0;border:0;background:transparent;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2;}
+.dn-m span{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:12px;font-weight:700;line-height:1;box-shadow:0 0 0 2px rgba(17,20,23,.85);}
+.dn-m.dn-ent span{background:#F5CC02;color:#111417;border:2px solid #111417;}
+.dn-m.dn-prev span{background:#1A1E22;color:#9CC3F0;border:2px dashed #9CC3F0;}
+.dn-m.dn-new span{background:#DD7A70;color:#111417;border:2px solid #FFF1EF;}
+.dn-m.dn-sel span{box-shadow:0 0 0 2px rgba(17,20,23,.85),0 0 0 5px var(--c-lino);}
+.dn-leg{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;margin:10px 0 4px;font-size:12px;color:var(--text2);}
+.dn-leg span{display:inline-flex;align-items:center;gap:6px;}
+.dn-leg i{width:16px;height:16px;border-radius:50%;display:inline-block;}
+.dn-le{background:#F5CC02;border:2px solid #111417;}
+.dn-lp{background:#1A1E22;border:2px dashed #9CC3F0;}
+.dn-ln{background:#DD7A70;border:2px solid #FFF1EF;}
+.dn-none{text-align:center;}
+.dn-l{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;}
+.dn-li{width:100%;min-height:44px;display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:10px;border:1px solid var(--color-line);background:var(--color-surface-2);color:var(--text);font:inherit;text-align:left;cursor:pointer;}
+.dn-li.dn-sel{border-color:var(--c-lino);}
+.dn-num{flex:0 0 26px;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:12px;font-weight:700;}
+.dn-num.dn-ent{background:#F5CC02;color:#111417;}
+.dn-num.dn-prev{background:#1A1E22;color:#9CC3F0;border:2px dashed #9CC3F0;}
+.dn-num.dn-new{background:#DD7A70;color:#111417;}
+.dn-lt{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px;}
+.dn-lt b{font-size:14px;font-weight:600;}
+.dn-lt small{font-size:12px;color:var(--text2);overflow-wrap:anywhere;}
+.dn-tag{flex:0 0 auto;font-size:12px;font-weight:700;padding:2px 8px;border-radius:var(--r-pill);border:1px solid;}
+.dn-tp2{color:#9CC3F0;border-color:#9CC3F0;border-style:dashed;}
+.dn-tn{color:#F2A9A1;border-color:#DD7A70;}
+.dn-ed{margin-top:10px;padding:10px 12px;border-radius:12px;border:1px solid var(--color-line-2);background:var(--color-surface-2);}
+.dn-eh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;}
+.dn-eh b{font-size:14px;}
+.dn-x{width:44px;height:44px;border:0;background:transparent;color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;}
+.dn-ed label.q{display:block;margin:2px 0 4px;}
+.dn-in{width:100%;min-height:44px;font-size:16px;}
+.dn-eb{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;}
+.dn-eb .btn-sec{flex:1 1 140px;min-height:44px;}
+.dn-del{color:var(--color-danger);}
+.dn-ro{font-size:14px;margin:0 0 4px;}
+.sheet .dn-box{padding-bottom:150px;}
+.dn-tt{flex:1;min-width:0;font-size:20px;font-weight:700;letter-spacing:-.02em;line-height:1.1;color:var(--text);}
+.dn-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 8px;}

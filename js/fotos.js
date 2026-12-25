@@ -302,6 +302,7 @@ function _fxDeliver(bid){
     +'<input type="hidden" id="fxFuel" value="'+esc(fu)+'"/></div>'
     +'<div class="al-h"><span class="q ac">02</span><h3>Fotos de entrega</h3><span class="q">Opcionales</span></div>'
     +'<div id="fxGrid" data-bid="'+esc(bid)+'"><p class="d-hint">Cargando fotos…</p></div>'
+    +_dnHtml(bid,'entrega') // PR 17: daños en el dibujo del coche
     +'<div class="d-f fx-mt"><label class="q" for="fxNota">Notas de la entrega</label><input id="fxNota" type="text" maxlength="300" autocomplete="off" placeholder="Opcional: lo que veáis juntos"/></div>'
     +'<div class="ph-bar" id="fxBar" data-mode="ent"></div>');
   _fxMount(bid,'entrega');
@@ -391,6 +392,7 @@ function _fxPhotos(bid,fase){
     +'<div class="stitle">Fotos de '+(fase==='entrega'?'entrega':'devolución')+'</div>'
     +'<div class="d-meta fx-mb">'+esc(vb.v.name)+' · '+esc(vb.v.plate)+(vb.b.clientName?' · '+esc(vb.b.clientName):'')+'</div>'
     +'<div id="fxGrid" data-bid="'+esc(bid)+'"><p class="d-hint">Cargando fotos…</p></div>'
+    +_dnHtml(bid,fase) // PR 17: daños en el dibujo del coche
     +'<div class="ph-bar" id="fxBar" data-mode="fot"></div>');
   _fxMount(bid,fase);
 }
@@ -1592,4 +1594,145 @@ async function _dcDropV(vid){
     await _dcPut('q',{k:_uid+'|V:'+_dcVid(vid),uid:_uid,op:'delv',vid:vid,ts:Date.now()});
   }catch(e){console.warn('[documentos]',e);}
   _dcFlush();
+}
+
+// ── PR 17 · Marcar daños en un dibujo del coche: bloque «Daños en el dibujo» de la entrega, la devolución, las fotos y la ficha ──
+// Cada bloque: dibujo cenital (SVG), tipo de daño elegido, marcas numeradas sobre el dibujo, lista numerada debajo y editor de la marca elegida.
+// En la devolución se ven además, en otro estilo, las marcas de la entrega («Previo»), que no se pueden cambiar ni borrar desde la devolución.
+// Se guarda al momento en b.danos (metadatos ligeros) con save(). Alquiler archivado o cancelado: solo lectura.
+const _dnS={}; // estado por bloque: id → {bid, fase, modo:'fase'|'todo', sel:{f,i}|null, tipo, ro}
+let _dnN=0;
+function _dnRO(b){return !b||_fiArch(b)||!!b.cancelled;}
+// Lista numerada de lo que se ve en un bloque: en «todo» (ficha) entrega y, si está devuelto o tiene marcas de devolución, devolución
+function _dnItems(b,fase,modo){
+  const E=_dnGet(b,'entrega').map((m,i)=>({m:m,f:'entrega',i:i}));
+  const D=_dnGet(b,'devolucion').map((m,i)=>({m:m,f:'devolucion',i:i}));
+  if(modo==='todo')return (b.returned||D.length)?E.concat(D):E;
+  return fase==='devolucion'?E.concat(D):E;
+}
+function _dnEditable(b,fase,it){return !_dnRO(b)&&it.f===fase;}
+function _dnKind(fase,modo,it){ // estilo de la marca
+  if(modo==='todo')return it.f==='devolucion'?'new':'prev';
+  if(fase==='entrega')return 'ent';
+  return it.f==='entrega'?'prev':'new';
+}
+function _dnMarkHtml(id,it,n,kind,sel){
+  const x=(it.m.x*100).toFixed(2),y=(it.m.y*100).toFixed(2),lab=DN_NOM[it.m.t]||it.m.t;
+  const kl={ent:'',prev:', previo de la entrega',new:', nuevo en la devolución'}[kind];
+  return '<button type="button" class="dn-m dn-'+kind+(sel?' dn-sel':'')+'" style="left:'+x+'%;top:'+y+'%" data-f="'+it.f+'" data-i="'+it.i+'"'
+    +' aria-label="Marca '+n+': '+esc(lab)+kl+(it.m.n?', '+esc(it.m.n):'')+'" aria-pressed="'+sel+'" onclick="event.stopPropagation();_dnPick(\''+id+'\',\''+it.f+'\','+it.i+')"><span>'+n+'</span></button>';
+}
+function _dnInner(id){
+  const s=_dnS[id];if(!s)return '';
+  const vb=_fxVB(s.bid);if(!vb)return '';const b=vb.b,fase=s.fase,modo=s.modo;
+  s.ro=_dnRO(b);
+  const items=_dnItems(b,fase,modo),nE=_dnGet(b,'entrega').length,nD=_dnGet(b,'devolucion').length;
+  const dev=modo==='todo'?(b.returned||nD>0):fase==='devolucion';
+  const canAdd=!s.ro;
+  const tit='Daños en el dibujo del coche';
+  let h='<div class="dn-h"><div class="dn-tt">'+tit+'</div><span class="q">'+(s.ro?'Solo lectura':'Opcional')+'</span></div>';
+  if(dev)h+='<p class="dn-sum" id="'+id+'_sum">Previos de entrega: <b>'+nE+'</b> · Nuevos en devolución: <b class="'+(nD?'dn-ko':'')+'">'+nD+'</b></p>';
+  else h+='<p class="dn-sum" id="'+id+'_sum">Daños marcados: <b>'+nE+'</b></p>';
+  if(canAdd){
+    h+='<div class="dn-tp" role="group" aria-label="Tipo de daño para la marca nueva"><span class="q dn-tl">Tipo de daño</span><div class="dn-tpg">'
+      +DN_TIPOS.map(t=>'<button type="button" class="dn-tb" data-t="'+t+'" aria-pressed="'+(s.tipo===t)+'" onclick="_dnTipo(\''+id+'\',\''+t+'\')">'+DN_NOM[t]+'</button>').join('')+'</div></div>';
+    h+='<p class="d-hint dn-hint">Toca el dibujo donde esté el daño'+(fase==='devolucion'&&modo!=='todo'?' nuevo':'')+'. Toca una marca o su línea de la lista para cambiarla o borrarla.</p>';
+  }
+  h+='<div class="dn-stage'+(canAdd?' dn-add':'')+'" data-dn="'+id+'" onclick="_dnTap(event,\''+id+'\')">'
+    +'<svg viewBox="0 0 300 480" class="dn-svg" role="img" aria-label="Dibujo del coche visto desde arriba, frontal arriba" focusable="false">'+_dnCarSvg()+'</svg>'
+    +items.map((it,k)=>_dnMarkHtml(id,it,k+1,_dnKind(fase,modo,it),!!(s.sel&&s.sel.f===it.f&&s.sel.i===it.i))).join('')
+    +'</div>';
+  // Leyenda
+  if(dev)h+='<div class="dn-leg"><span><i class="dn-lp"></i>Previo (ya estaba en la entrega)</span><span><i class="dn-ln"></i>Nuevo (en la devolución)</span></div>';
+  else h+='<div class="dn-leg"><span><i class="dn-le"></i>Daño anotado en la entrega</span></div>';
+  // Lista numerada
+  if(!items.length)h+='<p class="d-hint dn-none">Sin daños marcados.</p>';
+  else h+='<ol class="dn-l">'+items.map((it,k)=>{
+    const kind=_dnKind(fase,modo,it),sel=!!(s.sel&&s.sel.f===it.f&&s.sel.i===it.i);
+    const tag=kind==='prev'?'<span class="dn-tag dn-tp2">Previo</span>':kind==='new'?'<span class="dn-tag dn-tn">Nuevo</span>':'';
+    return '<li><button type="button" class="dn-li'+(sel?' dn-sel':'')+'" aria-pressed="'+sel+'" onclick="_dnPick(\''+id+'\',\''+it.f+'\','+it.i+')">'
+      +'<span class="dn-num dn-'+kind+'">'+(k+1)+'</span><span class="dn-lt"><b>'+esc(DN_NOM[it.m.t]||it.m.t)+'</b>'+(it.m.n?'<small>'+esc(it.m.n)+'</small>':'')+'</span>'+tag+'</button></li>';
+  }).join('')+'</ol>';
+  // Editor de la marca elegida
+  if(s.sel){
+    const it=items.find(x=>x.f===s.sel.f&&x.i===s.sel.i);
+    if(!it)s.sel=null;
+    else{
+      const k=items.indexOf(it)+1,kind=_dnKind(fase,modo,it),ed=!s.ro&&(modo==='todo'||it.f===fase);
+      const tag=kind==='prev'?' · Previo':kind==='new'?' · Nuevo':'';
+      h+='<div class="dn-ed" id="'+id+'_ed"><div class="dn-eh"><b>Marca '+k+tag+'</b><button type="button" class="dn-x" aria-label="Cerrar la marca elegida" onclick="_dnUnpick(\''+id+'\')">'+ico('close')+'</button></div>';
+      if(ed){
+        h+='<div class="dn-tpg" role="group" aria-label="Tipo de la marca '+k+'">'+DN_TIPOS.map(t=>'<button type="button" class="dn-tb" data-t="'+t+'" aria-pressed="'+(it.m.t===t)+'" onclick="_dnSetTipo(\''+id+'\',\''+t+'\')">'+DN_NOM[t]+'</button>').join('')+'</div>'
+          +'<label class="q" for="'+id+'_n">Nota (opcional)</label><input id="'+id+'_n" class="dn-in" type="text" maxlength="'+DN_MAX.nota+'" autocomplete="off" placeholder="Ej: Paragolpes trasero derecho" value="'+esc(it.m.n||'')+'" onchange="_dnNota(\''+id+'\',this.value)"/>'
+          +'<div class="dn-eb"><button type="button" class="btn-sec" onclick="_dnNotaEl(\''+id+'\')">'+ico('check')+' Guardar nota</button>'
+          +'<button type="button" class="btn-sec dn-del" onclick="_dnDel(\''+id+'\')">'+ico('trash')+' Eliminar marca</button></div>';
+      }else{
+        h+='<p class="dn-ro"><b>'+esc(DN_NOM[it.m.t]||it.m.t)+'</b>'+(it.m.n?' · '+esc(it.m.n):'')+'</p>'
+          +(s.ro?'':'<p class="d-hint">Daño previo de la entrega: aquí no se puede cambiar ni borrar. Si hace falta, se corrige en las fotos de entrega.</p>');
+      }
+      h+='</div>';
+    }
+  }
+  if(s.ro)h+='<p class="d-hint">'+(_fiArch(b)?'Alquiler del historial archivado (solo lectura): los daños se pueden ver y salen en las actas, pero no se pueden cambiar.':'Alquiler cancelado: los daños no se pueden cambiar.')+'</p>';
+  return h;
+}
+// HTML de un bloque nuevo. modo: 'fase' (entrega o devolución) | 'todo' (ficha: entrega y devolución juntas)
+function _dnHtml(bid,fase,modo){
+  const id='dn'+(++_dnN);
+  _dnS[id]={bid:bid,fase:fase==='devolucion'?'devolucion':'entrega',modo:modo==='todo'?'todo':'fase',sel:null,tipo:'aranazo',ro:false};
+  return '<div class="dn-box" id="'+id+'" data-bid="'+esc(bid)+'" data-fase="'+fase+'" data-modo="'+(modo==='todo'?'todo':'fase')+'">'+_dnInner(id)+'</div>';
+}
+function _dnRepaint(id,keepFocus){
+  const el=document.getElementById(id);if(!el)return;
+  const n=document.getElementById(id+'_n'),fv=n&&document.activeElement===n?n.value:null;
+  el.innerHTML=_dnInner(id);
+  if(keepFocus&&fv!=null){const n2=document.getElementById(id+'_n');if(n2){n2.value=fv;}}
+}
+// Repinta todos los bloques del mismo alquiler que sigan en pantalla (p. ej. la ficha debajo de la hoja)
+function _dnRepaintAll(bid){Object.keys(_dnS).forEach(id=>{const el=document.getElementById(id);if(!el){delete _dnS[id];return;}if(_dnS[id].bid===bid)_dnRepaint(id);});}
+function _dnTap(ev,id){
+  const s=_dnS[id];if(!s)return;const vb=_fxVB(s.bid);if(!vb||_dnRO(vb.b))return;
+  if(ev.target.closest&&ev.target.closest('.dn-m'))return;
+  const st=ev.currentTarget,svg=st.querySelector('.dn-svg'),r=svg.getBoundingClientRect();
+  if(!r.width||!r.height)return;
+  const x=(ev.clientX-r.left)/r.width,y=(ev.clientY-r.top)/r.height;
+  if(x<0||x>1||y<0||y>1)return;
+  const L=_dnGet(vb.b,s.fase);
+  if(L.length>=DN_MAX.marcas){_saveToast('Como mucho '+DN_MAX.marcas+' marcas por acta.','w');return;}
+  L.push({x:Math.round(x*10000)/10000,y:Math.round(y*10000)/10000,t:s.tipo});
+  _dnSet(vb.b,s.fase,L);save();
+  s.sel={f:s.fase,i:_dnGet(vb.b,s.fase).length-1};
+  _dnRepaintAll(s.bid);
+  const ed=document.getElementById(id+'_ed');if(ed&&ed.scrollIntoView)try{ed.scrollIntoView({block:'center'});}catch(e){}
+}
+function _dnTipo(id,t){const s=_dnS[id];if(!s||!DN_TIPOS.includes(t))return;s.tipo=t;
+  const el=document.getElementById(id);if(el)el.querySelectorAll('.dn-tp .dn-tb').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.t===t)));}
+function _dnPick(id,f,i){const s=_dnS[id];if(!s)return;if(s.sel&&s.sel.f===f&&s.sel.i===i)s.sel=null;else s.sel={f:f,i:i};_dnRepaint(id);
+  const ed=document.getElementById(id+'_ed');if(ed&&ed.scrollIntoView)try{ed.scrollIntoView({block:'center'});}catch(e){}}
+function _dnUnpick(id){const s=_dnS[id];if(!s)return;s.sel=null;_dnRepaint(id);}
+function _dnSelEditable(id){
+  const s=_dnS[id];if(!s||!s.sel)return null;const vb=_fxVB(s.bid);if(!vb||_dnRO(vb.b))return null;
+  if(s.sel.f!==s.fase)return null; // los previos de la entrega no se tocan desde la devolución
+  return vb;
+}
+function _dnSetTipo(id,t){
+  const vb=_dnSelEditable(id);if(!vb||!DN_TIPOS.includes(t))return;const s=_dnS[id];
+  const n=document.getElementById(id+'_n');const L=_dnGet(vb.b,s.sel.f);const m=L[s.sel.i];if(!m)return;
+  if(n){const v=String(n.value||'').trim();if(v)m.n=v;else delete m.n;}
+  m.t=t;_dnSet(vb.b,s.sel.f,L);save();_dnRepaintAll(s.bid);
+}
+function _dnNota(id,val){
+  const vb=_dnSelEditable(id);if(!vb)return;const s=_dnS[id];
+  const L=_dnGet(vb.b,s.sel.f);const m=L[s.sel.i];if(!m)return;
+  const v=String(val||'').replace(/[\r\n\t]+/g,' ').trim().slice(0,DN_MAX.nota);
+  if(v===(m.n||''))return;
+  if(v)m.n=v;else delete m.n;
+  _dnSet(vb.b,s.sel.f,L);save();_dnRepaintAll(s.bid);
+}
+function _dnNotaEl(id){const n=document.getElementById(id+'_n');if(n)_dnNota(id,n.value);_saveToast('Nota guardada.','ok');}
+function _dnDel(id){
+  const vb=_dnSelEditable(id);if(!vb)return;const s=_dnS[id];
+  const L=_dnGet(vb.b,s.sel.f);if(!L[s.sel.i])return;
+  L.splice(s.sel.i,1);_dnSet(vb.b,s.sel.f,L);save();s.sel=null;_dnRepaintAll(s.bid);
+  _saveToast('Marca de daño eliminada.','ok');
 }

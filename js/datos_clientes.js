@@ -2922,3 +2922,68 @@ function _cmGenerated(vids,ym){
   return ch;
 }
 function _cmRefresh(){if(document.getElementById('cierreOv'))_cmRender();}
+
+// ── PR 17 · Marcar daños en un dibujo del coche (A10 de las propuestas del 23/12/2026; Rafael aprobó el 24/12/2026 el campo nuevo opcional) ──
+// Campo opcional del alquiler b.danos = {entrega:[{x,y,t,n?}], devolucion:[{x,y,t,n?}]} (solo las fases con alguna marca).
+// Cada marca: x, y = posición en el dibujo cenital del coche, normalizada 0..1 (4 decimales); t = tipo de daño; n = nota breve opcional.
+// Solo metadatos ligeros (unos 40 bytes por marca): nunca imágenes. Viaja dentro del alquiler: Firestore (data/main o archive_YYYY) y copia v4.
+// Los alquileres sin marcas no llevan el campo y no cambian en nada.
+const DN_TIPOS=['aranazo','golpe','abolladura','cristal','rueda','otro'];
+const DN_NOM={aranazo:'Arañazo',golpe:'Golpe',abolladura:'Abolladura',cristal:'Cristal / luna',rueda:'Rueda / llanta',otro:'Otro'};
+const DN_FASES=['entrega','devolucion'];
+const DN_MAX={marcas:40,nota:140}; // límites por acta (entrega o devolución) y por nota
+// ¿Parece un archivo incrustado (data URL o base64 largo)? No se admite en las notas.
+function _dnB64(s){s=String(s||'');return /data\s*:/i.test(s)||/base64/i.test(s)||(/^[A-Za-z0-9+/=]{60,}$/.test(s.trim())&&/[+/=]/.test(s));}
+// ¿Marca bien formada? (misma regla al leer, al dibujar y en la copia v4)
+function _dnOk(m){
+  if(!m||typeof m!=='object'||Array.isArray(m))return false;
+  if(typeof m.x!=='number'||!isFinite(m.x)||m.x<0||m.x>1)return false;
+  if(typeof m.y!=='number'||!isFinite(m.y)||m.y<0||m.y>1)return false;
+  if(!DN_TIPOS.includes(m.t))return false;
+  if('n' in m&&m.n!=null&&(typeof m.n!=='string'||m.n.length>DN_MAX.nota||_dnB64(m.n)))return false;
+  return true;
+}
+// Marcas válidas de una fase ('entrega'|'devolucion'), en copia; [] si no hay
+function _dnGet(b,fase){
+  const d=b&&b.danos;if(!d||typeof d!=='object'||Array.isArray(d))return [];
+  const L=d[fase];if(!Array.isArray(L))return [];
+  return L.filter(_dnOk).slice(0,DN_MAX.marcas).map(m=>{const o={x:m.x,y:m.y,t:m.t};if(typeof m.n==='string'&&m.n.trim())o.n=m.n.trim();return o;});
+}
+// Guarda la lista de una fase; si una fase queda vacía se quita, y si no queda ninguna marca se quita b.danos entero
+function _dnSet(b,fase,L){
+  if(!b||!DN_FASES.includes(fase))return;
+  const cur={entrega:_dnGet(b,'entrega'),devolucion:_dnGet(b,'devolucion')};
+  cur[fase]=(Array.isArray(L)?L:[]).map(m=>{if(m&&typeof m==='object'&&typeof m.n==='string'&&m.n.length>DN_MAX.nota)m=Object.assign({},m,{n:m.n.slice(0,DN_MAX.nota)});return m;}).filter(_dnOk).slice(0,DN_MAX.marcas).map(m=>{
+    const o={x:Math.round(m.x*10000)/10000,y:Math.round(m.y*10000)/10000,t:m.t};
+    const n=typeof m.n==='string'?m.n.replace(/[\r\n\t]+/g,' ').trim().slice(0,DN_MAX.nota):'';if(n)o.n=n;return o;});
+  const out={};DN_FASES.forEach(f=>{if(cur[f].length)out[f]=cur[f];});
+  if(Object.keys(out).length)b.danos=out;else delete b.danos;
+}
+// Dibujo cenital del coche (SVG propio, sin dependencias): frontal arriba. Coordenadas en un lienzo de 300 × 480.
+// Devuelve el contenido interior del SVG (lo usan la pantalla y, con las mismas formas, el PDF no: el PDF dibuja con jsPDF, ver _dnPdfCar).
+function _dnCarSvg(){
+  const S='stroke="#9A9890" stroke-width="2.2" stroke-linejoin="round"',G='stroke="#6E6C66" stroke-width="1.6"';
+  return '<g aria-hidden="true">'
+    // ruedas
+    +'<rect x="50" y="92" width="26" height="62" rx="9" fill="#2B3036" '+S+'/><rect x="224" y="92" width="26" height="62" rx="9" fill="#2B3036" '+S+'/>'
+    +'<rect x="50" y="326" width="26" height="62" rx="9" fill="#2B3036" '+S+'/><rect x="224" y="326" width="26" height="62" rx="9" fill="#2B3036" '+S+'/>'
+    // retrovisores
+    +'<path d="M70 176 L50 170 Q44 172 46 180 L68 188 Z" fill="#23282D" '+S+'/><path d="M230 176 L250 170 Q256 172 254 180 L232 188 Z" fill="#23282D" '+S+'/>'
+    // carrocería
+    +'<path d="M150 34 C104 34 76 50 72 92 L68 200 L68 330 C68 392 84 440 112 446 L188 446 C216 440 232 392 232 330 L232 200 L228 92 C224 50 196 34 150 34 Z" fill="#23282D" '+S+'/>'
+    // capó y maletero
+    +'<path d="M92 78 Q150 66 208 78" fill="none" '+G+'/><path d="M84 404 Q150 416 216 404" fill="none" '+G+'/>'
+    // faros y pilotos
+    +'<path d="M84 52 Q98 44 116 44 L112 58 Q98 58 88 64 Z" fill="#3A4148" '+G+'/><path d="M216 52 Q202 44 184 44 L188 58 Q202 58 212 64 Z" fill="#3A4148" '+G+'/>'
+    +'<rect x="80" y="420" width="34" height="12" rx="4" fill="#3A4148" '+G+'/><rect x="186" y="420" width="34" height="12" rx="4" fill="#3A4148" '+G+'/>'
+    // parabrisas, luneta y techo
+    +'<path d="M84 150 Q150 134 216 150 L204 196 Q150 186 96 196 Z" fill="#2F3A45" '+S+'/>'
+    +'<path d="M94 318 Q150 310 206 318 L214 356 Q150 368 86 356 Z" fill="#2F3A45" '+S+'/>'
+    +'<rect x="92" y="206" width="116" height="102" rx="14" fill="#1F2429" '+S+'/>'
+    // ventanillas laterales
+    +'<path d="M78 160 L90 168 L90 306 L76 312 Z" fill="#2F3A45" '+G+'/><path d="M222 160 L210 168 L210 306 L224 312 Z" fill="#2F3A45" '+G+'/>'
+    // orientación
+    +'<g fill="#B4B2A9" font-size="17" font-family="sans-serif" text-anchor="middle"><text x="150" y="22">Frontal</text><text x="150" y="470">Trasera</text>'
+    +'<text x="26" y="246" transform="rotate(-90 26 246)">Izq.</text><text x="274" y="246" transform="rotate(90 274 246)">Der.</text></g>'
+    +'</g>';
+}
