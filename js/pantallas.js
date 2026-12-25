@@ -3441,6 +3441,7 @@ function showBooking(k,_overrideId){
         ${_st!=='pro'?`<button class="btn-sec" onclick="closeSheet();openContractForm('${escJs(v.id)}','${escJs(b.id)}')">${ico('doc')} Contrato</button>`:''}
         ${_st!=='fin'?`<button class="btn-sec" onclick="generateReceiptPDF('${escJs(b.id)}')">${ico('receipt')} Recibo</button>`:''}
         <button class="btn-sec${_st!=='pro'&&_st!=='fin'?' al-w':''}" onclick="_pdfSend('rc','${escJs(b.id)}')">${ico('send')} Enviar recibo</button>
+        ${(!b.cancelled&&!b.cancellation&&safeDate(b.startDate)&&safeDate(b.endDate))?`<button type="button" class="btn-sec tap44 al-w ics-one" id="icsOneBtn" onclick="_icsExportBooking('${escJs(b.id)}')">${ico('calendar')} Añadir al calendario</button>`:''}
         ${(b.finance||[]).some(f=>f&&f.type==='income'&&String(f.concept||'').startsWith('Ampliaci'))?`<button class="btn-sec al-w" onclick="generateExtensionPDF('${escJs(b.id)}')">${ico('clipboard')} Anexo de ampliación</button><button class="btn-sec al-w" onclick="_pdfSend('ax','${escJs(b.id)}')">${ico('send')} Enviar anexo</button>`:''}
       </div></div>
       <div class="al-dz">
@@ -5552,6 +5553,7 @@ function renderRentals(el){
       oninput="_bsInput(this.value)"/></label>
     <button type="button" class="d-ib bs-x" id="bsClear" aria-label="Limpiar búsqueda" title="Limpiar búsqueda" onclick="_bsClear()">${ico('close')}</button>
   </div>
+  ${_icsBulkBtnHtml()}
   <div id="rentals-results"></div></div>`;
   }
   _bsSyncClear();
@@ -8071,4 +8073,148 @@ function cmEstadoOk(vid,ym){
   if(st==='pendiente'){const k=_cmKey(vid,ym);delete OC[k];save();_cmRefresh();}
   else cmEstado(vid,ym,st,dEl?dEl.value:null,nEl?nEl.value:'');
   closeSheet();
+}
+
+// ── PR 14 · Entregas y devoluciones en el calendario del móvil (.ics) ─────────────────────────────
+// Descarga archivos iCalendar (RFC 5545) con la entrega y la devolución de un alquiler, o con todas las próximas
+// entregas y devoluciones. Solo lee los datos: no cambia Firebase ni la copia v4.
+// PRIVACIDAD: en el .ics nunca van el DNI/NIE, el nº de carnet ni la dirección del cliente (si aparecieran escritos
+// en las notas o en un lugar, se tapan).
+const _ICS_DUR=45;          // duración de cada evento (minutos)
+const _ICS_HORA='10:00';    // hora por defecto si el alquiler no tiene hora
+const _ICS_AVISO='-PT60M';  // aviso 1 hora antes
+const _ICS_TAP='[dato oculto]';
+// Escapado de valores TEXT (RFC 5545 §3.3.11): \ ; , y saltos de línea
+function _icsEsc(s){
+  return String(s==null?'':s).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\r\n|\r|\n/g,'\\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g,'');
+}
+// Plegado de líneas a 75 octetos como máximo (RFC 5545 §3.1), sin partir un carácter UTF-8
+function _icsFold(line){
+  const enc=new TextEncoder();
+  if(enc.encode(line).length<=75)return line;
+  const out=[];let cur='',n=0,lim=75;
+  for(const ch of line){
+    const w=enc.encode(ch).length;
+    if(n+w>lim){out.push(cur);cur=' ';n=1;lim=75;}
+    cur+=ch;n+=w;
+  }
+  out.push(cur);
+  return out.join('\r\n');
+}
+function _icsStamp(d){const p=n=>String(n).padStart(2,'0');d=d||new Date();return d.getUTCFullYear()+p(d.getUTCMonth()+1)+p(d.getUTCDate())+'T'+p(d.getUTCHours())+p(d.getUTCMinutes())+p(d.getUTCSeconds())+'Z';}
+// UID estable y determinista por alquiler y tipo de evento: al reimportar se actualiza en vez de duplicarse
+function _icsUid(bid,tipo){return 'deiros-'+String(bid==null?'':bid).replace(/[^A-Za-z0-9._-]/g,'_')+'-'+tipo+'@deiros.net';}
+function _icsDT(fecha,hora,masMin){
+  const f=safeDate(fecha);if(!f)return '';
+  const [y,m,d]=f.split('-').map(Number),[hh,mm]=hora.split(':').map(Number);
+  const t=new Date(Date.UTC(y,m-1,d,hh,mm+(masMin||0)));
+  const p=n=>String(n).padStart(2,'0');
+  return ''+t.getUTCFullYear()+p(t.getUTCMonth()+1)+p(t.getUTCDate())+'T'+p(t.getUTCHours())+p(t.getUTCMinutes())+'00';
+}
+function _icsFind(bid){
+  let r=null;
+  (V||[]).forEach(v=>{if(!v)return;(v.bookings||[]).forEach(b=>{if(b&&b.id===bid&&!r)r={v:v,b:b};});});
+  if(!r)Object.keys(_archOrph||{}).forEach(y=>{(_archOrph[y]||[]).forEach(v=>{if(!v)return;(v.bookings||[]).forEach(b=>{if(b&&b.id===bid&&!r)r={v:v,b:b};});});});
+  return r;
+}
+function _icsCliente(b){try{return _clFind({name:b.clientName,dni:b.clientDni,phone:b.clientPhone},b.id)||null;}catch(e){return null;}}
+function _icsTel(b){try{return String(_waPhB(b)||'').trim();}catch(e){return String(b.clientPhone||'').trim();}}
+// Datos personales que no deben salir en el .ics
+function _icsPrivados(b){
+  const L=[b.clientDni,b.extraDriverDni,b.extraDriverLicense,b.clientLicense,b.clientAddress];
+  const cl=_icsCliente(b);if(cl)L.push(cl.dni,cl.license,cl.address);
+  const ex=b.extraDriverId?(CL||[]).find(c=>c&&c.id===b.extraDriverId):null;if(ex)L.push(ex.dni,ex.license,ex.address);
+  (CL||[]).forEach(c=>{if(c)L.push(c.dni,c.license,c.address);}); // también los de cualquier ficha, por si están escritos en las notas
+  return L.map(x=>String(x==null?'':x).trim()).filter(x=>x.replace(/[^A-Za-z0-9]/g,'').length>=5);
+}
+function _icsTapar(s,priv){
+  s=String(s==null?'':s);
+  priv.forEach(p=>{
+    const re=new RegExp(p.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/[\s.\-]+/g,'[\\s.\\-]*'),'gi');
+    s=s.replace(re,_ICS_TAP);
+  });
+  // Cualquier cosa con forma de DNI (8 cifras + letra) o NIE (X/Y/Z + 7 cifras + letra)
+  s=s.replace(/\b(?:\d{8}|[XYZ][\s.\-]?\d{7}|[XYZ]\d[\s.\-]?\d{6})[\s.\-]?[A-Za-z]\b/gi,_ICS_TAP);
+  return s;
+}
+function _icsCoche(v){v=v||{};const n=String(v.name||v.model||'Coche').trim();return n+(v.plate?' ('+String(v.plate).trim()+')':'');}
+// Un VEVENT. tipo: 'entrega' | 'devolucion'
+function _icsEvento(v,b,tipo,stamp){
+  const dev=tipo==='devolucion',priv=_icsPrivados(b),tap=s=>_icsTapar(s,priv);
+  const fecha=dev?b.endDate:b.startDate,hora=safeTime(dev?b.endTime:b.startTime)||_ICS_HORA;
+  const lugar=tap(String((dev?(b.returnPlace||b.deliveryPlace):b.deliveryPlace)||'').trim());
+  const cliente=tap(String(b.clientName||'').trim())||'Sin cliente';
+  const tel=tap(_icsTel(b));
+  const coche=tap(_icsCoche(v));
+  const rotulo=dev?'Devolución':'Entrega';
+  const desc=[rotulo+' de '+coche,'Cliente: '+cliente];
+  if(tel)desc.push('Teléfono: '+tel);
+  desc.push((dev?'Devolución: ':'Entrega: ')+fmtDMY(fecha)+' '+hora);
+  desc.push((dev?'Entrega: ':'Devolución: ')+fmtDMY(dev?b.startDate:b.endDate)+(safeTime(dev?b.startTime:b.endTime)?' '+safeTime(dev?b.startTime:b.endTime):''));
+  if(lugar)desc.push('Lugar: '+lugar);
+  const notas=tap(String(b.notes||'').trim());
+  if(notas)desc.push('Notas: '+notas);
+  const L=['BEGIN:VEVENT','UID:'+_icsUid(b.id,tipo),'DTSTAMP:'+stamp,
+    'DTSTART:'+_icsDT(fecha,hora,0),'DTEND:'+_icsDT(fecha,hora,_ICS_DUR),
+    'SUMMARY:'+_icsEsc(rotulo+' · '+coche+' — '+cliente)];
+  if(lugar)L.push('LOCATION:'+_icsEsc(lugar));
+  L.push('DESCRIPTION:'+_icsEsc(desc.join('\n')),'STATUS:CONFIRMED','TRANSP:OPAQUE',
+    'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+_icsEsc(rotulo+' · '+coche+' — '+cliente),'TRIGGER:'+_ICS_AVISO,'END:VALARM',
+    'END:VEVENT');
+  return L;
+}
+function _icsCalendario(eventos,nombre){
+  const stamp=_icsStamp();
+  const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//DEIROS//Entregas y devoluciones//ES','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:'+_icsEsc(nombre||'DEIROS · Entregas y devoluciones')];
+  eventos.forEach(e=>{L.push(..._icsEvento(e.v,e.b,e.tipo,stamp));});
+  L.push('END:VCALENDAR');
+  return L.map(_icsFold).join('\r\n')+'\r\n';
+}
+function _icsDescargar(texto,nombre){
+  const blob=new Blob([texto],{type:'text/calendar;charset=utf-8'});
+  const url=URL.createObjectURL(blob);const a=document.createElement('a');
+  a.href=url;a.download=nombre;a.rel='noopener';
+  document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},2000);
+}
+function _icsNombreFichero(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40)||'alquiler';}
+// Botón «Añadir al calendario» de la ficha del alquiler
+function _icsExportBooking(bid){
+  const x=_icsFind(bid);
+  if(!x){_saveToast('No se encontró el alquiler.','warn');return false;}
+  if(x.b.cancelled||x.b.cancellation){_saveToast('Este alquiler está cancelado: no se añade al calendario.','warn');return false;}
+  if(!safeDate(x.b.startDate)||!safeDate(x.b.endDate)){_saveToast('El alquiler no tiene fechas válidas.','warn');return false;}
+  const txt=_icsCalendario([{v:x.v,b:x.b,tipo:'entrega'},{v:x.v,b:x.b,tipo:'devolucion'}],'DEIROS · '+(x.b.clientName||'Alquiler'));
+  _icsDescargar(txt,'deiros-'+_icsNombreFichero((x.v&&x.v.plate)||'')+'-'+_icsNombreFichero(x.b.clientName||x.b.id)+'.ics');
+  _saveToast('Calendario descargado: ábrelo para añadir la entrega y la devolución.','ok');
+  return true;
+}
+// Próximas entregas y devoluciones: alquileres activos (en curso o sin devolver) y próximos; nunca cancelados ni terminados.
+// La entrega solo si es hoy o después; la devolución siempre que el alquiler siga activo o sea próximo (si está atrasada, también).
+function _icsProximos(){
+  const hoy=todayStr(),out=[],seen=new Set();
+  (V||[]).forEach(v=>{
+    if(!v||v.archived)return;
+    (v.bookings||[]).forEach(b=>{
+      if(!b||!b.id||seen.has(b.id))return;
+      if(b.cancelled||b.cancellation||b.returned)return;
+      const sd=safeDate(b.startDate),ed=safeDate(b.endDate);if(!sd||!ed)return;
+      if(ed<sd)return;
+      seen.add(b.id);
+      if(sd>=hoy)out.push({v:v,b:b,tipo:'entrega',f:sd,h:safeTime(b.startTime)||_ICS_HORA});
+      if(sd>=hoy||sd<=hoy)out.push({v:v,b:b,tipo:'devolucion',f:ed,h:safeTime(b.endTime)||_ICS_HORA});
+    });
+  });
+  out.sort((a,c)=>a.f.localeCompare(c.f)||a.h.localeCompare(c.h)||(a.tipo==='entrega'?-1:1));
+  return out;
+}
+function _icsExportUpcoming(){
+  const E=_icsProximos();
+  if(!E.length){_saveToast('No hay próximas entregas ni devoluciones que añadir al calendario.','warn');return 0;}
+  _icsDescargar(_icsCalendario(E,'DEIROS · Próximas entregas y devoluciones'),'deiros-proximas-entregas-devoluciones-'+todayStr()+'.ics');
+  _saveToast('Calendario descargado: '+E.length+(E.length===1?' evento':' eventos')+' (entregas y devoluciones).','ok');
+  return E.length;
+}
+function _icsBulkBtnHtml(){
+  return '<div class="ics-bulk"><button type="button" class="btn-sec tap44" id="icsBulkBtn" onclick="_icsExportUpcoming()">'+ico('calendar')+' Exportar entregas y devoluciones al calendario</button>'
+    +'<p class="d-hint ics-hint">Descarga un archivo .ics con las próximas entregas y devoluciones para abrirlo en el calendario del móvil.</p></div>';
 }

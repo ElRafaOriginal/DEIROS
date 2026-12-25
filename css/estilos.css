@@ -2085,3 +2085,6 @@ html.fi-lock,html.fi-lock body{overflow:hidden;}
 .mes-acl{font-family:var(--mono);font-size:12px;line-height:1.5;color:var(--text2);margin:10px 0 0;overflow-wrap:anywhere;}
 .nb>.mes-acl,.nb>div>.mes-acl{margin:-4px 0 14px;}
 .an-iva-acl{color:var(--text);}
+/* PR 14: exportar entregas y devoluciones al calendario (.ics) */
+.ics-bulk{margin:0 0 14px;}
+.ics-bulk .ics-hint{margin:6px 2px 0;font-size:12px;}
