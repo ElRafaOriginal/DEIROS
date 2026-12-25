@@ -5316,7 +5316,7 @@ window.addEventListener('resize',_agOnResize);
 window.addEventListener('orientationchange',()=>setTimeout(_agOnResize,150));
 
 // ═══════════════════════════════════════════════════════════ ALQUILERES (nueva vista unificada)
-function renderRentals(el){
+function _rentalsListHtml(){
   const today=new Date();
   const hoy=todayStr();
   const in14=addDays(hoy,14);
@@ -5380,7 +5380,152 @@ function renderRentals(el){
   }
 
   h+=`</div>`;
-  el.innerHTML=h;
+  return h;
+}
+// PR 7: buscador arriba (mismo estilo que Clientes y Archivo) y, debajo, los resultados o el listado de siempre.
+// La caja se monta una sola vez para no perder el foco ni lo escrito al repintar.
+function renderRentals(el){
+  if(!document.getElementById('rentals-results')||!document.getElementById('searchRentalsInput')){
+    el.innerHTML=`<div class="anim">
+  <div class="cl-bar bs-bar" role="search">
+    <label class="cl-se">${ico('search')}<input type="search" id="searchRentalsInput" placeholder="Buscar cliente, matrícula, DNI o fecha" aria-label="Buscar alquileres" autocomplete="off" enterkeyhint="search" value="${esc(_searchRentals)}"
+      oninput="_bsInput(this.value)"/></label>
+    <button type="button" class="d-ib bs-x" id="bsClear" aria-label="Limpiar búsqueda" title="Limpiar búsqueda" onclick="_bsClear()">${ico('close')}</button>
+  </div>
+  <div id="rentals-results"></div></div>`;
+  }
+  _bsSyncClear();
+  renderRentalsSearchBody();
+}
+
+// ── PR 7 · Buscador de alquileres (M1 de la revisión de producto, 23/12/2026) ──
+// Busca por nombre del cliente, matrícula (o marca/modelo del coche), DNI/NIE y fechas, entre todos los alquileres:
+// en curso, próximos, terminados, cancelados, de coches archivados y los del historial archivado (archive_YYYY, que al cargar
+// ya está mezclado en memoria). Solo lee: no cambia el formato de Firebase ni el de la copia v4.
+let _searchRentals='',_bsArchBusy=false,_bsArchTried=false;
+const _BS_MAX=100;
+const _BS_MES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+// Texto comparable: sin mayúsculas, sin tildes y espacios de sobra fuera
+function _bsTxt(s){return String(s==null?'':s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();}
+// Matrícula o DNI comparable: solo letras y números (sin espacios, guiones ni puntos)
+function _bsKey(s){return String(s==null?'':s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');}
+function _bsOk(y,m,d){const t=new Date(Date.UTC(y,m-1,d));return t.getUTCFullYear()===y&&t.getUTCMonth()===m-1&&t.getUTCDate()===d;}
+function _bsIso(y,m,d){return y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0');}
+function _bsLastDay(y,m){return new Date(Date.UTC(y,m,0)).getUTCDate();}
+// ¿Es una fecha lo escrito? Devuelve cómo compararla con el alquiler, o null si no es una fecha.
+// Formatos: AAAA-MM-DD · DD/MM/AAAA (también con - o .) · DD/MM · MM/AAAA · AAAA-MM · AAAA · «marzo» · «marzo 2026» · «15 marzo» · «15 de marzo de 2026»
+function _bsDate(q){
+  const s=_bsTxt(q);let m;
+  const dia=(y,mo,d)=>(mo>=1&&mo<=12&&d>=1&&d<=31&&(y==null||_bsOk(y,mo,d)))?{t:y==null?'dm':'dia',y:y,m:mo,d:d}:null;
+  const mes=(y,mo)=>(mo>=1&&mo<=12)?{t:y==null?'m':'mes',y:y,m:mo}:null;
+  if((m=/^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s)))return dia(+m[1],+m[2],+m[3]);
+  if((m=/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/.exec(s)))return dia(+m[3],+m[2],+m[1]);
+  if((m=/^(\d{1,2})[\/.\-](\d{1,2})$/.exec(s)))return dia(null,+m[2],+m[1]);
+  if((m=/^(\d{4})-(\d{1,2})$/.exec(s)))return mes(+m[1],+m[2]);
+  if((m=/^(\d{1,2})[\/.\-](\d{4})$/.exec(s)))return mes(+m[2],+m[1]);
+  if((m=/^(\d{4})$/.exec(s))){const y=+m[1];return (y>=2000&&y<=2100)?{t:'anio',y:y}:null;}
+  const M=_BS_MES.join('|');
+  if((m=new RegExp('^('+M+')(?: (?:de )?(\\d{4}))?$').exec(s)))return mes(m[2]?+m[2]:null,_BS_MES.indexOf(m[1])+1);
+  if((m=new RegExp('^(\\d{1,2}) (?:de )?('+M+')(?: (?:de )?(\\d{4}))?$').exec(s)))return dia(m[3]?+m[3]:null,_BS_MES.indexOf(m[2])+1,+m[1]);
+  return null;
+}
+// ¿El alquiler [s,e] cae en la fecha buscada? Un día concreto coincide si es el inicio, el fin o cualquier día del alquiler.
+function _bsDateMatch(f,s,e){
+  s=String(s||'').slice(0,10);e=String(e||s).slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;if(!/^\d{4}-\d{2}-\d{2}$/.test(e)||e<s)e=s;
+  if(f.t==='dia'){const x=_bsIso(f.y,f.m,f.d);return s<=x&&x<=e;}
+  if(f.t==='mes'){const a=_bsIso(f.y,f.m,1),b=_bsIso(f.y,f.m,_bsLastDay(f.y,f.m));return s<=b&&a<=e;}
+  if(f.t==='anio')return s<=f.y+'-12-31'&&f.y+'-01-01'<=e;
+  const y0=+s.slice(0,4),y1=+e.slice(0,4);
+  for(let y=y0;y<=y1;y++){
+    if(f.t==='dm'){if(!_bsOk(y,f.m,f.d))continue;const x=_bsIso(y,f.m,f.d);if(s<=x&&x<=e)return true;}
+    else{const a=_bsIso(y,f.m,1),b=_bsIso(y,f.m,_bsLastDay(y,f.m));if(s<=b&&a<=e)return true;}
+  }
+  return false;
+}
+// Todos los alquileres que se pueden buscar, una vez cada id (si un id estuviera repetido, se queda el primero: el de main va antes)
+function _bsAll(){
+  const out=[],seen=new Set();
+  (V||[]).forEach(v=>{if(!v)return;(Array.isArray(v.bookings)?v.bookings:[]).forEach(b=>{if(!b||!b.id||seen.has(b.id))return;seen.add(b.id);out.push({b:b,v:v,arch:_ARCH.b.has(b.id)?_ARCH.b.get(b.id):''});});});
+  // Historial archivado de coches que ya no están en main: se enseña, pero no tiene ficha que abrir
+  Object.keys(_archOrph||{}).sort().forEach(y=>{(_archOrph[y]||[]).forEach(ve=>{if(!ve)return;(Array.isArray(ve.bookings)?ve.bookings:[]).forEach(b=>{if(!b||!b.id||seen.has(b.id))return;seen.add(b.id);out.push({b:b,v:ve,arch:y,orph:true});});});});
+  return out;
+}
+function _bsMatch(x,q,fq){
+  const b=x.b,v=x.v||{};
+  if(fq&&_bsDateMatch(fq,b.startDate,b.endDate))return true;
+  const qt=_bsTxt(q),qk=_bsKey(q);
+  const nom=[b.clientName,b.extraDriverName];
+  let cl=null;try{cl=_clFind({name:b.clientName,dni:b.clientDni,phone:b.clientPhone},b.id);}catch(e){cl=null;}
+  if(cl)nom.push(cl.name);
+  if(qt&&nom.some(n=>n&&_bsTxt(n).includes(qt)))return true;
+  if(qt&&[v.name,v.model,v.plate].some(n=>n&&_bsTxt(n).includes(qt)))return true;
+  if(qk.length>=2){
+    if([v.plate,b.clientDni,b.extraDriverDni,cl&&cl.dni].some(n=>n&&_bsKey(n).includes(qk)))return true;
+  }
+  return false;
+}
+function _bsFind(q){
+  q=String(q||'').trim();if(!q)return [];
+  const fq=_bsDate(q);
+  return _bsAll().filter(x=>_bsMatch(x,q,fq)).sort((a,b)=>String(b.b.startDate||'').localeCompare(String(a.b.startDate||'')));
+}
+function _bsEstado(b){
+  const hoy=todayStr();
+  if(b.cancelled||b.cancellation)return '<span class="chip chip-gray">Cancelado</span>';
+  if(b.returned)return '<span class="chip chip-gray">Terminado</span>';
+  if(b.startDate>hoy)return '<span class="chip chip-blue">Próximo</span>';
+  if(b.endDate<hoy)return '<span class="chip chip-warn">Sin devolver</span>';
+  return '<span class="chip chip-green">En curso</span>';
+}
+function _bsRow(x){
+  const b=x.b,v=x.v||{};
+  const dni=b.clientDni||(()=>{try{const c=_clFind({name:b.clientName,dni:b.clientDni,phone:b.clientPhone},b.id);return c&&c.dni;}catch(e){return '';}})();
+  const chips=_bsEstado(b)+(x.arch?'<span class="chip chip-gray bs-ar">'+ico('box')+' Archivado '+esc(x.arch)+'</span>':'')+(v.archived?'<span class="chip chip-gray">Coche archivado</span>':'');
+  const click=x.orph?'':' onclick="_bsOpen(\''+escJs(v.id)+'\',\''+escJs(b.id)+'\')"';
+  return '<div class="d-row al-r bs-r'+(x.orph?' bs-o':'')+'" data-bid="'+esc(b.id)+'"'+click+'>'
+    +'<i class="dh-dot"'+(v.color?' style="background:'+safeColor(v.color)+'"':'')+'></i>'
+    +'<div class="al-b"><div class="t ell">'+esc(v.name||'Coche')+' <span class="mono2">'+esc(v.plate||'')+'</span></div><div class="al-c">'+esc(b.clientName||'Sin cliente')+(dni?' · '+_sx('dni',dni):'')+'</div>'
+    +'<div class="s">'+esc(fmtDMY(b.startDate))+' → '+esc(fmtDMY(b.endDate))+(x.orph?' · coche que ya no está en la flota':'')+'</div>'
+    +'<div class="bs-ch">'+chips+'</div></div>'
+    +'<div class="r"><b>'+fmtF(b.amount||0)+'</b></div></div>';
+}
+function _bsBodyHtml(){
+  const q=String(_searchRentals||'').trim();
+  let nota='';
+  if(_bsArchBusy)nota='<p class="d-hint bs-n">Cargando el historial archivado…</p>';
+  else if(_archState!=='ok')nota='<p class="d-hint err bs-n">No se ha podido cargar el historial archivado: los alquileres archivados pueden no salir.</p>';
+  const R=_bsFind(q),n2=n=>String(n).padStart(2,'0');
+  let h=nota+'<div class="d-sh al-sh bs-sh"><h2>Resultados</h2><span class="q">'+n2(R.length)+'</span></div>';
+  if(!R.length)return h+'<div class="d-empty al-e bs-e">'+ico('search')+'<h3>Sin resultados</h3><p>No hay ningún alquiler con «'+esc(q)+'». Prueba con otro nombre, matrícula, DNI o fecha.</p></div>';
+  h+='<div class="d-list">'+R.slice(0,_BS_MAX).map(_bsRow).join('')+'</div>';
+  if(R.length>_BS_MAX)h+='<p class="d-hint bs-n">Se enseñan los '+_BS_MAX+' más recientes. Escribe algo más para afinar la búsqueda.</p>';
+  return h;
+}
+function renderRentalsSearchBody(){const res=document.getElementById('rentals-results');if(!res)return;res.innerHTML=String(_searchRentals||'').trim()?_bsBodyHtml():_rentalsListHtml();}
+function _bsSyncClear(){const c=document.getElementById('bsClear');if(c)c.hidden=!String(_searchRentals||'').length;}
+function _bsInput(val){
+  _searchRentals=String(val==null?'':val);_bsSyncClear();
+  if(_searchRentals.trim()&&_archState!=='ok'&&!_bsArchTried)_bsArchRetry();
+  renderRentalsSearchBody();
+}
+function _bsClear(){
+  _searchRentals='';const i=document.getElementById('searchRentalsInput');if(i){i.value='';try{i.focus();}catch(e){}}
+  _bsSyncClear();renderRentalsSearchBody();
+}
+// Si el historial archivado no se pudo cargar al entrar, se reintenta UNA vez al empezar a buscar (no en cada tecla).
+async function _bsArchRetry(){
+  _bsArchTried=true;_bsArchBusy=true;renderRentalsSearchBody();
+  const u=_uid;
+  try{await _archLoad(u);}catch(e){}
+  _bsArchBusy=false;
+  if(u!==_uid)return;
+  if(_archState==='ok'){try{_invalidateRsCache();}catch(e){}}
+  if(CV==='rentals'&&!AV&&String(_searchRentals||'').trim())renderRentalsSearchBody();
+}
+// Abre la ficha del alquiler igual que las filas de Alquileres (coche + hoja «Detalle del alquiler»); sirve también para los archivados
+function _bsOpen(vid,bid){
+  const v=(V||[]).find(x=>x&&x.id===vid);if(!v||!(v.bookings||[]).some(b=>b&&b.id===bid))return;
+  openV(vid);setTimeout(()=>showBookingById(bid),200);
 }
 
 // ═══════════════════════════════════════════════════════════ CONTRATOS (nueva sección)
