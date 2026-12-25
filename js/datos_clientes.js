@@ -2298,6 +2298,7 @@ function _normalizeState(){
     ['year','km','purchase_price','purchase_year','commission','maint_km','tankL'].forEach(k=>_normNum(v,k));
     ['itv_date','insurance_date','maint_date','archivedDate'].forEach(k=>_normDate(v,k));
     ['active','archived'].forEach(k=>_normBool(v,k));
+    _alSnzNorm(v); // PR 11: alertas pospuestas (campo opcional)
     _normList(v,'bookings');_normList(v,'finances');
     (v.bookings||[]).forEach(_normBooking);
     (v.finances||[]).forEach(_normEntry);
@@ -2434,7 +2435,8 @@ function getAlerts(){
       if(!v[f])return null;
       const days=_daysUntil(v[f]);
       if(days>60)return null;
-      return{vid:v.id,vname:v.name,label:l,ico:ic,days,urgent:days<=30,expired:days<0};
+      if(_alSnzHasta(v,_alKey(f)))return null; // PR 11: pospuesta («Recordármelo en una semana»)
+      return{vid:v.id,vname:v.name,label:l,ico:ic,days,urgent:days<=30,expired:days<0,key:_alKey(f)};
     }).filter(Boolean)
   );
   // KM-based maintenance alert
@@ -2443,11 +2445,57 @@ function getAlerts(){
     const maintKm=Number(v.maint_km)||0;
     if(!curKm||!maintKm)return[];
     const diff=curKm-maintKm;
-    if(diff<8000)return[];// warn from 8000 km
+    if(diff<AL_KM_AVISO)return[];// warn from 8000 km
+    if(_alSnzHasta(v,'km'))return[]; // PR 11: pospuesta
     const label='Mantenimiento km ('+(diff>=10000?'¡'+diff.toLocaleString('es-ES')+' km!':diff.toLocaleString('es-ES')+' km desde último')+')';
-    return[{vid:v.id,vname:v.name,label,ico:'wrench',days:diff>=10000?-1:0,urgent:diff>=9000,expired:diff>=10000,kmAlert:true}];
+    return[{vid:v.id,vname:v.name,label,ico:'wrench',days:diff>=10000?-1:0,urgent:diff>=9000,expired:diff>=10000,kmAlert:true,kmDiff:diff,key:'km'}];
   });
   return [...dateAlerts,...kmAlerts].sort((a,b)=>a.days-b.days);
+}
+
+// ── PR 11 · Mantenimiento más claro (M2 y M3 de las propuestas del 23/12/2026) ──
+// Alertas pospuestas: campo nuevo y OPCIONAL en cada coche, v.alertSnooze = {itv|seguro|revision|km: 'AAAA-MM-DD'}.
+// El valor es el día en que la alerta vuelve a salir («Recordármelo en una semana» = hoy + 7). Viaja dentro del coche en
+// Firestore (data/main) y en la copia v4; los coches y las copias antiguas sin él siguen igual. Al cargar se quita lo mal formado.
+const AL_SNZ_KEYS=['itv','seguro','revision','km'];
+const AL_SNZ_LBL={itv:'ITV',seguro:'Seguro',revision:'Revisión',km:'Mantenimiento por km'};
+const AL_KM_AVISO=8000,AL_KM_LIMITE=10000; // aviso por km desde 8.000 km desde el último mantenimiento; límite a 10.000 km
+function _alKey(f){return f==='itv_date'?'itv':f==='insurance_date'?'seguro':'revision';}
+function _alSnzOk(o){ // objeto válido: solo claves conocidas con fecha AAAA-MM-DD real
+  if(!o||typeof o!=='object'||Array.isArray(o))return false;
+  return Object.keys(o).every(k=>AL_SNZ_KEYS.includes(k)&&(o[k]===''||o[k]==null||(typeof o[k]==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(o[k])&&safeDate(o[k])===o[k])));
+}
+function _alSnzNorm(v){
+  if(!v||typeof v!=='object'||!('alertSnooze' in v))return;
+  const o=v.alertSnooze;
+  if(!o||typeof o!=='object'||Array.isArray(o)){delete v.alertSnooze;_normFixes++;return;}
+  const r={};
+  Object.keys(o).forEach(k=>{const d=o[k];if(AL_SNZ_KEYS.includes(k)&&typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&safeDate(d)===d)r[k]=d;else _normFixes++;});
+  if(Object.keys(r).length)v.alertSnooze=r;else delete v.alertSnooze;
+}
+function _alSnzHasta(v,key){const o=v&&v.alertSnooze;const d=o&&typeof o==='object'?o[key]:null;return (typeof d==='string'&&d>todayStr())?d:null;}
+function _alSnzClear(v,key){if(!v||!v.alertSnooze||typeof v.alertSnooze!=='object')return;delete v.alertSnooze[key];if(!Object.keys(v.alertSnooze).length)delete v.alertSnooze;}
+// Texto del chip de una alerta: por km, los km que faltan o que se han pasado (nunca «En 0d»); por fecha, como siempre
+function _alKmTxt(n){return String(Math.round(Math.abs(Number(n)||0))).replace(/\B(?=(\d{3})+(?!\d))/g,'.');} // miles con punto siempre (es-ES no separa los millares de 4 cifras)
+function _alChip(a){
+  if(a&&a.kmAlert){
+    const lim=AL_KM_LIMITE-(Number(a.kmDiff)||0);
+    if(lim>0)return 'Faltan '+_alKmTxt(lim)+' km';
+    if(lim===0)return 'Límite alcanzado';
+    return 'Pasado por '+_alKmTxt(-lim)+' km';
+  }
+  return a.expired?'Vencido':'En '+a.days+'d';
+}
+// Agrupa las alertas por coche, en el orden en que aparece cada coche (la alerta más urgente primero)
+function _alGrupos(alerts){
+  const g=[],ix={};
+  (alerts||[]).forEach(a=>{if(!(a.vid in ix)){ix[a.vid]=g.length;g.push({vid:a.vid,vname:a.vname,items:[]});}g[ix[a.vid]].items.push(a);});
+  return g;
+}
+// Alertas pospuestas de un coche que siguen vigentes (para verlas y reactivarlas en su ficha)
+function _alSnzLista(v){
+  if(!v||!v.alertSnooze||typeof v.alertSnooze!=='object')return [];
+  return AL_SNZ_KEYS.filter(k=>_alSnzHasta(v,k)).map(k=>({key:k,label:AL_SNZ_LBL[k],hasta:v.alertSnooze[k]}));
 }
 
 function _getBrutoEntries(){

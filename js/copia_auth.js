@@ -194,6 +194,11 @@ function _checkVehicle(v,label){
     for(let i=0;i<v.finances.length;i++){err=_checkEntry(v.finances[i],label+' · finances nº '+(i+1));if(err)return err;}
   }
   if('calendar' in v&&v.calendar!=null&&!_isPlainObject(v.calendar))return '«'+label+' · calendar» tiene que ser un objeto.';
+  // PR 11: alertas pospuestas (campo opcional v.alertSnooze). Copias antiguas sin él: válidas. Si viene, objeto con claves conocidas y fechas AAAA-MM-DD.
+  if('alertSnooze' in v&&v.alertSnooze!=null){
+    if(!_isPlainObject(v.alertSnooze))return '«'+label+' · alertas pospuestas» tiene que ser un objeto.';
+    if(!_alSnzOk(v.alertSnooze))return '«'+label+' · alertas pospuestas» solo admite ITV, seguro, revisión o mantenimiento por km, con una fecha AAAA-MM-DD.';
+  }
   return '';
 }
 function _checkFine(f,label){
@@ -508,11 +513,11 @@ function checkAlertNotifs(){
   }
   if(urgent.length){
     showNotif('DEIROS Fleet — Próximos vencimientos',
-      urgent.slice(0,3).map(a=>a.vname+': '+a.label+' en '+a.days+'d').join(' · '),
+      urgent.slice(0,3).map(a=>a.vname+': '+a.label+(a.kmAlert?' · '+_alChip(a):' en '+a.days+'d')).join(' · '),
       'waygo-urgent');
   } else if(soon.length&&!expired.length){
     showNotif('DEIROS Fleet',
-      soon.slice(0,2).map(a=>a.vname+': '+a.label+' en '+a.days+'d').join(' · '),
+      soon.slice(0,2).map(a=>a.vname+': '+a.label+(a.kmAlert?' · '+_alChip(a):' en '+a.days+'d')).join(' · '),
       'waygo-soon');
   }
 }
@@ -607,11 +612,11 @@ function openNotifSettings(){
     ${perm==='denied'?'<p class="d-hint aj-h">Ve a Ajustes → Privacidad → Notificaciones y permite DEIROS Fleet.</p>':''}
     ${perm==='default'?`<button class="btn-pri aj-on" onclick="Notification.requestPermission().then(p=>{closeSheet();if(p==='granted'){showNotif('DEIROS Fleet','Notificaciones activadas');}else{alert('Permiso denegado. Actívalas desde los ajustes del navegador.');}})">Activar notificaciones</button>`:''}
     <div class="al-h"><h3>Alertas activas</h3><span class="q">${String(alerts.length).padStart(2,'0')}</span></div>
-    ${alerts.length?'<div class="d-list">'+alerts.slice(0,8).map(a=>`<div class="aj-r">
+    ${alerts.length?'<div class="d-list">'+_alGrupos(alerts.slice(0,8)).map(g=>`<div class="al-g" data-vid="${esc(g.vid)}"><div class="al-gh" onclick="closeSheet();openV('${escJs(g.vid)}')">${ico('car')} ${esc(g.vname)}<span class="q">${g.items.length}</span></div>`+g.items.map(a=>`<div class="aj-r al-gi">
         <span class="aj-i">${a.ico?ico(a.ico):''}</span>
-        <div class="al-b"><div class="t ell">${esc(a.vname)}</div><div class="s ell">${esc(a.label)}</div></div>
-        <span class="chip ${a.expired?'chip-err':'chip-warn'}">${a.expired?'Vencido':'En '+a.days+'d'}</span>
-      </div>`).join('')+'</div>':('<div class="d-empty aj-e">'+ico('sparkle')+'<h3>Todo en orden</h3><p>Sin alertas próximas</p></div>')}
+        <div class="al-b"><div class="s">${esc(a.label)}</div></div>
+        <span class="chip ${a.expired?'chip-err':'chip-warn'}">${esc(_alChip(a))}</span>
+      </div>`).join('')+'</div>').join('')+'</div>':('<div class="d-empty aj-e">'+ico('sparkle')+'<h3>Todo en orden</h3><p>Sin alertas próximas</p></div>')}
     <div class="d-acts al-end">
     ${perm==='granted'?`<button onclick="localStorage.removeItem('wg_lastNotifCheck');checkAlertNotifs();closeSheet();alert('Notificación enviada (si hay alertas activas)');" class="btn-sec">${ico('repeat')} Forzar comprobación ahora</button>`:''}
     <button class="btn-txt" onclick="closeSheet()">Cerrar</button></div>`);

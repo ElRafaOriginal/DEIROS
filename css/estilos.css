@@ -2025,3 +2025,23 @@ html.fi-lock,html.fi-lock body{overflow:hidden;}
 .fi-acts button{min-height:48px;width:100%;}
 @media(max-width:360px){.fi-acts{grid-template-columns:1fr 1fr;}.fi-acts #fiGuardar{grid-column:1/-1;}}
 @media(orientation:landscape) and (max-height:520px){.fi-pad{height:min(46dvh,200px);min-height:130px;}}
+
+/* PR 11 · alertas agrupadas por coche, «Mantenimiento hecho» y bloqueo de varios días */
+.al-g{min-width:0;}
+.al-g+.al-g{border-top:1px solid var(--border);margin-top:4px;}
+.al-gh{display:flex;align-items:center;gap:6px;min-height:32px;padding:8px 0 2px;font-size:13px;font-weight:700;color:var(--text);cursor:pointer;min-width:0;overflow-wrap:anywhere;}
+.al-gh .q{margin-left:auto;font-family:var(--mono);font-size:var(--fs-min);font-weight:500;color:var(--text3);white-space:nowrap;}
+.al-gi{min-width:0;}
+.dh-al .dh-row.al-gi{grid-template-columns:auto 1fr auto;row-gap:8px;}
+.al-gi .chip{white-space:nowrap;}
+.al-ac{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;}
+.al-ac button{min-height:44px;min-width:44px;padding:6px 12px;font-size:12px;}
+.al-ac .al-bs{flex:1 1 auto;}
+.aj-r.al-gi{flex-wrap:wrap;}
+.al-snz{margin-top:10px;}
+.al-sr{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--border2);font-size:13px;}
+.al-sr button{min-height:44px;}
+.mh-sec .d-acts{margin-top:8px;}
+.mh-sec .btn-sec{min-height:44px;}
+.mh-own{margin-top:8px;}
+.bl-rg{min-height:44px;}
