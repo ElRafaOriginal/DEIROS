@@ -217,7 +217,7 @@ def run():
     chk(J("(()=>{const o=AJ;AJ={resenasUrl:42};const r=_rvUrl();AJ=o;return r;})()")=='','Valor raro (no texto): se ignora')
     # ── 4. Copia v4 ──
     bo=J("(()=>{const b=_backupObject();return {v:b.version,s:b.settings,c:'resenasUrl' in b.company,e:_validateBackup(JSON.parse(JSON.stringify(b))),k:Object.keys(b).join(',')};})()")
-    chk(bo['v']==4 and bo['s']=={'resenasUrl':'https://g.page/r/CAbc123XYZ/review'} and not bo['c'] and bo['e']=='' and bo['k']=='version,exportedAt,vehicles,bizFinances,owners,clients,recurring,quotes,settings,fines,company,photos','Copia v4: las claves de siempre + settings con el enlace, y valida',bo)
+    chk(bo['v']==4 and bo['s']=={'resenasUrl':'https://g.page/r/CAbc123XYZ/review'} and not bo['c'] and bo['e']=='' and bo['k']=='version,exportedAt,vehicles,bizFinances,owners,clients,recurring,quotes,settings,fines,ownerClosings,company,photos','Copia v4: las claves de siempre + settings con el enlace, y valida',bo)
     def restore(settings,label):
         J("""st=>{const b=_backupObject();b.company={nombre:'DEIROS COPIA',ciudad:'Pinto'};if(st==='__sin__')delete b.settings;else b.settings=st;const f=new File([JSON.stringify(b)],'copia.json',{type:'application/json'});
           window.__CF=[];importData({target:{files:[f],value:''}});}""",settings);W(1500)

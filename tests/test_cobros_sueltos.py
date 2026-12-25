@@ -153,7 +153,7 @@ with H.playwright() as p:
     print('── 13. Copia v4 y normalización ──')
     bo=J("JSON.parse(JSON.stringify(_backupObject()))")
     gb=lambda o,i:[x for v in o['vehicles'] for x in v['bookings'] if x['id']==i][0]
-    chk(gb(bo,'L').get('cobros')==[{'a':50,'m':'efectivo','d':'2026-11-20'}] and ','.join(bo)=='version,exportedAt,vehicles,bizFinances,owners,clients,recurring,quotes,settings,fines,company,photos' and J("_validateBackup(_backupObject())")=='','La copia lleva cobros dentro del alquiler, mismas claves y válida')
+    chk(gb(bo,'L').get('cobros')==[{'a':50,'m':'efectivo','d':'2026-11-20'}] and ','.join(bo)=='version,exportedAt,vehicles,bizFinances,owners,clients,recurring,quotes,settings,fines,ownerClosings,company,photos' and J("_validateBackup(_backupObject())")=='','La copia lleva cobros dentro del alquiler, mismas claves y válida')
     antes={i:J(BK,i) for i in ('L','T','A','M','R')}
     J(IMP,bo);W(1800)
     chk(all(J(BK,i)==antes[i] for i in antes),'Importarla devuelve los alquileres idénticos',J("window.__AL"))

@@ -7,7 +7,7 @@ import sys,os,json,copy
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import harness as H
 chk=H.chk
-KEYS='version,exportedAt,vehicles,bizFinances,owners,clients,recurring,quotes,settings,fines,company,photos'
+KEYS='version,exportedAt,vehicles,bizFinances,owners,clients,recurring,quotes,settings,fines,ownerClosings,company,photos'
 IMP=r"""o=>{window.__AL=[];window.__CF=[];const f=new File([typeof o==='string'?o:JSON.stringify(o)],'copia.json',{type:'application/json'});importData({target:{files:[f],value:''}});}"""
 STATE="(()=>{const o=_backupObject();delete o.exportedAt;return JSON.parse(JSON.stringify(o));})()"
 with H.playwright() as p:

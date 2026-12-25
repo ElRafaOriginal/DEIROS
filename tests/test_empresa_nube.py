@@ -7,7 +7,7 @@ sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import harness as H
 chk=H.chk
 CO='users/demo/data/company'
-KEYS='version,exportedAt,vehicles,bizFinances,owners,clients,recurring,quotes,settings,fines,company,photos'
+KEYS='version,exportedAt,vehicles,bizFinances,owners,clients,recurring,quotes,settings,fines,ownerClosings,company,photos'
 def app(br,local=None,cloud=None,extra='',confirm=True,**kw):
     """local: dict de deiros_company (None = vacío); cloud: documento data/company ya existente (None = no existe)."""
     ex="window.alert=m=>{(window.__AL=window.__AL||[]).push(String(m))};window.confirm=m=>{(window.__CF=window.__CF||[]).push(String(m));return %s};"%('true' if confirm else 'false')+extra

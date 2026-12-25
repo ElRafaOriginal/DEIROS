@@ -2045,3 +2045,39 @@ html.fi-lock,html.fi-lock body{overflow:hidden;}
 .mh-sec .btn-sec{min-height:44px;}
 .mh-own{margin-top:8px;}
 .bl-rg{min-height:44px;}
+/* PR 12 · Cierre de mes con propietarios */
+.cm-open{width:100%;margin:0 0 14px;justify-content:center;}
+.cm-c{max-width:920px;margin:0 auto;}
+.cm-nav{display:flex;align-items:flex-end;gap:10px;margin:0 0 14px;}
+.cm-nav .d-ib{flex:0 0 44px;font-size:22px;}
+.cm-ml{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;}
+.cm-sels{display:flex;gap:8px;}
+.cm-sels select{flex:1;min-width:0;min-height:44px;}
+.cm-sels #cmAnio{flex:0 0 96px;}
+.cm-sum{margin-bottom:6px;}
+.cm-warn{color:var(--color-warn,var(--amber))!important;}
+.cm-list{display:grid;gap:12px;}
+.cm-oh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;padding:0 2px;}
+.cm-row{display:flex;flex-direction:column;gap:10px;min-width:0;}
+.cm-hd{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;}
+.cm-vn{min-width:0;flex:1;}
+.cm-amt{text-align:right;flex-shrink:0;display:flex;flex-direction:column;}
+.cm-amt b{font-family:var(--mono);font-size:18px;font-weight:700;color:var(--amber);}
+.cm-stl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.cm-st{display:inline-flex;align-items:center;height:26px;padding:0 10px;border-radius:var(--r-pill);border:1px solid var(--border2);font-family:var(--mono);font-size:var(--fs-min);font-weight:600;letter-spacing:.04em;text-transform:uppercase;}
+.cm-st.cm-pendiente{color:var(--color-warn,var(--amber));border-color:currentColor;}
+.cm-st.cm-generada{color:var(--purple,#8B5CF6);border-color:currentColor;}
+.cm-st.cm-enviada{color:#38BDF8;border-color:currentColor;}
+.cm-st.cm-pagada{color:var(--color-ok,var(--green));border-color:currentColor;}
+.cm-dt{font-size:12px;color:var(--text3);}
+.cm-note{margin:0;overflow-wrap:anywhere;}
+.cm-acts,.cm-ct{display:flex;flex-wrap:wrap;gap:8px;}
+.cm-acts>*,.cm-ct>*{flex:1 1 140px;min-height:44px;justify-content:center;text-decoration:none;}
+.cm-noct{margin:0;}
+.cm-paybox{display:flex;justify-content:space-between;align-items:center;background:var(--bg3);border-radius:12px;padding:12px 14px;margin-bottom:12px;}
+.cm-paybox b{font-family:var(--mono);font-size:20px;color:var(--green);}
+.cm-sts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px;}
+.cm-sb{min-height:44px;justify-content:center;}
+.cm-sb.on{border-color:var(--amber);color:var(--amber);}
+.cm-msg:empty{display:none;}
+@media (min-width:768px){.cm-list{grid-template-columns:repeat(2,minmax(0,1fr));}.cm-oh{grid-column:1/-1;}.cm-sts{grid-template-columns:repeat(4,minmax(0,1fr));}}
