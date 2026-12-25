@@ -37,6 +37,7 @@ TODAS+=[('test_comision_decimal.py',[],True)] # % de comisión con decimales (PR
 TODAS+=[('test_buscador_alquileres.py',[],True)] # PR 7: buscador de alquileres (nombre, matrícula, DNI, fechas; incluye archivados)
 TODAS+=[('test_iva_trimestral.py',[],True)] # PR 8: resumen trimestral de IVA para la gestoría (PDF y Excel)
 TODAS+=[('test_multas.py',[],True)] # PR 9: gestión de multas (alta, localización del conductor, identificación, fianza, copia v4)
+TODAS+=[('test_firma.py',[],True)] # PR 10: firma en pantalla del contrato y del acta
 RAPIDO=[(f,a,r) for f,a,r in TODAS if r]+[('test_pantallas.py',['--rapido'],True)]
 def args():
     a=sys.argv[1:];o={'rapido':'--rapido' in a,'jobs':3,'solo':[]}
