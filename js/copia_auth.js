@@ -205,6 +205,32 @@ function _checkVehicle(v,label){
     if(!_isPlainObject(v.alertSnooze))return '«'+label+' · alertas pospuestas» tiene que ser un objeto.';
     if(!_alSnzOk(v.alertSnooze))return '«'+label+' · alertas pospuestas» solo admite ITV, seguro, revisión o mantenimiento por km, con una fecha AAAA-MM-DD.';
   }
+  // PR 15: documentos del coche (campo opcional v.docs: solo metadatos ligeros; los archivos van aparte en la nube).
+  // Copias antiguas sin él: válidas. Si viene, lista de metadatos bien formados y sin archivos ni base64 dentro.
+  if('docs' in v&&v.docs!=null){err=_checkDocs(v.docs,label+' · documentos');if(err)return err;}
+  return '';
+}
+const DC_TIPOS=['seguro','ficha','permiso','itv','otro'],DC_MIMES=['application/pdf','image/jpeg','image/png','image/webp'],DC_CAMPOS=['id','type','label','name','mime','size','updatedAt'];
+function _checkDocs(L,label){
+  if(!Array.isArray(L))return '«'+label+'» tiene que ser una lista.';
+  if(L.length>40)return '«'+label+'» tiene demasiados documentos (máximo 40 por coche).';
+  const ids=new Set();
+  for(let i=0;i<L.length;i++){
+    const d=L[i],l=label+' nº '+(i+1);
+    if(!_isPlainObject(d))return '«'+l+'» tiene que ser un objeto.';
+    for(const k of Object.keys(d))if(!DC_CAMPOS.includes(k))return '«'+l+'» tiene un dato no permitido («'+k+'»): los documentos solo guardan datos ligeros, no el archivo.';
+    for(const k of ['id','type','label','name','mime','updatedAt']){
+      if(k in d&&d[k]!=null&&typeof d[k]!=='string')return '«'+l+' · '+k+'» tiene que ser texto.';
+      if(typeof d[k]==='string'&&(d[k].length>160||/^data:/i.test(d[k])||/base64/i.test(d[k])))return '«'+l+' · '+k+'» no es válido: los documentos solo guardan datos ligeros, no el archivo.';
+    }
+    if(!d.id||!/^[A-Za-z0-9_-]{1,40}$/.test(d.id))return '«'+l+' · id» no es válido.';
+    if(ids.has(d.id))return '«'+l+' · id» está repetido.';
+    ids.add(d.id);
+    if(!DC_TIPOS.includes(d.type))return '«'+l+' · tipo» tiene que ser seguro, ficha, permiso, itv u otro.';
+    if(!DC_MIMES.includes(d.mime))return '«'+l+' · formato» tiene que ser PDF, JPG, PNG o WebP.';
+    if('size' in d&&d.size!=null&&(typeof d.size!=='number'||!isFinite(d.size)||d.size<0||d.size>5*1024*1024))return '«'+l+' · tamaño» tiene que ser un número entre 0 y 5 MB.';
+    if(d.updatedAt&&isNaN(new Date(d.updatedAt)))return '«'+l+' · fecha» no es válida.';
+  }
   return '';
 }
 function _checkFine(f,label){
