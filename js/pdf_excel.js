@@ -3342,3 +3342,48 @@ async function dlIvaTrimestreExcel(){
   XLSX.writeFile(wb,_ivaTriNombre(T,'xlsx'));
   }catch(e){alert('Error al generar el Excel trimestral de IVA:\n'+e.message);}
 }
+
+// ═══════════════════════════════════════════════════════════ PR 9: PDF «Identificación de conductor» de una multa
+// Mismo estilo que el resto de PDF de DEIROS (_pdfSetup, _pdfHeader, _pdfSection, _pdfBrand, _savePDF). Solo lee datos.
+async function dlMultaIdentPDF(id){
+  const f=_muGet(id);if(!f)return;
+  try{await _libNeed('jspdf');}catch(e){return;}
+  try{
+  const D=_muDatos(f);
+  const doc=_pdfSetup();
+  const W=doc.internal.pageSize.getWidth(),mg=PDFS.MG,cW=W-2*mg,BOT=PDFS.BOT-6;
+  let y=PDFS.TOP+2;
+  y=_pdfHeader(doc,W,mg,cW,'Identificación de conductor',(D.matricula||'')+(f.expediente?' · Exp. '+f.expediente:''),'Multa del '+fmtDMY(f.date)+(f.time?' a las '+f.time:''),new Date().toLocaleDateString('es-ES'));
+  const fila=(k,v)=>{
+    v=String(v==null||v===''?'—':v);
+    doc.setFontSize(7);doc.setFont('jbm','normal');doc.setTextColor(...PDFS.T2);doc.text(String(k).toUpperCase(),mg,y+3.5);
+    doc.setFontSize(9);doc.setFont('helvetica','normal');doc.setTextColor(...PDFS.T);
+    const ls=doc.splitTextToSize(v,cW-48);if(y+ls.length*4.4>BOT){doc.addPage();y=PDFS.TOP;}
+    doc.text(ls,mg+48,y+3.5);y+=Math.max(5.5,ls.length*4.4+1);
+  };
+  const emp=_ivaTriEmpresa();
+  if(emp.length){y=_pdfSection(doc,mg,cW,y,'DATOS DE LA EMPRESA',...PDFS.P);emp.forEach(([k,v])=>fila(k,v));y+=4;}
+  y=_pdfSection(doc,mg,cW,y,'DATOS DEL VEHÍCULO',...PDFS.P);
+  fila('Matrícula',D.matricula);fila('Vehículo',D.coche);y+=4;
+  y=_pdfSection(doc,mg,cW,y,'DATOS DE LA INFRACCIÓN',...PDFS.P);
+  fila('Fecha',fmtDMY(f.date));if(f.time)fila('Hora',f.time);fila('Expediente',f.expediente);fila('Organismo',f.organismo);
+  fila('Importe',fmt(f.amount).replace(/[\u00a0\u202f]/g,' '));if(f.notes)fila('Notas',f.notes);y+=4;
+  y=_pdfSection(doc,mg,cW,y,'DATOS DEL CONDUCTOR',...PDFS.P);
+  if(!D.b){doc.setFontSize(9);doc.setFont('helvetica','italic');doc.setTextColor(...PDFS.T2);doc.text('Sin conductor vinculado a esta multa.',mg,y+3.5);doc.setFont('helvetica','normal');y+=8;}
+  else{
+    fila('Nombre y apellidos',D.nombre);fila('DNI/NIE',D.dni);fila('Nº permiso de conducir',D.carnet);fila('Domicilio',D.direccion);
+    if(D.telefono)fila('Teléfono',D.telefono);if(D.email)fila('Email',D.email);
+    if(D.extra)fila('Conductor adicional',D.extra.nombre+(D.extra.dni?' · DNI/NIE '+D.extra.dni:'')+(D.extra.carnet?' · permiso '+D.extra.carnet:''));
+    y+=4;
+    y=_pdfSection(doc,mg,cW,y,'PERIODO DEL ALQUILER',...PDFS.P);
+    const p=D.periodo;
+    fila('Entrega',fmtDMY(p.sd)+' · '+p.st);fila('Devolución',fmtDMY(p.ed)+' · '+p.et+(p.real?' (devolución real)':''));
+    if(D.x&&D.x.arch)fila('Historial','Alquiler archivado '+D.x.arch);
+  }
+  y+=6;
+  doc.setFontSize(7.5);doc.setFont('helvetica','normal');doc.setTextColor(...PDFS.T2);
+  doc.splitTextToSize('Datos del conductor que tenía el vehículo en el momento de la infracción, según los alquileres registrados en la aplicación.',cW).forEach(l=>{doc.text(l,mg,y+3);y+=3.8;});
+  _pdfBrand(doc,'IDENTIFICACIÓN DE CONDUCTOR',[D.matricula||'','Multa del '+fmtDMY(f.date)]);
+  _savePDF(doc,_pdfName('Identificacion_conductor',[D.matricula,f.date]));
+  }catch(e){alert('Error al generar el PDF de identificación del conductor:\n'+e.message);}
+}

@@ -1969,3 +1969,34 @@ body:has(#PC :is(.btn-pri,.btn)) .ni-new{background:transparent;color:var(--text
 .bs-n{margin:8px 2px;}
 .bs-r .bs-ch{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;}
 .bs-o{cursor:default;}
+
+/* PR 9 · Gestión de multas */
+.mu{max-width:920px;margin:0 auto;}
+.mu-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;}
+.mu-top .btn-pri{width:auto;min-width:160px;}
+.mu-fil,.mu-sts{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;}
+.mu-pill{min-height:44px;padding:0 16px;border-radius:var(--r-pill);border:1px solid var(--border2);background:transparent;color:var(--text2);font:inherit;font-size:14px;font-weight:600;cursor:pointer;}
+.mu-pill[aria-pressed=true]{border-color:var(--amber);color:var(--text);background:var(--surface2,rgba(247,245,235,.06));}
+.mu-fc{max-width:360px;}
+.mu-r{cursor:pointer;min-height:64px;align-items:flex-start;}
+.mu-b{flex:1;min-width:0;}
+.mu-ch{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;}
+.mu-n{margin:4px 0 10px;}
+.mu-2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.mu-c{margin:0 0 16px;}
+.mu-ct{display:block;margin:14px 0 8px;}
+.mu-cand{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;text-align:left;padding:10px 12px;margin-bottom:8px;border-radius:12px;border:1px solid var(--border2);background:transparent;color:var(--text);font:inherit;cursor:pointer;box-sizing:border-box;}
+.mu-cand.on{border-color:var(--amber);}
+.mu-ck{width:22px;height:22px;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;border:1px solid var(--border2);color:var(--amber);}
+.mu-cand.on .mu-ck{border-color:var(--amber);}
+.mu-cb{display:flex;flex-direction:column;gap:2px;min-width:0;}
+.mu-cb .s{color:var(--text2);font-size:13px;}
+.mu-dh{display:flex;align-items:center;gap:10px;margin-bottom:10px;}
+.mu-imp{font-size:26px;}
+.mu-kv{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--border2);}
+.mu-kv b{text-align:right;font-weight:600;overflow-wrap:anywhere;}
+.mu-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.mu-fin{margin-top:18px;}
+.mu-txt{width:100%;min-height:180px;margin-top:8px;font-family:var(--mono);font-size:13px;white-space:pre;}
+.mu-ok{color:var(--green);}
+@media(max-width:420px){.mu-2{grid-template-columns:1fr;}.mu-top .btn-pri{width:100%;}}
