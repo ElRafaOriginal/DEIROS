@@ -1056,7 +1056,8 @@ function _fzCompFins(v,fins){
   fins.forEach(e=>{
     const b=e&&!e._fzComp&&e.type==='income'&&_isFzRetInc({type:'income',concept:e.category||e.concept})?bk[e.bookingId||e._bookingId]:null;
     if(!b){out.push(e);return;}
-    const dmg=(b.finance||[]).filter(f=>f&&f.type==='expense'&&['dano cliente','franquicia'].includes(_catKey(f.concept))).reduce((s,f)=>s+(Number(f.amount)||0),0);
+    const dmg=(b.finance||[]).filter(f=>f&&f.type==='expense'&&['dano cliente','franquicia'].includes(_catKey(f.concept))).reduce((s,f)=>s+(Number(f.amount)||0),0)
+      +_muDepFianza(b); // PR 9: multas descontadas de la fianza del cliente (coches en gestión: nunca son del propietario)
     const a=Math.round(Math.max(0,(Number(e.amount)||0)-dmg)*100)/100;
     if(a>0)out.push(Object.assign({},e,{amount:a,_fzComp:true}));
   });
@@ -1444,6 +1445,7 @@ function _countMovements(){
 function _snapshotCounts(){_cloudCounts={vehicles:(V||[]).length,movements:_countMovements()};}
 function _emptyCloudState(){
   V=[];BF=[];OW=[];CL=[];RR=[];QT=[];AJ=_ajNorm(); // #139
+  FN=[]; // PR 9
   _invalidateRsCache();
 }
 function _saveToast(text,bg,act){
@@ -1690,7 +1692,8 @@ function _cloudPayload(rev){
   const clean=_stripPhotos(JSON.parse(JSON.stringify(vs)));
   const _safeJSON=x=>JSON.parse(JSON.stringify(x??[]));
   const bf=has?(BF||[]).filter(e=>!(e&&A.bf.has(e.id))):BF,qt=has?(QT||[]).filter(q=>!(q&&A.q.has(q.id))):QT;
-  return {vehicles:clean,bizFinances:_safeJSON(bf),owners:_safeJSON(OW),clients:_safeJSON(CL),recurring:_safeJSON(RR),quotes:_safeJSON(qt),settings:_ajNorm(AJ),rev:rev,updatedAt:new Date().toISOString()};
+  return {vehicles:clean,bizFinances:_safeJSON(bf),owners:_safeJSON(OW),clients:_safeJSON(CL),recurring:_safeJSON(RR),quotes:_safeJSON(qt),settings:_ajNorm(AJ),fines:_safeJSON(FN),rev:rev, // PR 9: siempre (si se borran todas, no quedan las antiguas por el merge)
+    updatedAt:new Date().toISOString()};
 }
 function _jsonBytes(obj){return new Blob([JSON.stringify(obj)]).size;}
 function _setSaveStatus(state,msg){
@@ -1932,6 +1935,7 @@ function _pendRecover(){
   V=_mergePhotos(d.vehicles||[]);_invalidateRsCache();
   BF=d.bizFinances||[];OW=d.owners||[];CL=d.clients||[];RR=d.recurring||[];QT=d.quotes||[];
   AJ=_ajNorm(d.settings);
+  FN=_muNorm(d.fines); // PR 9
   if(_archState==='ok'){const _sv=_archSaved;_ARCH={b:new Map(),f:new Map(),bf:new Map(),q:new Map()};_archOrph={};_archMerge(Object.assign({},_archDocs,p.arch||{}),false);_archSaved=_sv;} // A5b: lo archivado (y lo archivado sin subir de esta copia)
   _normalizeState();
   try{if(_pendParse(localStorage.getItem(_pendAnt(_uid)),_uid))localStorage.removeItem(_pendAnt(_uid));}catch(e){} // era la única copia: ya está en memoria y se vuelve a copiar si falla
@@ -1996,6 +2000,7 @@ async function _loadFromCloud(){
       RR=d.recurring||[];
       QT=d.quotes||[];
       AJ=_ajNorm(d.settings); // #139
+      FN=_muNorm(d.fines); // PR 9: multas (campo opcional)
       _archReset();await _archLoad(_uid);_invalidateRsCache(); // A5b: historial archivado (archive_YYYY) mezclado en memoria
       _normalizeState();
       if(_normFixes){_holdCloudWrite=true;_showNormNotice(_normFixes,'local');}
@@ -2041,6 +2046,33 @@ let QT=[]; // Owners / Propietarios
 let CL=[]; // Clients
 let RR=[]; // Recurring expenses
 let AJ={resenasUrl:''}; // #139 ajustes sincronizados entre dispositivos: Firestore data/main → settings (y copia v4 → settings)
+
+// ── PR 9 · Gestión de multas (A1 de las propuestas del 23/12/2026; Rafael aprobó el 24/12/2026 el campo nuevo opcional) ──
+// Las multas se guardan en una lista propia de nivel superior, FN, que viaja en Firestore (users/{uid}/data/main → fines) y en la
+// copia v4 (→ fines), igual que settings (#139). Cada multa: {id, vehicleId, plate, date:'AAAA-MM-DD', time:'HH:MM'|'', amount,
+// expediente, organismo, notes, status:'pendiente'|'identificado'|'cerrada', bookingId, bookingArch (año si el alquiler está en
+// archive_YYYY, '' si no), clientName, dep:{amount,at}|null (descontada de la fianza), createdAt, updatedAt}.
+// Se escribe siempre «fines» (lista, vacía si no hay multas) para que borrar todas las multas no deje las antiguas en la nube (guardado con merge).
+let FN=[];
+const MU_ESTADOS=['pendiente','identificado','cerrada'];
+function _muNorm(a){
+  if(!Array.isArray(a))return [];
+  const out=[],seen=new Set(),S=(x,n)=>typeof x==='string'?x.slice(0,n):'';
+  a.forEach(f=>{
+    if(!f||typeof f!=='object'||Array.isArray(f))return;
+    const id=S(f.id,60);if(!id||seen.has(id))return;
+    const date=safeDate(f.date);if(!date||date!==String(f.date).slice(0,10))return;
+    seen.add(id);
+    const amt=Math.round((Number(f.amount)||0)*100)/100,dep=f.dep&&typeof f.dep==='object'&&Number(f.dep.amount)>0?{amount:Math.round(Number(f.dep.amount)*100)/100,at:S(f.dep.at,40)}:null;
+    out.push({id:id,vehicleId:S(f.vehicleId,60),plate:S(f.plate,20),date:date,time:/^\d{2}:\d{2}$/.test(f.time||'')?f.time:'',amount:amt>0?amt:0,
+      expediente:S(f.expediente,120),organismo:S(f.organismo,120),notes:S(f.notes,2000),status:MU_ESTADOS.includes(f.status)?f.status:'pendiente',
+      bookingId:S(f.bookingId,60),bookingArch:/^\d{4}$/.test(f.bookingArch||'')?f.bookingArch:'',clientName:S(f.clientName,200),dep:dep,
+      createdAt:S(f.createdAt,40),updatedAt:S(f.updatedAt,40)});
+  });
+  return out;
+}
+// Importe de las multas descontadas de la fianza de un alquiler (para que, en coches en gestión, no cuente como facturado del propietario)
+function _muDepFianza(b){if(!b||!b.id)return 0;return Math.round((FN||[]).filter(f=>f&&f.dep&&f.bookingId===b.id).reduce((s,f)=>s+(Number(f.dep.amount)||0),0)*100)/100;}
 
 // ═══════════════════════════════════════════════════════════ STATE
 let CV='dashboard',AV=null,AT='calendar';

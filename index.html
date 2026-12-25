@@ -72,6 +72,9 @@
     <div class="desk-ni-sm" id="dni-recurring" onclick="nav('recurring')">
       <span class="desk-icon"><i data-ico="repeat"></i></span><span class="desk-lbl">Recurrentes</span>
     </div>
+    <div class="desk-ni-sm" id="dni-multas" onclick="nav('multas')">
+      <span class="desk-icon"><i data-ico="alert"></i></span><span class="desk-lbl">Multas</span>
+    </div>
   </div>
   <div class="desk-footer">
     <div class="desk-footer-btn" onclick="openNotifSettings()"><i data-ico="bell"></i> <span>Notificaciones</span></div>
@@ -147,18 +150,21 @@
   <div onclick="closeHamburger();nav('archive')" class="hmenu-item" id="hni-archive" data-n="09">
     <span class="hmenu-icon"><i data-ico="box"></i></span><span class="hmenu-lbl">Archivo</span>
   </div>
+  <div onclick="closeHamburger();nav('multas')" class="hmenu-item" id="hni-multas" data-n="10">
+    <span class="hmenu-icon"><i data-ico="alert"></i></span><span class="hmenu-lbl">Multas</span>
+  </div>
   <!-- Ajustes -->
   <span class="q ac">Ajustes</span>
-  <div onclick="closeHamburger();openNotifSettings()" class="hmenu-item" data-n="10">
+  <div onclick="closeHamburger();openNotifSettings()" class="hmenu-item" data-n="11">
     <span class="hmenu-icon"><i data-ico="bell"></i></span><span class="hmenu-lbl">Notificaciones</span>
   </div>
-  <div onclick="closeHamburger();openBackup()" class="hmenu-item" data-n="11">
+  <div onclick="closeHamburger();openBackup()" class="hmenu-item" data-n="12">
     <span class="hmenu-icon"><i data-ico="save"></i></span><span class="hmenu-lbl">Copia de seguridad</span>
   </div>
-  <div onclick="closeHamburger();openReviewSettings()" class="hmenu-item" data-n="12">
+  <div onclick="closeHamburger();openReviewSettings()" class="hmenu-item" data-n="13">
     <span class="hmenu-icon"><i data-ico="star"></i></span><span class="hmenu-lbl">Reseñas de Google</span>
   </div>
-  <div onclick="closeHamburger();openCompanySettings()" class="hmenu-item" data-n="13">
+  <div onclick="closeHamburger();openCompanySettings()" class="hmenu-item" data-n="14">
     <span class="hmenu-icon"><i data-ico="building"></i></span><span class="hmenu-lbl">Empresa</span>
   </div>
   <div onclick="closeHamburger();doLogout()" class="hmenu-item err">

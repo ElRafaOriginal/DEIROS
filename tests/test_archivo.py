@@ -79,7 +79,7 @@ with H.playwright() as p:
     H.chk(a['b']==['b901','b902'] and a['f']==['pf901','pf903','pf913'] and a['bf']==['pbf1'] and a['q']==['pq1'],'archive_2025 tiene lo esperado',a)
     H.chk(not set(a['b'])&set(m['b']) and not set(a['f'])&set(m['f']) and 'pbf1' not in m['bf'] and 'pq1' not in m['q'],'main ya no lo tiene',m)
     H.chk('b904' in m['b'] and 'b905' in m['b'] and 'b906' in m['b'] and 'pq2' in m['q'],'main conserva lo no archivable')
-    mk=set(J("Object.keys(__FS['%s'])"%MAIN));H.chk(mk=={'vehicles','bizFinances','owners','clients','recurring','quotes','settings','rev','updatedAt'}|(mk&set(keys0)),'data/main: mismas claves de siempre',sorted(mk))
+    mk=set(J("Object.keys(__FS['%s'])"%MAIN));H.chk(mk=={'vehicles','bizFinances','owners','clients','recurring','quotes','settings','fines','rev','updatedAt'}|(mk&set(keys0)),'data/main: mismas claves de siempre',sorted(mk))
     ad=J("__FS['users/demo/data/archive_2025']");H.chk(set(ad.keys())=={'year','vehicles','bizFinances','quotes','archivedAt'} and ad['year']==2025,'archive_2025: formato {year,vehicles,bizFinances,quotes,archivedAt}',sorted(ad.keys()))
     H.chk(J(H.MONEY)==money0,'Mismos importes en memoria tras archivar')
     H.chk(J(CANON)==canon0,'Copia v4 igual (con lo archivado dentro, mismas claves y version 4)')

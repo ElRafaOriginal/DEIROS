@@ -135,7 +135,7 @@ with H.playwright() as p:
     bo=J("JSON.parse(JSON.stringify(_backupObject()))")
     gb=lambda o,i:[x for v in o['vehicles'] for x in v['bookings'] if x['id']==i][0]
     chk(gb(bo,'S').get('payParts')==[{'m':'efectivo','a':100},{'m':'transferencia','a':200}] and gb(bo,'X')['extras'][0].get('payParts')==[{'m':'bizum','a':40},{'m':'efectivo','a':60}] and any(f.get('payParts') for f in gb(bo,'Y')['finance']),'La copia exporta payParts del alquiler, del extra y de la ampliación')
-    chk(','.join(bo)=='version,exportedAt,vehicles,bizFinances,owners,clients,recurring,quotes,settings,company,photos' and J("_validateBackup(_backupObject())")=='','Las claves de la copia son las de siempre y la copia es válida')
+    chk(','.join(bo)=='version,exportedAt,vehicles,bizFinances,owners,clients,recurring,quotes,settings,fines,company,photos' and J("_validateBackup(_backupObject())")=='','Las claves de la copia son las de siempre y la copia es válida')
     antes={i:J(BK,i) for i in ('S','X','Y','N')}
     J(IMP,bo);W(1800)
     chk(all(J(BK,i)==antes[i] for i in antes),'Importar la copia devuelve los alquileres idénticos, con sus líneas',J("window.__AL"))

@@ -2355,6 +2355,7 @@ function render(){
   else if(CV==='recurring')renderRecurring(el);
   else if(CV==='analytics')renderAnalytics(el);
   else if(CV==='quotes')renderQuotes(el);
+  else if(CV==='multas')renderMultas(el); // PR 9
   if(_enterAnim){_enterAnim=false;const _r=el.firstElementChild;if(_r)_r.classList.add('enter');}
   const TITLES={dashboard:['Resumen','FLEET MANAGER'],rentals:['Alquileres','EN CURSO Y PRÓXIMOS'],vehicles:['Flota','MIS VEHÍCULOS'],contracts:['Contratos','CONTRATOS Y PRESUPUESTOS'],agenda:['Agenda','DISPONIBILIDAD GLOBAL'],biz:['Negocio','GASTOS E INGRESOS GENERALES'],owners:['Propietarios','GESTIÓN Y LIQUIDACIONES'],archive:['Archivo','VEHÍCULOS INACTIVOS'],clients:['Clientes','HISTORIAL Y VALORACIONES'],analytics:['Analítica','COMPARATIVA Y ROI'],quotes:['Presupuestos','OFERTAS Y PROPUESTAS'],recurring:['Recurrentes','GASTOS PERIÓDICOS'],ownerProfile:[(_ownerProfileId&&OW.find(o=>o.id===_ownerProfileId)?.name)||'Propietario','PERFIL Y DATOS']};
   const [title,sub]=AV?[gV()?.name||'—',gV()?.plate||'']:(TITLES[CV]||['DEIROS','FLEET MANAGER']);
@@ -7214,3 +7215,349 @@ function _convertQuoteToBookingDo(id){
 
 
 // → js/copia_auth.js: arranque (auth.onAuthStateChanged) (PR 5 de la división; solo movido)
+
+// ═══════════════════════════════════════════════════════════ PR 9 · GESTIÓN DE MULTAS
+// Alta y listado de multas, localización automática del alquiler/cliente que tenía el coche en la fecha y hora de la infracción
+// (también en el historial archivado archive_YYYY), identificación del conductor (texto para copiar y PDF), estados y descuento
+// de la fianza. Datos: FN (js/datos_clientes.js). Solo añade: no cambia alquileres salvo la fianza al descontar una multa.
+let _muF={st:'',vid:''},_muEdit=null,_muDraft=null,_muArchTried=false,_muArchBusy=false;
+const MU_LBL={pendiente:'Pendiente',identificado:'Identificado',cerrada:'Cerrada'};
+function _muGet(id){return (FN||[]).find(f=>f&&f.id===id)||null;}
+function _muVeh(vid){return (V||[]).find(v=>v&&v.id===vid)||null;}
+function _muVehTxt(f){const v=_muVeh(f.vehicleId);return v?((v.name||v.model||'Coche')+(v.plate?' · '+v.plate:'')):(f.plate||'Coche que ya no está');}
+function _muChip(st){const c=st==='cerrada'?'chip-green':st==='identificado'?'chip-blue':'chip-warn';return '<span class="chip '+c+' mu-st">'+esc(MU_LBL[st]||st)+'</span>';}
+// Todos los alquileres (main + archivados + archivados de coches que ya no están), como el buscador
+function _muAll(){try{return _bsAll();}catch(e){return [];}}
+function _muFindBk(bid){if(!bid)return null;return _muAll().find(x=>x.b&&x.b.id===bid)||null;}
+function _muHM(iso){ // instante ISO → {d:'AAAA-MM-DD',t:'HH:MM'} en hora de Madrid
+  const d=new Date(iso||'');if(!iso||isNaN(d))return null;
+  try{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(d),g=k=>(p.find(x=>x.type===k)||{}).value;
+    return {d:g('year')+'-'+g('month')+'-'+g('day'),t:g('hour')+':'+g('minute')};}catch(e){return null;}
+}
+// Periodo en que el cliente tuvo el coche: desde la entrega prevista hasta el fin previsto o, si se registró la devolución, la devolución real
+function _muPeriodo(b){
+  const sd=safeDate(b.startDate)||'',st=safeTime(b.startTime)||'00:00';
+  let ed=safeDate(b.endDate)||sd,et=safeTime(b.endTime)||'23:59',real=false;
+  if(b.returned&&b.returnedAt){const r=_muHM(b.returnedAt);if(r&&(r.d+'T'+r.t)>=(sd+'T'+st)){ed=r.d;et=r.t;real=true;}}
+  return {sd:sd,st:st,ed:ed,et:et,real:real};
+}
+// Candidatos: alquileres de ese coche que se solapan con el día de la infracción (sin cancelados). exact = la hora cae dentro del periodo.
+function _muCandidatos(vid,date,time){
+  if(!vid||!safeDate(date))return [];
+  const out=[];
+  _muAll().forEach(x=>{
+    const b=x.b,v=x.v||{};
+    if(!b||b.cancelled||b.cancellation)return;
+    if(v.id!==vid)return;
+    const p=_muPeriodo(b);if(!p.sd)return;
+    if(!(p.sd<=date&&date<=p.ed))return;
+    let exact=false;
+    if(time){const t=date+'T'+time;exact=(p.sd+'T'+p.st)<=t&&t<=(p.ed+'T'+p.et);}
+    out.push({x:x,p:p,exact:exact});
+  });
+  return out.sort((a,b)=>(a.p.sd+'T'+a.p.st).localeCompare(b.p.sd+'T'+b.p.st));
+}
+function _muPre(c,time){ // preselección: con hora, si encaja exactamente con uno solo; sin hora, si solo hay uno ese día
+  if(time){const e=c.filter(k=>k.exact);return e.length===1?e[0].x.b.id:'';}
+  return c.length===1?c[0].x.b.id:'';
+}
+function _muArchNota(){
+  if(_muArchBusy)return '<p class="d-hint mu-n">Cargando el historial archivado…</p>';
+  if(_archState!=='ok')return '<p class="d-hint err mu-n">No se ha podido cargar el historial archivado: los alquileres archivados pueden no salir.</p>';
+  return '';
+}
+async function _muArchRetry(then){
+  if(_muArchTried||_archState==='ok'||!_uid)return;
+  _muArchTried=true;_muArchBusy=true;then&&then();
+  const u=_uid;try{await _archLoad(u);}catch(e){}
+  _muArchBusy=false;if(u!==_uid)return;
+  if(_archState==='ok'){try{_invalidateRsCache();}catch(e){}}
+  then&&then();
+}
+
+// ── Listado ──
+function renderMultas(el){
+  const L=(FN||[]).slice().sort((a,b)=>(b.date+'T'+(b.time||'00:00')).localeCompare(a.date+'T'+(a.time||'00:00')));
+  const F=L.filter(f=>(!_muF.st||f.status===_muF.st)&&(!_muF.vid||f.vehicleId===_muF.vid));
+  const n=st=>L.filter(f=>f.status===st).length;
+  const coches=[];L.forEach(f=>{if(f.vehicleId&&!coches.includes(f.vehicleId))coches.push(f.vehicleId);});
+  const pill=(st,t)=>'<button type="button" class="mu-pill" aria-pressed="'+(_muF.st===st)+'" onclick="_muFilt(\'st\',\''+st+'\')">'+t+'</button>';
+  let h='<div class="mu">'
+    +'<div class="mu-top"><div><div class="d-sh"><h2>Multas</h2><span class="q">'+String(L.length).padStart(2,'0')+'</span></div>'
+    +'<p class="d-hint">Apunta la multa, localiza al conductor y prepara su identificación.</p></div>'
+    +'<button type="button" class="btn-pri mu-new" onclick="_muOpenForm()">'+ico('plus')+' Nueva multa</button></div>';
+  if(L.length){
+    h+='<div class="mu-fil" role="group" aria-label="Filtrar por estado">'+pill('','Todas · '+L.length)+pill('pendiente','Pendientes · '+n('pendiente'))+pill('identificado','Identificadas · '+n('identificado'))+pill('cerrada','Cerradas · '+n('cerrada'))+'</div>';
+    if(coches.length>1)h+='<div class="d-f mu-fc"><label class="q" for="muFCar">Coche</label><select id="muFCar" class="d-in" onchange="_muFilt(\'vid\',this.value)"><option value="">Todos los coches</option>'
+      +coches.map(id=>{const v=_muVeh(id),f=L.find(x=>x.vehicleId===id);return '<option value="'+esc(id)+'"'+(_muF.vid===id?' selected':'')+'>'+esc(v?((v.name||'')+' · '+(v.plate||'')):(f.plate||id))+'</option>';}).join('')+'</select></div>';
+  }
+  h+=_muArchNota();
+  if(!L.length)h+='<div class="d-empty">'+ico('alert')+'<h3>Sin multas</h3><p>Pulsa «Nueva multa» para apuntar una. La app buscará qué cliente tenía el coche en esa fecha y hora.</p></div>';
+  else if(!F.length)h+='<div class="d-empty">'+ico('filter')+'<h3>Nada con este filtro</h3><p>Prueba con otro estado u otro coche.</p></div>';
+  else h+='<div class="d-list mu-list">'+F.map(f=>{
+    const x=_muFindBk(f.bookingId);
+    const cli=f.bookingId?(x?(x.b.clientName||'Sin cliente'):(f.clientName||'Alquiler no encontrado')):'Sin conductor vinculado';
+    return '<div class="d-row mu-r" data-fid="'+esc(f.id)+'" role="button" tabindex="0" onclick="_muOpen(\''+escJs(f.id)+'\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();_muOpen(\''+escJs(f.id)+'\')}">'
+      +'<div class="mu-b"><div class="t ell">'+esc(_muVehTxt(f))+'</div>'
+      +'<div class="s">'+esc(fmtDMY(f.date))+(f.time?' · '+esc(f.time):'')+(f.expediente?' · Exp. '+esc(f.expediente):'')+'</div>'
+      +'<div class="s ell">'+ico('user','14')+' '+esc(cli)+(f.bookingArch?' · archivado '+esc(f.bookingArch):'')+'</div>'
+      +'<div class="mu-ch">'+_muChip(f.status)+(f.dep?'<span class="chip chip-gray">'+ico('lock')+' Fianza −'+fmtF(f.dep.amount)+'</span>':'')+'</div></div>'
+      +'<div class="r"><b>'+fmtF(f.amount)+'</b></div></div>';
+  }).join('')+'</div>';
+  el.innerHTML=h+'</div>';
+  if(_archState!=='ok')_muArchRetry(()=>{if(CV==='multas'&&!AV)render();});
+}
+function _muFilt(k,v){_muF[k]=String(v||'');if(CV==='multas')render();}
+function _muRefresh(){if(CV==='multas'&&!AV)render();}
+
+// ── Alta / edición ──
+function _muOpenForm(id){
+  const f=id?_muGet(id):null;
+  _muEdit=f?f.id:null;
+  _muDraft=f?{vehicleId:f.vehicleId,date:f.date,time:f.time,amount:f.amount,expediente:f.expediente,organismo:f.organismo,notes:f.notes,bookingId:f.bookingId,manual:true}
+    :{vehicleId:'',date:todayStr(),time:'',amount:'',expediente:'',organismo:'',notes:'',bookingId:'',manual:false};
+  openSheet(_muFormHtml());_muCandsRender();
+  if(_archState!=='ok')_muArchRetry(()=>{if(document.getElementById('muCands'))_muCandsRender();});
+}
+function _muFormHtml(){
+  const d=_muDraft,vs=(V||[]).filter(v=>v&&(!v.archived||v.id===d.vehicleId)).concat((V||[]).filter(v=>v&&v.archived&&v.id!==d.vehicleId));
+  return '<div class="stitle">'+(d&&_muEdit?'Editar multa':'Nueva multa')+'</div><div class="mu-form">'
+    +'<div class="d-f"><label class="q" for="muCar">Coche</label><select id="muCar" class="d-in" onchange="_muDraftCh()"><option value="">Elige el coche</option>'
+    +vs.map(v=>'<option value="'+esc(v.id)+'"'+(d.vehicleId===v.id?' selected':'')+'>'+esc((v.name||v.model||'Coche')+' · '+(v.plate||'')+(v.archived?' (archivado)':''))+'</option>').join('')+'</select></div>'
+    +'<div class="mu-2"><div class="d-f"><label class="q" for="muDate">Fecha de la infracción</label><input id="muDate" class="d-in" type="date" value="'+esc(d.date)+'" onchange="_muDraftCh()"></div>'
+    +'<div class="d-f"><label class="q" for="muTime">Hora (opcional)</label><input id="muTime" class="d-in" type="time" value="'+esc(d.time)+'" onchange="_muDraftCh()"></div></div>'
+    +'<div class="d-f"><label class="q" for="muAmt">Importe (€)</label><input id="muAmt" class="d-in" type="number" inputmode="decimal" min="0" step="0.01" value="'+esc(d.amount===''?'':d.amount)+'" oninput="_muDraftRead()"></div>'
+    +'<div id="muCands"></div>'
+    +'<div class="mu-2"><div class="d-f"><label class="q" for="muExp">Expediente (opcional)</label><input id="muExp" class="d-in" maxlength="120" value="'+esc(d.expediente)+'" oninput="_muDraftRead()"></div>'
+    +'<div class="d-f"><label class="q" for="muOrg">Organismo (opcional)</label><input id="muOrg" class="d-in" maxlength="120" value="'+esc(d.organismo)+'" oninput="_muDraftRead()" placeholder="Ayuntamiento, DGT…"></div></div>'
+    +'<div class="d-f"><label class="q" for="muNotes">Notas (opcional)</label><textarea id="muNotes" class="d-in" rows="2" maxlength="2000" oninput="_muDraftRead()">'+esc(d.notes)+'</textarea></div>'
+    +'<button type="button" class="btn-pri" onclick="_muSave()">'+ico('check')+' Guardar multa</button>'
+    +'<button type="button" class="btn-sec" style="margin-top:8px" onclick="closeSheet()">Cancelar</button></div>';
+}
+function _muDraftRead(){
+  const d=_muDraft;if(!d)return;const g=id=>{const e=document.getElementById(id);return e?e.value:undefined;};
+  const m={vehicleId:'muCar',date:'muDate',time:'muTime',amount:'muAmt',expediente:'muExp',organismo:'muOrg',notes:'muNotes'};
+  Object.keys(m).forEach(k=>{const v=g(m[k]);if(v!==undefined)d[k]=v;});
+}
+function _muDraftCh(){
+  const d=_muDraft;if(!d)return;const antes=d.vehicleId+'|'+d.date+'|'+d.time;
+  _muDraftRead();
+  if(antes!==d.vehicleId+'|'+d.date+'|'+d.time)d.manual=false; // cambió coche, fecha u hora: se vuelve a localizar
+  _muCandsRender();
+}
+function _muPick(bid){const d=_muDraft;if(!d)return;_muDraftRead();d.bookingId=bid;d.manual=true;_muCandsRender();}
+function _muCandsRender(){
+  const box=document.getElementById('muCands'),d=_muDraft;if(!box||!d)return;
+  if(!d.vehicleId||!safeDate(d.date)){box.innerHTML='<p class="d-hint mu-n">Elige el coche y la fecha para buscar qué cliente lo tenía.</p>';return;}
+  const c=_muCandidatos(d.vehicleId,d.date,d.time);
+  if(!d.manual)d.bookingId=_muPre(c,d.time);
+  if(d.bookingId&&!c.some(k=>k.x.b.id===d.bookingId)&&!_muFindBk(d.bookingId))d.bookingId='';
+  let h='<div class="mu-c"><div class="q mu-ct">'+ico('search','14')+' Conductor en esa fecha</div>'+_muArchNota();
+  const extra=d.bookingId&&!c.some(k=>k.x.b.id===d.bookingId)?_muFindBk(d.bookingId):null;
+  if(!c.length&&!extra)h+='<p class="d-hint">No hay ningún alquiler de este coche ese día. Puedes guardar la multa sin conductor vinculado.</p>';
+  else{
+    if(c.length>1&&!d.bookingId)h+='<p class="d-hint">Hay '+c.length+' alquileres ese día: elige cuál corresponde'+(d.time?'':' (indica la hora si la sabes)')+'.</p>';
+    const fila=(k,bid,b,x,p,exact)=>{
+      const on=d.bookingId===bid;
+      return '<button type="button" class="mu-cand'+(on?' on':'')+'" data-bid="'+esc(bid)+'" aria-pressed="'+on+'" onclick="_muPick(\''+escJs(bid)+'\')">'
+        +'<span class="mu-ck">'+(on?ico('check'):'')+'</span><span class="mu-cb"><b>'+esc(b.clientName||'Sin cliente')+'</b>'
+        +'<span class="s">'+esc(fmtDMY(p.sd))+' '+esc(p.st)+' → '+esc(fmtDMY(p.ed))+' '+esc(p.et)+(p.real?' (devolución real)':'')+'</span>'
+        +'<span class="mu-ch">'+_bsEstado(b)+(x&&x.arch?'<span class="chip chip-gray">'+ico('box')+' Archivado '+esc(x.arch)+'</span>':'')+(d.time&&exact?'<span class="chip chip-green">A esa hora</span>':'')+'</span></span></button>';
+    };
+    h+=c.map(k=>fila(k,k.x.b.id,k.x.b,k.x,k.p,k.exact)).join('');
+    if(extra)h+=fila(null,extra.b.id,extra.b,extra,_muPeriodo(extra.b),false);
+  }
+  h+='<button type="button" class="mu-cand none'+(d.bookingId?'':' on')+'" data-bid="" aria-pressed="'+(!d.bookingId)+'" onclick="_muPick(\'\')"><span class="mu-ck">'+(d.bookingId?'':ico('check'))+'</span><span class="mu-cb"><b>Sin conductor vinculado</b></span></button>';
+  box.innerHTML=h+'</div>';
+}
+function _muSave(){
+  const d=_muDraft;if(!d)return;_muDraftRead();
+  if(!d.vehicleId){alert('Elige el coche de la multa.');return;}
+  if(!safeDate(d.date)||safeDate(d.date)!==d.date){alert('Escribe la fecha de la infracción.');return;}
+  const amt=Math.round((Number(String(d.amount).replace(',','.'))||0)*100)/100;
+  if(!(amt>0)){alert('El importe de la multa debe ser mayor que 0.');return;}
+  const v=_muVeh(d.vehicleId),x=_muFindBk(d.bookingId),now=new Date().toISOString();
+  const link={bookingId:x?x.b.id:'',bookingArch:x&&x.arch?String(x.arch):'',clientName:x?String(x.b.clientName||''):''};
+  let f=_muEdit?_muGet(_muEdit):null,aviso='';
+  if(f){
+    if(f.dep&&f.bookingId!==link.bookingId){f.dep=null;aviso=' El alquiler vinculado ha cambiado: la marca de descuento de la fianza se ha quitado (la fianza del alquiler anterior no cambia).';}
+    Object.assign(f,{vehicleId:d.vehicleId,plate:v?String(v.plate||''):f.plate,date:d.date,time:/^\d{2}:\d{2}$/.test(d.time)?d.time:'',amount:amt,
+      expediente:String(d.expediente||'').trim(),organismo:String(d.organismo||'').trim(),notes:String(d.notes||'').trim(),updatedAt:now},link);
+  }else{
+    f=Object.assign({id:'mu_'+uid(),vehicleId:d.vehicleId,plate:v?String(v.plate||''):'',date:d.date,time:/^\d{2}:\d{2}$/.test(d.time)?d.time:'',amount:amt,
+      expediente:String(d.expediente||'').trim(),organismo:String(d.organismo||'').trim(),notes:String(d.notes||'').trim(),status:'pendiente',dep:null,createdAt:now,updatedAt:now},link);
+    FN.push(f);
+  }
+  save();closeSheet();_muRefresh();
+  _saveToast((f&&_muEdit?'Multa actualizada.':'Multa guardada.')+aviso,'ok');
+  _muEdit=null;_muDraft=null;
+}
+
+// ── Detalle ──
+function _muOpen(id){const f=_muGet(id);if(!f)return;openSheet(_muDetHtml(f));}
+function _muRef(f){return 'Multa del '+fmtDMY(f.date)+(f.time?' '+f.time:'')+(f.expediente?' · exp. '+f.expediente:'')+' ('+fmtF(f.amount)+')';}
+function _muFzEstado(b){
+  const fz=Math.max(0,Number(b&&b.fianza)||0);if(!(fz>0))return {fz:0,st:'',ret:0,disp:0};
+  const st=_fianzaStatus(b),r2=x=>Math.round(x*100)/100;
+  const ret=st==='retained'?fz:st==='partial'?r2(Math.min(fz,Math.max(0,Number(b.fianzaRetainedAmount)||0))):0;
+  return {fz:fz,st:st,ret:ret,disp:st==='returned'?0:r2(Math.max(0,fz-ret))};
+}
+// ¿Se puede descontar de la fianza? Devuelve {ok, motivo, importe}
+function _muDepCheck(f){
+  if(f.dep)return {ok:false,motivo:'Esta multa ya se descontó de la fianza ('+fmtF(f.dep.amount)+').'};
+  if(!f.bookingId)return {ok:false,motivo:'La multa no tiene alquiler vinculado.'};
+  const x=_muFindBk(f.bookingId);
+  if(!x)return {ok:false,motivo:'No se encuentra el alquiler vinculado'+(f.bookingArch?' (archivado '+f.bookingArch+')':'')+'.'};
+  if(x.orph||!_muVeh(x.v&&x.v.id))return {ok:false,motivo:'El coche de ese alquiler ya no está en la flota: no se puede tocar su fianza.'};
+  if(x.arch||_ARCH.b.has(x.b.id))return {ok:false,motivo:'El alquiler está en el historial archivado ('+(x.arch||_ARCH.b.get(x.b.id))+'), que es solo de lectura: no se puede descontar de su fianza.'};
+  const e=_muFzEstado(x.b);
+  if(!(e.fz>0))return {ok:false,motivo:'Ese alquiler no tiene fianza.'};
+  if(e.st==='returned')return {ok:false,motivo:'La fianza de ese alquiler ya se devolvió al cliente.'};
+  if(!(e.disp>0))return {ok:false,motivo:'La fianza de ese alquiler ya está retenida entera: no queda fianza disponible.'};
+  return {ok:true,motivo:'',importe:Math.min(f.amount,e.disp),e:e,x:x};
+}
+function _muDetHtml(f){
+  const x=_muFindBk(f.bookingId),id=escJs(f.id);
+  const fila=(k,v)=>v?'<div class="mu-kv"><span class="q">'+esc(k)+'</span><b>'+esc(v)+'</b></div>':'';
+  let h='<div class="stitle">Multa</div><div class="mu-det" data-fid="'+esc(f.id)+'">'
+    +'<div class="mu-dh"><b class="mu-imp">'+fmtF(f.amount)+'</b>'+_muChip(f.status)+'</div>'
+    +fila('Coche',_muVehTxt(f))+fila('Infracción',fmtDMY(f.date)+(f.time?' · '+f.time:''))+fila('Expediente',f.expediente)+fila('Organismo',f.organismo)+fila('Notas',f.notes);
+  if(f.bookingId){
+    h+='<div class="mu-kv"><span class="q">Conductor</span><b>'+esc(x?(x.b.clientName||'Sin cliente'):(f.clientName||'—'))+'</b></div>';
+    if(x){const p=_muPeriodo(x.b);h+=fila('Alquiler',fmtDMY(p.sd)+' '+p.st+' → '+fmtDMY(p.ed)+' '+p.et)+(x.arch?'<p class="d-hint">'+ico('box','14')+' Alquiler del historial archivado '+esc(x.arch)+'</p>':'');}
+    else h+='<p class="d-hint err">No se encuentra el alquiler vinculado'+(f.bookingArch?' (archivado '+esc(f.bookingArch)+')':'')+'.</p>';
+  }else h+='<div class="mu-kv"><span class="q">Conductor</span><b>Sin conductor vinculado</b></div>';
+  h+='<div class="q mu-ct">Estado</div><div class="mu-sts" role="group" aria-label="Estado de la multa">'
+    +MU_ESTADOS.map(s=>'<button type="button" class="mu-pill" aria-pressed="'+(f.status===s)+'" onclick="_muSetEstado(\''+id+'\',\''+s+'\')">'+MU_LBL[s]+'</button>').join('')+'</div>';
+  if(f.bookingId){
+    h+='<div class="q mu-ct">Identificación del conductor</div><div class="mu-acts">'
+      +'<button type="button" class="btn-sec" onclick="_muCopiar(\''+id+'\')">'+ico('clipboard')+' Copiar datos</button>'
+      +'<button type="button" class="btn-sec" onclick="dlMultaIdentPDF(\''+id+'\')">'+ico('download')+' PDF de identificación</button></div>'
+      +'<textarea id="muTxt" class="d-in mu-txt" readonly hidden aria-label="Datos de identificación del conductor"></textarea>';
+  }
+  h+='<div class="q mu-ct">Fianza</div>';
+  if(f.dep){
+    h+='<p class="d-hint mu-ok">'+ico('lock','14')+' Descontada de la fianza: '+fmtF(f.dep.amount)+(f.dep.at?' · '+esc(fmtDMY(f.dep.at)):'')+'.</p>'
+      +'<button type="button" class="btn-sec" onclick="_muDeshacerFianza(\''+id+'\')">'+ico('undo')+' Deshacer el descuento</button>';
+  }else{
+    const c=_muDepCheck(f);
+    if(c.ok){
+      const gest=c.x.v&&c.x.v.vtype==='managed'&&c.x.v.ownerId;
+      h+='<p class="d-hint">Fianza '+fmtF(c.e.fz)+' · disponible '+fmtF(c.e.disp)+'. Se retendrá '+fmtF(c.importe)+' de la fianza del cliente.'
+        +(c.importe<f.amount?' La fianza disponible no cubre toda la multa.':'')
+        +(gest?' Coche en gestión: la multa la paga el cliente con su fianza; no se descuenta al propietario.':'')+'</p>'
+        +'<button type="button" class="btn-sec" onclick="_muDescontarFianza(\''+id+'\')">'+ico('lock')+' Descontar '+fmtF(c.importe)+' de la fianza</button>';
+    }else h+='<p class="d-hint">'+esc(c.motivo)+'</p>';
+  }
+  h+='<div class="mu-acts mu-fin"><button type="button" class="btn-sec" onclick="_muOpenForm(\''+id+'\')">'+ico('edit')+' Editar</button>'
+    +'<button type="button" class="btn-dang" onclick="_muDelete(\''+id+'\')">'+ico('trash')+' Eliminar</button></div></div>';
+  return h;
+}
+function _muSetEstado(id,st){
+  const f=_muGet(id);if(!f||!MU_ESTADOS.includes(st)||f.status===st)return;
+  f.status=st;f.updatedAt=new Date().toISOString();save();
+  const sc=document.getElementById('SC');if(sc&&sc.querySelector('.mu-det'))openSheet(_muDetHtml(f));
+  _muRefresh();
+}
+function _muDelete(id){
+  const f=_muGet(id);if(!f)return;
+  if(!confirm('¿Eliminar esta multa ('+_muRef(f)+')?'+(f.dep?'\n\nSe descontó de la fianza del alquiler. La fianza no cambia: si hay que devolverla, hazlo desde la ficha del alquiler.':'')))return;
+  FN=FN.filter(x=>x!==f);save();closeSheet();_muRefresh();_saveToast('Multa eliminada.','ok');
+}
+
+// ── Descuento de la fianza ──
+function _muDescontarFianza(id){
+  const f=_muGet(id);if(!f)return;
+  const c=_muDepCheck(f);
+  if(!c.ok){alert(c.motivo);openSheet(_muDetHtml(f));return;}
+  const b=c.x.b,e=c.e,r2=x=>Math.round(x*100)/100,imp=r2(c.importe),nuevo=r2(e.ret+imp);
+  const st=nuevo>=e.fz-0.004?'retained':'partial';
+  const ref=_muRef(f),motivo=(b.fianzaRetainedReason?String(b.fianzaRetainedReason)+' · ':'')+ref+' descontada de la fianza';
+  if(!confirm('¿Descontar '+fmtF(imp)+' de la fianza de '+(b.clientName||'este alquiler')+'?\n\n'+ref+'\nLa fianza quedará '+(st==='retained'?'retenida entera':'retenida en parte')+' ('+fmtF(Math.min(nuevo,e.fz))+' de '+fmtF(e.fz)+').'))return;
+  const pl=_fzCambio(b,st,Math.min(nuevo,e.fz),false);
+  if(pl.rec!=null&&!_bkSetRec(b.id,pl.rec))return;
+  b.fianzaStatus=st;b.fianzaRetainedAmount=Math.min(nuevo,e.fz);b.fianzaRetainedReason=motivo.slice(0,300);
+  if(!b.fianzaReturnedAt)b.fianzaReturnedAt=new Date().toISOString();
+  _fzRetSync(b,'',pl.cc);
+  {const cb=_bkCobro(b);if(cb.rec>0){b.cobrado=cb.falta===0;b.paid=b.cobrado;}}
+  f.dep={amount:imp,at:todayStr(),prevRet:e.ret,prevSt:e.st||'pending'};f.updatedAt=new Date().toISOString();
+  save();_muRefresh();openSheet(_muDetHtml(f));_saveToast('Multa descontada de la fianza: '+fmtF(imp)+'.','ok');
+}
+function _muDeshacerFianza(id){
+  const f=_muGet(id);if(!f||!f.dep)return;
+  const x=_muFindBk(f.bookingId);
+  if(!x||x.arch||_ARCH.b.has(f.bookingId)){alert('El alquiler vinculado no está disponible para cambiar su fianza (archivado o no encontrado). Se quita solo la marca de la multa.');f.dep=null;save();openSheet(_muDetHtml(f));_muRefresh();return;}
+  const b=x.b,e=_muFzEstado(b),r2=v=>Math.round(v*100)/100;
+  if(!confirm('¿Deshacer el descuento de '+fmtF(f.dep.amount)+' de la fianza?\n\nLo retenido de la fianza bajará en ese importe.'))return;
+  if(e.st==='retained'||e.st==='partial'){
+    const nuevo=r2(Math.max(0,e.ret-f.dep.amount));
+    const st=nuevo>0?'partial':'pending';
+    const pl=_fzCambio(b,st,nuevo,false);
+    if(pl.rec!=null&&!_bkSetRec(b.id,pl.rec))return;
+    b.fianzaStatus=st;
+    if(st==='partial'){b.fianzaRetainedAmount=nuevo;}else{delete b.fianzaRetainedAmount;delete b.fianzaReturnedAt;}
+    if(typeof b.fianzaRetainedReason==='string'){const r=b.fianzaRetainedReason.split(' · ').filter(s=>!s.includes(_muRef(f)+' descontada de la fianza')).join(' · ');if(st==='pending')delete b.fianzaRetainedReason;else b.fianzaRetainedReason=r;}
+    _fzRetSync(b,'',pl.cc);
+    {const cb=_bkCobro(b);if(cb.rec>0){b.cobrado=cb.falta===0;b.paid=b.cobrado;}}
+  }
+  f.dep=null;f.updatedAt=new Date().toISOString();
+  save();_muRefresh();openSheet(_muDetHtml(f));_saveToast('Descuento de la fianza deshecho.','ok');
+}
+
+// ── Identificación del conductor ──
+function _muDatos(f){
+  const x=_muFindBk(f.bookingId),b=x?x.b:null,v=(x&&x.v)||_muVeh(f.vehicleId)||{};
+  let cl=null;if(b){try{cl=_clFind({name:b.clientName,dni:b.clientDni,phone:b.clientPhone},b.id);}catch(e){cl=null;}}
+  const g=(a,k)=>a&&typeof a[k]==='string'?a[k].trim():'';
+  const p=b?_muPeriodo(b):null;
+  return {f:f,b:b,x:x,
+    nombre:b?(g(b,'clientName')||g(cl,'name')):'',
+    dni:g(b,'clientDni')||g(cl,'dni'),
+    carnet:g(b,'clientLicense')||g(cl,'license'),
+    direccion:g(b,'clientAddress')||g(cl,'address'),
+    telefono:g(b,'clientPhone')||g(cl,'phone'),
+    email:g(b,'clientEmail')||g(cl,'email'),
+    extra:b&&b.hasExtraDriver&&g(b,'extraDriverName')?{nombre:g(b,'extraDriverName'),dni:g(b,'extraDriverDni'),carnet:g(b,'extraDriverLicense')}:null,
+    matricula:String(v.plate||f.plate||''),
+    coche:[v.make,v.model||v.name].filter(Boolean).join(' ')||String(v.name||''),
+    periodo:p};
+}
+function _muTexto(f){
+  const D=_muDatos(f),L=[];
+  L.push('IDENTIFICACIÓN DEL CONDUCTOR');
+  L.push('');
+  L.push('INFRACCIÓN');
+  L.push('Fecha: '+fmtDMY(f.date)+(f.time?'  Hora: '+f.time:''));
+  if(f.expediente)L.push('Expediente: '+f.expediente);
+  if(f.organismo)L.push('Organismo: '+f.organismo);
+  L.push('Vehículo: '+(D.matricula||'—')+(D.coche?' · '+D.coche:''));
+  L.push('');
+  L.push('CONDUCTOR');
+  if(!D.b)L.push('Sin conductor vinculado.');
+  else{
+    L.push('Nombre y apellidos: '+(D.nombre||'—'));
+    L.push('DNI/NIE: '+(D.dni||'—'));
+    if(D.carnet)L.push('Nº permiso de conducir: '+D.carnet);
+    if(D.direccion)L.push('Domicilio: '+D.direccion);
+    if(D.telefono)L.push('Teléfono: '+D.telefono);
+    if(D.email)L.push('Email: '+D.email);
+    if(D.extra)L.push('Conductor adicional: '+D.extra.nombre+(D.extra.dni?' · DNI/NIE '+D.extra.dni:'')+(D.extra.carnet?' · permiso '+D.extra.carnet:''));
+    L.push('');
+    L.push('PERIODO DEL ALQUILER');
+    const p=D.periodo;L.push('Desde: '+fmtDMY(p.sd)+' '+p.st);
+    L.push('Hasta: '+fmtDMY(p.ed)+' '+p.et+(p.real?' (devolución real)':''));
+  }
+  return L.join('\n');
+}
+async function _muCopiar(id){
+  const f=_muGet(id);if(!f)return;
+  const t=_muTexto(f);let ok=false;
+  try{if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(t);ok=true;}}catch(e){ok=false;}
+  const ta=document.getElementById('muTxt');
+  if(!ok&&ta){
+    try{ta.hidden=false;ta.value=t;ta.focus();ta.select();ta.setSelectionRange(0,t.length);ok=!!document.execCommand('copy');}catch(e){ok=false;}
+  }
+  if(ok){if(ta)ta.hidden=true;_saveToast('Datos del conductor copiados.','ok');}
+  else if(ta){ta.hidden=false;ta.value=t;try{ta.focus();ta.select();}catch(e){}_saveToast('No se ha podido copiar solo: mantén pulsado el texto y elige «Copiar».','w');}
+  else{prompt('Copia estos datos:',t);}
+}

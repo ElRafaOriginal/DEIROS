@@ -106,6 +106,7 @@ function _backupObject(){
     recurring:JSON.parse(JSON.stringify(RR||[])),
     quotes:JSON.parse(JSON.stringify(QT||[])),
     settings:_ajNorm(AJ), // #139 ajustes sincronizados (enlace de reseñas)
+    fines:JSON.parse(JSON.stringify(FN||[])), // PR 9: multas (campo opcional al importar; las copias antiguas no lo traen)
     company:(function(){const c=Object.assign({},getCompanyData()||{});delete c._coUid;delete c.updatedAt;delete c.fieldsAt;return c;})(),
     photos
   };
@@ -171,6 +172,24 @@ function _checkVehicle(v,label){
   if('calendar' in v&&v.calendar!=null&&!_isPlainObject(v.calendar))return '«'+label+' · calendar» tiene que ser un objeto.';
   return '';
 }
+function _checkFine(f,label){
+  if(!_isPlainObject(f))return '«'+label+'» tiene que ser un objeto.';
+  let err=_expectStr(f,'id',label+' · id')||_expectStr(f,'vehicleId',label+' · coche')||_expectStr(f,'plate',label+' · matrícula')||_expectDate(f,'date',label+' · fecha')||_expectStr(f,'time',label+' · hora')
+    ||_expectNum(f,'amount',label+' · importe')||_expectStr(f,'expediente',label+' · expediente')||_expectStr(f,'organismo',label+' · organismo')||_expectStr(f,'notes',label+' · notas')||_expectStr(f,'status',label+' · estado')
+    ||_expectStr(f,'bookingId',label+' · alquiler')||_expectStr(f,'bookingArch',label+' · año archivado')||_expectStr(f,'clientName',label+' · cliente');
+  if(err)return err;
+  if(!f.id)return '«'+label+' · id» no puede estar vacío.';
+  if(!f.date)return '«'+label+' · fecha» no puede estar vacía.';
+  if(f.time!=null&&f.time!==''&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(f.time))return '«'+label+' · hora» tiene que ser una hora HH:MM.';
+  if(f.amount!=null&&f.amount!==''&&f.amount<0)return '«'+label+' · importe» no puede ser negativo.';
+  if(f.status!=null&&f.status!==''&&!MU_ESTADOS.includes(f.status))return '«'+label+' · estado» tiene que ser pendiente, identificado o cerrada.';
+  if('dep' in f&&f.dep!=null){
+    if(!_isPlainObject(f.dep))return '«'+label+' · descuento de la fianza» tiene que ser un objeto.';
+    err=_expectNum(f.dep,'amount',label+' · descuento de la fianza')||_expectStr(f.dep,'at',label+' · fecha del descuento');if(err)return err;
+    if(!(f.dep.amount>0))return '«'+label+' · descuento de la fianza» tiene que ser mayor que 0.';
+  }
+  return '';
+}
 function _validateBackup(data){
   if(!_isPlainObject(data))return 'El fichero no es un objeto JSON.';
   if('version' in data&&data.version!=null&&typeof data.version!=='number')return '«version» tiene que ser un número.';
@@ -184,6 +203,7 @@ function _validateBackup(data){
     if(err)return err;
   }
   if('fotosActas' in data&&data.fotosActas!=null&&!Array.isArray(data.fotosActas))return '«fotosActas» tiene que ser una lista.';
+  if('fines' in data&&data.fines!=null){err=_listError(data.fines,'fines');if(err)return err;for(let i=0;i<data.fines.length;i++){err=_checkFine(data.fines[i],'fines nº '+(i+1));if(err)return err;}} // PR 9: copias antiguas sin «fines»: válidas
   if('settings' in data&&data.settings!=null){if(!_isPlainObject(data.settings))return '«settings» tiene que ser un objeto.';err=_expectStr(data.settings,'resenasUrl','settings · enlace de reseñas');if(err)return err;} // #139 copias antiguas sin él: válidas
   if(Array.isArray(data.bizFinances)){
     for(let i=0;i<data.bizFinances.length;i++){err=_checkEntry(data.bizFinances[i],'bizFinances nº '+(i+1));if(err)return err;}
@@ -352,6 +372,7 @@ function importData(event){
         OW=data.owners;CL=data.clients;RR=data.recurring;QT=data.quotes;
         if(_isPlainObject(data.company))saveCompanyData(data.company,{replace:true});
         if(_isPlainObject(data.settings))AJ=_ajNorm(Object.assign(_ajNorm(AJ),data.settings)); // #139 sin «settings» (copia antigua): se conservan los actuales
+        if(Array.isArray(data.fines))FN=_muNorm(data.fines); // PR 9: sin «fines» (copia antigua) se conservan las multas actuales
         if(_isPlainObject(data.photos)){
           const skipped=_replacePhotos(data.photos);
           if(skipped)alert('Algunas fotos no cabían en este navegador y no se han restaurado.');
