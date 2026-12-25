@@ -3204,3 +3204,141 @@ async function generateQuotePDF(id){
 
   _savePDF(doc,_pdfName('Presupuesto',[_pdfMat(v&&v.plate),q.clientName,_qtHoyMadrid(),q.num]));
 }
+// ═══════════════════════════════════════════════════════════ PR 8: resumen trimestral de IVA para la gestoría (PDF y Excel)
+// Usa _ivaTriCalc (js/datos_clientes.js), con las mismas reglas que la tarjeta «IVA» de Negocio. No cambia datos ni los informes mensuales.
+function _ivaTriNombre(T,ext){return 'DEIROS_IVA_'+T.q+'T_'+T.y+'.'+ext;}
+function _ivaTriEmpresa(){const co=getCompanyData()||{};return [['Empresa',co.nombre||''],['NIF/CIF',co.nif||''],['Dirección',[co.direccion,co.ciudad&&!(co.direccion||'').includes(co.ciudad)?co.ciudad:''].filter(Boolean).join(', ')],
+  ['Teléfono',co.telefono||''],['Email',co.email||'']].filter(x=>x[1]);}
+function _ivaTriNotas(T){
+  const n=['Los precios llevan el IVA incluido: IVA = cobrado con IVA × '+IVA_PCT+'/'+(100+IVA_PCT)+'. Base imponible = cobrado con IVA − IVA.',
+    'Llevan IVA: '+_ivaLabels()+'. No llevan IVA: efectivo, plataforma y cobros sin método indicado. Solo cuenta lo cobrado.',
+    'Las fianzas, también las retenidas, no llevan IVA y no se incluyen. Un alquiler cancelado solo cuenta si se cobró la penalización.',
+    'Pago dividido: cada línea cuenta con su propio método. Lo cobrado se reparte entre el alquiler, sus ampliaciones, extras y otros cargos en proporción a su importe.',
+    IVA_GESTION==='alquiler'?'Coches en gestión: el IVA se calcula sobre el alquiler completo cobrado al cliente, en proporción a la parte pagada con métodos que llevan IVA.':'Coches en gestión: el IVA se calcula solo sobre la parte que es comisión del negocio.',
+    'Cada mes se redondea al céntimo como la tarjeta «IVA» de Negocio; el total del trimestre es la suma de los 3 meses. En el detalle, cada fila se redondea por separado.'];
+  if(T.archivoMal)n.push('Aviso: no se ha podido cargar el historial archivado; el resumen de años archivados puede salir incompleto.');
+  return n;
+}
+async function dlIvaTrimestrePDF(){
+  const c=_ivaTriCur();
+  try{await _libNeed('jspdf');}catch(e){return;}
+  try{
+  const T=_ivaTriCalc(c.y,c.q);
+  const doc=_pdfSetup();
+  const W=doc.internal.pageSize.getWidth(),mg=PDFS.MG,cW=W-2*mg,BOT=PDFS.BOT-6;
+  const fE=n=>new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR',minimumFractionDigits:2,maximumFractionDigits:2}).format(n||0);
+  const newPage=()=>{doc.addPage();return PDFS.TOP;};
+  const need=(y,h)=>y+h>BOT?newPage():y;
+  let y=PDFS.TOP+2;
+  y=_pdfHeader(doc,W,mg,cW,'Resumen trimestral de IVA — '+T.etiqueta,T.rango.charAt(0).toUpperCase()+T.rango.slice(1)+' de '+T.y,'Para la gestoría · IVA incluido del '+IVA_PCT+' %',new Date().toLocaleDateString('es-ES'));
+  // Datos de empresa
+  const emp=_ivaTriEmpresa();
+  if(emp.length){
+    y=_pdfSection(doc,mg,cW,y,'DATOS DE LA EMPRESA',...PDFS.P);
+    emp.forEach(([k,v])=>{
+      doc.setFontSize(7);doc.setFont('jbm','normal');doc.setTextColor(...PDFS.T2);doc.text(k.toUpperCase(),mg,y+3.5);
+      doc.setFontSize(8.5);doc.setFont('helvetica','normal');doc.setTextColor(...PDFS.T);
+      const ls=doc.splitTextToSize(String(v),cW-34);doc.text(ls,mg+34,y+3.5);y+=Math.max(5,ls.length*4+1);
+    });
+    y+=4;
+  }
+  // Resumen por meses
+  y=_pdfSection(doc,mg,cW,y,'RESUMEN DEL TRIMESTRE',...PDFS.P);
+  const cols=[['MES',mg+2,'left'],['COBRADO CON IVA',mg+78,'right'],['BASE IMPONIBLE',mg+112,'right'],['IVA '+IVA_PCT+' % A DECLARAR',mg+148,'right'],['COBRADO SIN IVA',mg+cW-2,'right']];
+  const fila=(f,bold)=>{
+    doc.setFontSize(8);doc.setFont('helvetica',bold?'bold':'normal');doc.setTextColor(...PDFS.T);
+    doc.text(f[0],cols[0][1],y+4);
+    doc.setFont('jbm',bold?'bold':'normal');
+    for(let i=1;i<5;i++){doc.setTextColor(...(i===3?PDFS.P:PDFS.T));doc.text(f[i],cols[i][1],y+4,{align:'right'});}
+    doc.setFont('helvetica','normal');
+  };
+  y=_pdfTh(doc,y,cols);
+  T.meses.forEach(f=>{
+    fila([f.nombre,fE(f.con),fE(f.base),fE(f.iva),fE(f.sin)],false);
+    doc.setDrawColor(...PDFS.LN);doc.setLineWidth(0.15);doc.line(mg,y+6.5,mg+cW,y+6.5);y+=7;
+  });
+  y+=1;
+  doc.setDrawColor(...PDFS.K);doc.setLineWidth(0.5);doc.line(mg,y,mg+cW,y);doc.setLineWidth(0.2);doc.line(mg,y+0.9,mg+cW,y+0.9);y+=1.5;
+  fila(['Total trimestre',fE(T.total.con),fE(T.total.base),fE(T.total.iva),fE(T.total.sin)],true);
+  y+=10;
+  if(!T.n){doc.setFontSize(8);doc.setFont('helvetica','italic');doc.setTextColor(...PDFS.T2);doc.text('Sin cobros en este trimestre.',mg+2,y);doc.setFont('helvetica','normal');y+=7;}
+  // Desglose por método
+  y=need(y,16+7*7);
+  y=_pdfSection(doc,mg,cW,y,'DESGLOSE POR MÉTODO DE PAGO',...PDFS.P);
+  const mc=[['MÉTODO',mg+2,'left'],['¿LLEVA IVA?',mg+70,'left']].concat(T.meses.map((f,i)=>[f.nombre.slice(0,3).toUpperCase(),mg+112+i*22,'right'])).concat([['TRIMESTRE',mg+cW-2,'right']]);
+  y=_pdfTh(doc,y,mc);
+  T.metodos.forEach(m=>{
+    doc.setFontSize(8);doc.setFont('helvetica','normal');doc.setTextColor(...PDFS.T);doc.text(m.nombre,mc[0][1],y+4);
+    doc.setTextColor(...(m.iva?PDFS.P:PDFS.T2));doc.text(m.iva?'Sí':'No',mc[1][1],y+4);
+    doc.setFont('jbm','normal');doc.setTextColor(...PDFS.T);
+    m.meses.forEach((v,i)=>doc.text(fE(v),mc[2+i][1],y+4,{align:'right'}));
+    doc.setFont('jbm','bold');doc.text(fE(m.importe),mc[5][1],y+4,{align:'right'});
+    doc.setDrawColor(...PDFS.LN);doc.setLineWidth(0.15);doc.line(mg,y+6.5,mg+cW,y+6.5);y+=7;
+  });
+  y+=1;doc.setDrawColor(...PDFS.K);doc.setLineWidth(0.5);doc.line(mg,y,mg+cW,y);doc.setLineWidth(0.2);doc.line(mg,y+0.9,mg+cW,y+0.9);y+=1.5;
+  doc.setFontSize(8);doc.setFont('helvetica','bold');doc.setTextColor(...PDFS.T);doc.text('Total cobrado',mc[0][1],y+4);
+  doc.setFont('jbm','bold');doc.text(fE(T.total.con+T.total.sin),mc[5][1],y+4,{align:'right'});
+  doc.setFont('helvetica','normal');y+=11;
+  // Detalle (resumido): una línea por concepto cobrado
+  if(T.n){
+    y=need(y,24);
+    y=_pdfSection(doc,mg,cW,y,'DETALLE DE COBROS ('+T.n+')',...PDFS.P);
+    const dc=[['MES',mg+2,'left'],['CLIENTE',mg+14,'left'],['MATRÍCULA',mg+50,'left'],['CONCEPTO',mg+69,'left'],['MÉTODO(S)',mg+99,'left'],['CON IVA',mg+140,'right'],['IVA',mg+158,'right'],['SIN IVA',mg+cW-2,'right']];
+    y=_pdfTh(doc,y,dc);
+    T.detalle.forEach(d=>{
+      doc.setFontSize(7);doc.setFont('helvetica','normal');
+      const cli=doc.splitTextToSize(d.cliente||'—',34).slice(0,2),con=doc.splitTextToSize(d.concepto+(d.gestion?' (gestión)':''),28).slice(0,2),met=doc.splitTextToSize(d.metodos,24).slice(0,3);
+      const nl=Math.max(cli.length,con.length,met.length),h=Math.max(6,nl*3.4+2.6);
+      if(y+h>BOT){y=newPage();y=_pdfTh(doc,y,dc);}
+      doc.setTextColor(...PDFS.T2);doc.text(d.mesNombre.slice(0,3),dc[0][1],y+4);
+      doc.setTextColor(...PDFS.T);doc.text(cli,dc[1][1],y+4);doc.text(_pdfFit(doc,d.matricula||'—',18),dc[2][1],y+4);doc.text(con,dc[3][1],y+4);
+      doc.setTextColor(...PDFS.T2);doc.text(met,dc[4][1],y+4);
+      doc.setFont('jbm','normal');doc.setTextColor(...PDFS.T);
+      doc.text(fE(d.con),dc[5][1],y+4,{align:'right'});doc.text(fE(d.iva),dc[6][1],y+4,{align:'right'});doc.text(fE(d.sin),dc[7][1],y+4,{align:'right'});
+      doc.setFont('helvetica','normal');
+      doc.setDrawColor(...PDFS.LN);doc.setLineWidth(0.15);doc.line(mg,y+h-0.8,mg+cW,y+h-0.8);y+=h;
+    });
+    y+=6;
+  }
+  // Notas
+  y=need(y,14+T.archivoMal*8+6*8);
+  y=_pdfSection(doc,mg,cW,y,'REGLAS APLICADAS',...PDFS.P);
+  doc.setFontSize(7.5);doc.setFont('helvetica','normal');doc.setTextColor(...PDFS.T2);
+  _ivaTriNotas(T).forEach(t=>{const ls=doc.splitTextToSize('· '+t,cW-2);y=need(y,ls.length*3.6+1);doc.text(ls,mg+1,y+3);y+=ls.length*3.6+1.2;});
+  _pdfBrand(doc,'RESUMEN TRIMESTRAL DE IVA',[T.etiqueta+' · '+T.rango,'IVA a declarar '+fE(T.total.iva)]);
+  _savePDF(doc,_ivaTriNombre(T,'pdf'));
+  }catch(e){alert('Error al generar el resumen trimestral de IVA:\n'+e.message);}
+}
+async function dlIvaTrimestreExcel(){
+  const c=_ivaTriCur();
+  try{await _libNeed('xlsx');}catch(e){return;}
+  try{
+  const T=_ivaTriCalc(c.y,c.q),wb=XLSX.utils.book_new();
+  const R=[
+    ['RESUMEN TRIMESTRAL DE IVA — DEIROS',''],
+    ['Trimestre',T.etiqueta+' ('+T.rango+')'],
+    ['Exportado',new Date().toLocaleDateString('es-ES')],
+  ];
+  _ivaTriEmpresa().forEach(x=>R.push(x));
+  R.push([''],['Mes','Cobrado con IVA (€)','Base imponible (€)','IVA '+IVA_PCT+' % a declarar (€)','Cobrado sin IVA (€)']);
+  T.meses.forEach(f=>R.push([f.nombre+' '+T.y,f.con,f.base,f.iva,f.sin]));
+  R.push(['Total trimestre',T.total.con,T.total.base,T.total.iva,T.total.sin]);
+  if(!T.n)R.push(['Sin cobros en este trimestre']);
+  R.push([''],['DESGLOSE POR MÉTODO DE PAGO'],['Método','¿Lleva IVA?'].concat(T.meses.map(f=>f.nombre+' (€)')).concat(['Trimestre (€)']));
+  T.metodos.forEach(m=>R.push([m.nombre,m.iva?'Sí':'No'].concat(m.meses).concat([m.importe])));
+  R.push(['Total cobrado',''].concat(T.meses.map(f=>Math.round((f.con+f.sin)*100)/100)).concat([Math.round((T.total.con+T.total.sin)*100)/100]));
+  R.push(['']);
+  _ivaTriNotas(T).forEach(t=>R.push([t]));
+  const ws0=XLSX.utils.aoa_to_sheet(R);
+  ws0['!cols']=[{wch:34},{wch:20},{wch:20},{wch:24},{wch:20},{wch:16}];
+  XLSX.utils.book_append_sheet(wb,ws0,'Resumen');
+  const D=[['Mes','Fecha','Cliente','Vehículo','Matrícula','Concepto','En gestión','Método(s) de pago','Cobrado con IVA (€)','Base imponible (€)','IVA '+IVA_PCT+' % (€)','Cobrado sin IVA (€)']];
+  T.detalle.forEach(d=>D.push([d.mesNombre+' '+T.y,d.fecha?fmtDMY(d.fecha):'',d.cliente,d.coche,d.matricula,d.concepto,d.gestion?'Sí':'No',d.metodos,d.con,d.base,d.iva,d.sin]));
+  if(!T.n)D.push(['Sin cobros en este trimestre']);
+  D.push(['Total trimestre (como Negocio)','','','','','','','',T.total.con,T.total.base,T.total.iva,T.total.sin]);
+  const ws1=XLSX.utils.aoa_to_sheet(D);
+  ws1['!cols']=[{wch:16},{wch:11},{wch:28},{wch:16},{wch:11},{wch:28},{wch:11},{wch:34},{wch:18},{wch:18},{wch:14},{wch:18}];
+  XLSX.utils.book_append_sheet(wb,ws1,'Detalle');
+  XLSX.writeFile(wb,_ivaTriNombre(T,'xlsx'));
+  }catch(e){alert('Error al generar el Excel trimestral de IVA:\n'+e.message);}
+}

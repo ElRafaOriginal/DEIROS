@@ -2485,34 +2485,37 @@ function _ivaPartsOk(a){
 function _ivaLines(o){const pp=_ivaPartsOk(o&&o.payParts);return pp||[{m:_ivaPayOk(o&&o.payMethod),a:1}];}
 // Partes cobradas de un alquiler: [{m:'AAAA-MM', amt:importe cobrado de ese concepto en ese mes, pay:método}]. Un concepto con pago dividido da una parte por línea:
 // cobrado atribuido al concepto × (importe de la línea ÷ suma de las líneas); el IVA de la línea es de esa parte, solo si su método lleva IVA.
+let _IVA_TRI_TAG=false; // PR 8: solo mientras calcula el resumen trimestral, cada parte lleva además k (concepto) y f (fecha); la tarjeta mensual no cambia
 function _ivaBkParts(v,b){
   const out=[];if(!b)return out;
   const cb=_bkCobro(b),f=cb.alq>0?Math.min(1,cb.cub/cb.alq):0;
   if(!(f>0))return out;
   const fin=Array.isArray(b.finance)?b.finance.filter(Boolean):[];
   // #218 cobros sueltos: los cobros con forma y fecha van con su forma al mes de su fecha (W.p); lo demás (W.r) se reparte como siempre. Sin lista: W.r = 1
-  const W=_cbIvaW(b,cb.cub),fr=f*W.r,_cbEnd=()=>{W.p.forEach(x=>out.push({m:x.mes,amt:x.u,pay:x.m}));return out;};
+  const W=_cbIvaW(b,cb.cub),fr=f*W.r,_cbEnd=()=>{W.p.forEach(x=>out.push(_tg({m:x.mes,amt:x.u,pay:x.m},'Cobro suelto','')));return out;};
+  const _tg=(x,k,date)=>{if(_IVA_TRI_TAG){x.k=k;x.f=String(date||'').slice(0,10);}return x;}; // PR 8
+  let _k='Alquiler';
   const push=(date,amt,o)=>{const m=String(date||'').slice(0,7),a=Number(amt)||0;if(!(/^\d{4}-\d{2}$/.test(m)&&a>0&&fr>0))return;
-    const L=_ivaLines(o),t=L.reduce((s,x)=>s+x.a,0);L.forEach(x=>{if(x.a>0)out.push({m:m,amt:a*fr*x.a/t,pay:x.m});});};
-  if(b.cancelled){fin.filter(x=>x._cancellation&&x.type==='income').forEach(x=>push(x.date||b.startDate,x.amount,b));return _cbEnd();}
+    const L=_ivaLines(o),t=L.reduce((s,x)=>s+x.a,0);L.forEach(x=>{if(x.a>0)out.push(_tg({m:m,amt:a*fr*x.a/t,pay:x.m},_k,date));});};
+  if(b.cancelled){_k='Penalización por cancelación';fin.filter(x=>x._cancellation&&x.type==='income').forEach(x=>push(x.date||b.startDate,x.amount,b));return _cbEnd();}
   const isAmp=x=>String(x.concept||'').startsWith('Ampliaci');
   // base del alquiler (prorrateo mensual de v.finances)
   const base=(v.finances||[]).filter(e=>e&&e.bookingId===b.id&&e.autoFromBooking&&!e._extension);
-  if(base.length)base.forEach(e=>push(e.date,e.amount,b));else push(b.startDate,b.amount,b);
+  _k='Alquiler';if(base.length)base.forEach(e=>push(e.date,e.amount,b));else push(b.startDate,b.amount,b);
   // ampliaciones: su prorrateo (_extension) va a la ampliación cuyo rango contiene la fecha
   const exts=fin.filter(x=>x.type==='income'&&isAmp(x)).map(x=>{const m=String(x.concept||'').match(/\((\d{4}-\d{2}-\d{2})\s*\S+\s*(\d{4}-\d{2}-\d{2})\)/);return{f:x,a:m?m[1]:'',z:m?m[2]:'',n:0};});
   // Las copias del antiguo «Sincronizar ampliaciones» (_syncedFromBookingFinance, botón quitado el 13/12/2026) no cuentan, igual que en
   // _getVehicleAllFinances: los datos guardados no se tocan
   (v.finances||[]).filter(e=>e&&e.bookingId===b.id&&e._extension&&!e._syncedFromBookingFinance).forEach(e=>{
     const x=exts.find(t=>t.a&&String(e.date)>t.a&&String(e.date)<=t.z);
-    if(x)x.n++;push(e.date,e.amount,x?x.f:b);
+    if(x)x.n++;_k='Ampliación';push(e.date,e.amount,x?x.f:b);
   });
-  exts.filter(t=>!t.n).forEach(t=>push(t.f.date||b.startDate,t.f.amount,t.f)); // ampliación sin prorrateo: en su fecha
+  _k='Ampliación';exts.filter(t=>!t.n).forEach(t=>push(t.f.date||b.startDate,t.f.amount,t.f)); // ampliación sin prorrateo: en su fecha
   // extras del contrato (b.extras; en alquileres antiguos, su copia _autoExtra)
-  if((b.extras||[]).reduce((s,e)=>s+Number(e&&e.amount||0),0)>0)b.extras.forEach(e=>{if(e)push(b.startDate,e.amount,e);});
-  else fin.filter(x=>x._autoExtra&&x.type==='income').forEach(x=>push(b.startDate,x.amount,x));
+  if((b.extras||[]).reduce((s,e)=>s+Number(e&&e.amount||0),0)>0)b.extras.forEach(e=>{if(e)_k='Extra: '+(e.label||e.name||'extra');if(e)push(b.startDate,e.amount,e);});
+  else fin.filter(x=>x._autoExtra&&x.type==='income').forEach(x=>{_k='Extra: '+(x.concept||'extra');push(b.startDate,x.amount,x);});
   // otros cargos del alquiler (km, combustible, ingresos adicionales): como el alquiler; la fianza retenida no lleva IVA
-  fin.filter(x=>x.type==='income'&&!x._autoExtra&&!x._cancellation&&!isAmp(x)&&!_isFzRetInc(x)).forEach(x=>push(x.date||b.startDate,x.amount,b));
+  fin.filter(x=>x.type==='income'&&!x._autoExtra&&!x._cancellation&&!isAmp(x)&&!_isFzRetInc(x)).forEach(x=>{_k='Otros cargos'+(x.concept?' ('+String(x.concept).slice(0,40)+')':'');push(x.date||b.startDate,x.amount,b);});
   return _cbEnd();
 }
 // IVA incluido de un mes (AAAA-MM): all = de todos los cobros; mix = solo los de IVA_CON_IVA (a declarar); gest = parte de mix de coches en gestión
@@ -2546,6 +2549,7 @@ function _ivaCardHtml(){
     <div class="dh-h"><span class="q ac">IVA · ${esc((MON_ES[parseInt(sm)-1]||'')+' '+sy)}</span><div class="dh-mg"><span>A DECLARAR</span><b>${fmtF(x.mix)}</b></div></div>
     <div class="nb-ivl">${rows.map(r=>`<div><span class="t">${esc(r[0])}<small>${esc(r[1])}</small></span><b style="color:${r[2]>0?'var(--color-ok)':r[2]<0?'var(--red)':'var(--text)'}">${fmtF(r[2])}</b></div>`).join('')}</div>
     ${nota?`<p class="d-hint nb-ivn">${esc(nota)}</p>`:''}
+    ${_ivaTriHtml()}
   </div>`;
 }
 // Ficha del alquiler: método de cobro del alquiler, de cada ampliación y de cada extra (se guarda al elegir). Con «+ dividir pago», varias líneas método + importe.
@@ -2604,3 +2608,104 @@ function _ivaAct(bid,k,act,i){
   if(el){const t=document.createElement('div');t.innerHTML=_ivaRowHtml(bid,w);el.replaceWith(t.firstElementChild);}
 }
 
+// ═══════════════════════════════════════════════════════════ PR 8: resumen trimestral de IVA para la gestoría
+// Mismas reglas que la tarjeta «IVA» de Negocio (_ivaMes): se reutilizan _ivaBkParts (cobrado repartido entre conceptos, payParts, cobros sueltos,
+// fianzas fuera, cancelados solo con penalización cobrada), IVA_CON_IVA y IVA_GESTION. Criterio de redondeo: cada mes se redondea al céntimo como la
+// tarjeta (IVA a declarar del mes = _ivaMes(mes).mix) y el total del trimestre es la SUMA de los 3 meses ya redondeados, así coincide al céntimo con
+// la suma de las 3 tarjetas mensuales. Base imponible = cobrado con IVA − IVA, de modo que base + IVA = cobrado con IVA.
+let _ivaTriSel=null; // {q:1..4, y:año} elegido en la tarjeta; null = el trimestre y el año del mes que se ve en Negocio
+const _IVA_TRI_MET=[['bizum','Bizum'],['transferencia','Transferencia'],['tarjeta','Tarjeta'],['efectivo','Efectivo'],['plataforma','Plataforma'],['','Sin indicar']];
+function _ivaTriDef(){
+  const now=new Date(),sk=/^\d{4}-\d{2}$/.test(String(bizMonth||''))?bizMonth:(now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0'));
+  return {q:Math.floor((parseInt(sk.slice(5,7),10)-1)/3)+1,y:parseInt(sk.slice(0,4),10)};
+}
+function _ivaTriCur(){const d=_ivaTriDef(),s=_ivaTriSel;return s&&s.q>=1&&s.q<=4&&s.y>=2000?{q:s.q,y:s.y}:d;}
+function _ivaTriMeses(y,q){return [0,1,2].map(i=>y+'-'+String((q-1)*3+i+1).padStart(2,'0'));}
+// Años con datos (main y archivados ya mezclados en memoria), años de archivo conocidos, el año en curso y el elegido
+function _ivaTriYears(){
+  const ys=new Set([new Date().getFullYear(),_ivaTriCur().y,_ivaTriDef().y]);
+  const add=d=>{const m=/^(\d{4})-\d{2}/.exec(String(d||''));if(m&&+m[1]>=2000&&+m[1]<=2100)ys.add(+m[1]);};
+  (V||[]).forEach(v=>{if(!v)return;(v.bookings||[]).forEach(b=>{if(b){add(b.startDate);add(b.endDate);}});
+    try{_getVehicleAllFinancesDisplay(v).forEach(e=>e&&add(e.date));}catch(e){(v.finances||[]).forEach(f=>f&&add(f.date));}});
+  (BF||[]).forEach(e=>e&&add(e.date));
+  try{Object.keys(_archDocs||{}).forEach(y=>{if(/^\d{4}$/.test(y))ys.add(+y);});Object.keys(_archOrph||{}).forEach(y=>{if(/^\d{4}$/.test(y))ys.add(+y);});
+    ['b','f','bf','q'].forEach(k=>{try{_ARCH[k].forEach(y=>{if(/^\d{4}$/.test(String(y)))ys.add(+y);});}catch(e){}});}catch(e){}
+  return [...ys].sort((a,b)=>b-a);
+}
+function _ivaTriSet(k,val){
+  const c=_ivaTriCur(),n=parseInt(val,10);
+  if(k==='q'&&n>=1&&n<=4)c.q=n;else if(k==='y'&&n>=2000&&n<=2100)c.y=n;
+  _ivaTriSel=c;_ivaTriRefresh();
+}
+function _ivaTriRefresh(){const el=document.getElementById('nbIvaT');if(!el)return;const t=document.createElement('div');t.innerHTML=_ivaTriHtml();el.replaceWith(t.firstElementChild);}
+// Partes cobradas de un alquiler con su concepto, para el detalle: la misma función que usa la tarjeta, con una etiqueta por concepto
+function _ivaTriParts(v,b){_IVA_TRI_TAG=true;try{return _ivaBkParts(v,b);}finally{_IVA_TRI_TAG=false;}}
+// Cálculo del trimestre q (1..4) del año y
+function _ivaTriCalc(y,q){
+  y=parseInt(y,10);q=parseInt(q,10);
+  const meses=_ivaTriMeses(y,q),R2=n=>Math.round(n*100)/100,cero=()=>{const o={};_IVA_TRI_MET.forEach(m=>o[m[0]]=0);return o;};
+  const acc=meses.map(m=>({m:m,con:0,sin:0,met:cero()}));
+  const det=new Map();
+  V.filter(v=>!v.archived).forEach(v=>{
+    const mg=v.vtype==='managed';
+    (v.bookings||[]).forEach(b=>{
+      const P=_ivaTriParts(v,b);
+      meses.forEach((m,i)=>{
+        const ps=P.filter(p=>p.m===m);if(!ps.length)return;
+        let r=1;
+        if(mg&&IVA_GESTION==='comision'){ // igual que _ivaMes: solo la parte que es comisión del negocio ese mes
+          const st=_ownerSettle(v,_getVehicleAllFinancesDisplay(v).filter(e=>!e._bfEntry&&typeof e.date==='string'&&e.date.slice(0,7)===m),m);
+          r=st.tI>0?Math.min(1,Math.max(0,st.mgr)/st.tI):0;
+        }
+        ps.forEach(p=>{
+          const a=(Number(p.amt)||0)*r;if(!(a>0))return;
+          const pay=_IVA_TRI_MET.some(x=>x[0]===p.pay)?p.pay:'',con=IVA_CON_IVA.indexOf(pay)>=0,A=acc[i];
+          A.met[pay]+=a;if(con)A.con+=a;else A.sin+=a;
+          const kp=p.k||'Cobro',k=v.id+'|'+b.id+'|'+m+'|'+kp;
+          let d=det.get(k);
+          if(!d){d={mes:m,fecha:p.f||'',cliente:String(b.clientName||''),coche:String(v.name||v.model||''),matricula:String(v.plate||''),concepto:kp,gestion:mg,met:cero(),con:0,sin:0,orden:det.size};det.set(k,d);}
+          if(p.f&&(!d.fecha||p.f<d.fecha))d.fecha=p.f;
+          d.met[pay]+=a;if(con)d.con+=a;else d.sin+=a;
+        });
+      });
+    });
+  });
+  const filas=meses.map((m,i)=>{
+    const A=acc[i],x=_ivaMes(m); // IVA a declarar = exactamente el de la tarjeta del mes
+    const con=R2(A.con),iva=x.mix,met={};_IVA_TRI_MET.forEach(k=>met[k[0]]=R2(A.met[k[0]]));
+    return {m:m,nombre:MON_ES[parseInt(m.slice(5,7),10)-1],con:con,iva:iva,base:R2(con-iva),sin:R2(A.sin),met:met,gest:x.gest,ops:0};
+  });
+  const tot={con:0,iva:0,base:0,sin:0,gest:0,met:cero()};
+  filas.forEach(f=>{tot.con+=f.con;tot.iva+=f.iva;tot.sin+=f.sin;tot.gest+=f.gest;_IVA_TRI_MET.forEach(k=>tot.met[k[0]]+=f.met[k[0]]);});
+  tot.con=R2(tot.con);tot.iva=R2(tot.iva);tot.base=R2(tot.con-tot.iva);tot.sin=R2(tot.sin);tot.gest=R2(tot.gest);_IVA_TRI_MET.forEach(k=>tot.met[k[0]]=R2(tot.met[k[0]]));
+  const detalle=[...det.values()].sort((a,b)=>a.mes.localeCompare(b.mes)||String(a.fecha).localeCompare(String(b.fecha))||a.orden-b.orden).map(d=>{
+    const con=R2(d.con),iva=R2(_ivaInc(d.con)),usados=_IVA_TRI_MET.filter(k=>d.met[k[0]]>=0.005);
+    const metodos=usados.map(k=>k[1]+(usados.length>1?' '+fmtF(R2(d.met[k[0]])):'')).join(' + ')||'Sin indicar';
+    return {mes:d.mes,mesNombre:MON_ES[parseInt(d.mes.slice(5,7),10)-1],fecha:d.fecha,cliente:d.cliente,coche:d.coche,matricula:d.matricula,concepto:d.concepto,gestion:d.gestion,
+      metodos:metodos,llevaIva:con>=0.005,con:con,iva:iva,base:R2(con-iva),sin:R2(d.sin)};
+  });
+  filas.forEach(f=>f.ops=detalle.filter(d=>d.mes===f.m).length);
+  const metodos=_IVA_TRI_MET.map(k=>({k:k[0],nombre:k[1],iva:IVA_CON_IVA.indexOf(k[0])>=0,importe:tot.met[k[0]],meses:filas.map(f=>f.met[k[0]])}));
+  const mn=i=>MON_ES[(q-1)*3+i].toLowerCase();
+  return {y:y,q:q,etiqueta:q+'T '+y,rango:mn(0)+'–'+mn(2),meses:filas,total:tot,metodos:metodos,detalle:detalle,n:detalle.length,
+    archivoMal:typeof _archState!=='undefined'&&_archState!=='ok'};
+}
+// Bloque «Resumen trimestral» dentro de la tarjeta «IVA» de Negocio
+function _ivaTriHtml(){
+  const c=_ivaTriCur(),T=_ivaTriCalc(c.y,c.q),ys=_ivaTriYears();
+  const aviso=T.archivoMal?'<p class="d-hint err nb-ivtn">No se ha podido cargar el historial archivado: el resumen de años archivados puede salir incompleto.</p>':'';
+  const vacio=T.n?'':'<p class="d-hint nb-ivtn">Sin cobros en este trimestre: el resumen saldrá a cero.</p>';
+  return '<div class="nb-ivt" id="nbIvaT">'
+    +'<div class="al-h nb-ivth"><h3>Resumen trimestral para la gestoría</h3></div>'
+    +'<div class="nb-ivts">'
+    +'<div><label class="q" for="ivaTriQ">Trimestre</label><select id="ivaTriQ" onchange="_ivaTriSet(\'q\',this.value)">'+[1,2,3,4].map(n=>'<option value="'+n+'"'+(n===c.q?' selected':'')+'>'+n+'T</option>').join('')+'</select></div>'
+    +'<div><label class="q" for="ivaTriY">Año</label><select id="ivaTriY" onchange="_ivaTriSet(\'y\',this.value)">'+ys.map(n=>'<option value="'+n+'"'+(n===c.y?' selected':'')+'>'+n+'</option>').join('')+'</select></div>'
+    +'</div>'
+    +'<p class="d-hint nb-ivtr">'+esc(T.etiqueta+' ('+T.rango+')')+' · IVA a declarar: <b>'+fmtF(T.total.iva)+'</b></p>'
+    +vacio+aviso
+    +'<div class="nb-ivtb">'
+    +'<button type="button" class="btn-sec" id="ivaTriPdf" onclick="dlIvaTrimestrePDF()">'+ico('doc')+' PDF</button>'
+    +'<button type="button" class="btn-sec" id="ivaTriXls" onclick="dlIvaTrimestreExcel()">'+ico('chart')+' Excel</button>'
+    +'</div>'
+    +'</div>';
+}
