@@ -4574,6 +4574,7 @@ function renderInfo(v){
   const _chip=(c,t)=>'<span class="chip '+c+'">'+t+'</span>';
   let h=`<div class="fl-inf">
   ${_gxSecH(v)}
+  ${_dcSecH(v)}
   <div class="al-h fl-ih"><h3>Ficha del vehículo</h3><button class="btn-sec fl-ed" onclick="openEditV('${escJs(v.id)}')">${ico('edit')} Editar</button></div>
   ${(()=>{const isD=_isDesk();
   const curKm=Number(v.km)||0;const maintKm=Number(v.maint_km)||0;
@@ -6134,7 +6135,7 @@ function deleteV(id){
     <button class="btn-txt" onclick="closeSheet()">Cancelar</button></div>`);
   _fxDelVNote(id);
 }
-function confirmDelete(id){_fxDropBooking(((V.find(v=>v.id===id)||{}).bookings||[]).map(b=>b.id));_gxDrop(id);V=V.filter(v=>v.id!==id);save();closeSheet();if(AV===id){AV=null;document.getElementById('BN').style.display='flex';}nav(CV);}
+function confirmDelete(id){_fxDropBooking(((V.find(v=>v.id===id)||{}).bookings||[]).map(b=>b.id));_gxDrop(id);_dcDropV(id);V=V.filter(v=>v.id!==id);save();closeSheet();if(AV===id){AV=null;document.getElementById('BN').style.display='flex';}nav(CV);}
 
 // ═══════════════════════════════════════════════════════════ ADD VEHICLE
 function openAddV(){

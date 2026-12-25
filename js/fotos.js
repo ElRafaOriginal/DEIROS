@@ -1357,3 +1357,239 @@ async function _fxDelVNote(vid){
   el.innerHTML=ico(r.n||gc.n||!r.ok?'alert':'camera')+'<span>'+esc((gc.n?(gc.n===1?'Se borrará la foto de la galería del coche. ':'Se borrarán las '+gc.n+' fotos de la galería del coche. '):'')+(r.n?'Se borrarán también '+r.n+(r.n===1?' foto':' fotos')+' de entrega y devolución ('+r.k+(r.k===1?' alquiler':' alquileres')+').'
     :r.ok?'No tiene fotos de entrega ni de devolución.':'No se ha podido comprobar si tiene fotos (sin conexión o la nube no responde). Si las tiene, se borrarán también.'))+'</span>';
 }
+
+// ═══════════════════════════════════════════════════════════ DOCUMENTOS DEL COCHE (PR 15, A7)
+// Autorizado por Rafael (24/12/2026). Nada pesado va en data/main: en el coche solo metadatos ligeros (v.docs) y el archivo
+// en documentos aparte de Firestore, bajo users/{uid} (las reglas ya permiten todo lo que cuelga de users/{uid}, sin cambios en consola):
+//   users/{uid}/vehiculos/{idCoche}/docs/{idDoc}              → cabecera: tipo, nombre, MIME, tamaño, nº de trozos
+//   users/{uid}/vehiculos/{idCoche}/docs/{idDoc}/partes/{n}   → un trozo del archivo en base64 (≤ 600.000 caracteres)
+// Caché local y cola sin conexión en IndexedDB «deiros-docs» (f = archivos, q = subidas y borrados pendientes).
+const DC_T=[['seguro','Póliza del seguro'],['ficha','Ficha técnica'],['permiso','Permiso de circulación'],['itv','ITV'],['otro','Otro']];
+const DC_MIME={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
+const DC_MAX=5*1024*1024,DC_CHUNK=600000,DC_IMG_B64=900000,DC_MAXN=40;
+let _dc={db:null,busy:false,timer:null,pend:new Set(),qn:0,up:null};
+function _dcIdb(){
+  if(_dc.db)return Promise.resolve(_dc.db);
+  return new Promise(function(ok,ko){
+    if(!window.indexedDB){ko(new Error('Este navegador no permite guardar documentos en el móvil'));return;}
+    const r=indexedDB.open('deiros-docs',1);
+    r.onupgradeneeded=function(){const d=r.result;if(!d.objectStoreNames.contains('f'))d.createObjectStore('f');if(!d.objectStoreNames.contains('q'))d.createObjectStore('q',{keyPath:'k'});};
+    r.onsuccess=function(){_dc.db=r.result;ok(_dc.db);};
+    r.onerror=function(){ko(r.error);};
+  });
+}
+function _dcTx(st,mode,fn){return _dcIdb().then(d=>new Promise(function(ok,ko){const t=d.transaction(st,mode);const r=fn(t.objectStore(st));let res;if(r)r.onsuccess=function(){res=r.result;};t.oncomplete=function(){ok(res);};t.onerror=function(){ko(t.error);};t.onabort=function(){ko(t.error);};}));}
+function _dcGet(st,k){return _dcTx(st,'readonly',s=>s.get(k));}
+function _dcPut(st,v,k){return _dcTx(st,'readwrite',s=>k===undefined?s.put(v):s.put(v,k));}
+function _dcDel(st,k){return _dcTx(st,'readwrite',s=>s.delete(k));}
+function _dcAll(st){return _dcTx(st,'readonly',s=>s.getAll());}
+function _dcKeys(st){return _dcTx(st,'readonly',s=>s.getAllKeys());}
+function _dcVid(vid){return String(vid).replace(/\//g,'_');}
+function _dcRef(vid,id,n){const d=db.collection('users').doc(_uid).collection('vehiculos').doc(_dcVid(vid)).collection('docs');if(!id)return d;return n==null?d.doc(id):d.doc(id).collection('partes').doc(String(n));}
+function _dcTipo(t){const x=DC_T.find(a=>a[0]===t);return x?x[1]:'Documento';}
+function _dcList(v){return v&&Array.isArray(v.docs)?v.docs.filter(d=>d&&typeof d==='object'&&typeof d.id==='string'):[];}
+function _dcFind(vid,id){const v=(V||[]).find(x=>x.id===vid);return v?_dcList(v).find(d=>d.id===id)||null:null;}
+function _dcName(d){const t=_dcTipo(d.type)+(d.type==='otro'&&d.label?' · '+d.label:'');return t;}
+function _dcSize(n){n=Number(n)||0;return n>=1048576?(n/1048576).toLocaleString('es-ES',{maximumFractionDigits:1})+' MB':Math.max(1,Math.round(n/1024)).toLocaleString('es-ES')+' KB';}
+function _dcClean(s){return String(s||'').replace(/[\\/:*?"<>|\u0000-\u001f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,80);}
+function _dcFileName(v,d){const ext=DC_MIME[d.mime]||'bin',base=_dcClean(_dcName(d)+(v&&v.plate?' '+v.plate:''))||'Documento';return base+'.'+ext;}
+function _dcB64(blob){return new Promise(function(ok,ko){const r=new FileReader();r.onload=function(){ok(String(r.result).split(',')[1]||'');};r.onerror=function(){ko(r.error);};r.readAsDataURL(blob);});}
+function _dcBlob(b64,mime){const s=atob(b64),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new Blob([u],{type:mime});}
+// Tipo real por los primeros bytes (no se fía de la extensión ni del MIME que diga el navegador)
+async function _dcSniff(file){
+  const b=new Uint8Array(await file.slice(0,16).arrayBuffer());
+  if(b[0]===0x25&&b[1]===0x50&&b[2]===0x44&&b[3]===0x46)return 'application/pdf';
+  if(b[0]===0xFF&&b[1]===0xD8&&b[2]===0xFF)return 'image/jpeg';
+  if(b[0]===0x89&&b[1]===0x50&&b[2]===0x4E&&b[3]===0x47)return 'image/png';
+  if(b[0]===0x52&&b[1]===0x49&&b[2]===0x46&&b[3]===0x46&&b[8]===0x57&&b[9]===0x45&&b[10]===0x42&&b[11]===0x50)return 'image/webp';
+  return '';
+}
+// Imágenes: se comprimen en el móvil (lado largo 2000 px, JPEG) para que se lean bien y ocupen poco
+async function _dcImg(file){
+  const B=await _fxBitmap(file),C=[];
+  try{
+    if(!(B.w>0&&B.h>0))throw new Error('imagen vacía');
+    let c=_fxCanvas(B.s,B.w,B.h,2000);C.push(c);
+    let img=await _fxJpg(c,0.82);
+    if(img.length>DC_IMG_B64)img=await _fxJpg(c,0.65);
+    if(img.length>DC_IMG_B64){c=_fxCanvas(B.s,B.w,B.h,1400);C.push(c);img=await _fxJpg(c,0.6);}
+    return img.split(',')[1]||'';
+  }finally{if(B.s.close)B.s.close();C.forEach(c=>{c.width=0;c.height=0;});}
+}
+// ── Cola: subidas y borrados pendientes (sin conexión se hacen al volver la red)
+async function _dcPendRefresh(){
+  try{const L=(await _dcAll('q')).filter(i=>i.uid===_uid);_dc.qn=L.length;_dc.pend=new Set(L.filter(i=>i.op==='put').map(i=>i.id));}catch(e){}
+  _dcRepaint();
+}
+function _dcSched(){clearTimeout(_dc.timer);if(_dc.qn>0)_dc.timer=setTimeout(_dcFlush,20000);}
+async function _dcDelCloud(vid,id){
+  const s=await _fxT(_dcRef(vid,id).collection('partes').get(),20000);
+  for(const d of s.docs)await _fxT(d.ref.delete(),20000);
+  await _fxT(_dcRef(vid,id).delete(),20000);
+}
+async function _dcFlush(){
+  if(_dc.busy||!_uid)return;
+  if(navigator.onLine===false){await _dcPendRefresh();_dcSched();return;}
+  _dc.busy=true;
+  try{
+    const L=(await _dcAll('q')).filter(i=>i.uid===_uid).sort((p,q)=>p.ts-q.ts);
+    for(const it of L){
+      try{
+        if(it.op==='put'){
+          const n=Math.max(1,Math.ceil(it.data.length/DC_CHUNK));
+          for(let k=0;k<n;k++)await _fxT(_dcRef(it.vid,it.id,k).set({v:1,i:k,d:it.data.slice(k*DC_CHUNK,(k+1)*DC_CHUNK)}),30000);
+          const old=await _fxT(_dcRef(it.vid,it.id).collection('partes').get(),20000); // trozos sobrantes de una subida anterior
+          for(const d of old.docs)if(Number(d.id)>=n)await _fxT(d.ref.delete(),20000);
+          await _fxT(_dcRef(it.vid,it.id).set({v:1,vid:it.vid,mime:it.mime,name:it.name,size:it.size,n:n,at:it.at}),20000);
+        }else if(it.op==='del')await _dcDelCloud(it.vid,it.id);
+        else if(it.op==='delv'){
+          const s=await _fxT(_dcRef(it.vid).get(),20000);
+          for(const d of s.docs)await _dcDelCloud(it.vid,d.id);
+        }
+        await _dcDel('q',it.k);
+      }catch(e){
+        const c=String(e&&e.code||'');
+        if(c==='permission-denied'||c==='unauthenticated'){_saveToast('Firebase no deja guardar los documentos del coche: revisa las reglas. El documento sigue en este móvil.','w');break;}
+        if(c==='invalid-argument'){await _dcDel('q',it.k).catch(()=>{});continue;}
+        console.warn('[documentos] se reintentará:',c||e&&e.message);break;
+      }
+    }
+  }catch(e){console.warn('[documentos]',e);}
+  finally{_dc.busy=false;await _dcPendRefresh();_dcSched();}
+}
+window.addEventListener('online',function(){_dcFlush();});
+// Archivo (base64) de un documento: este móvil → nube
+async function _dcData(vid,id){
+  const k=_uid+'|'+id;
+  let c=null;try{c=await _dcGet('f',k)||null;}catch(e){}
+  if(c&&c.data)return c;
+  const h=await _fxT(_dcRef(vid,id).get(),15000);
+  if(!h.exists)return null;
+  const hd=h.data()||{},n=Math.max(1,Number(hd.n)||1);let data='';
+  for(let i=0;i<n;i++){const p=await _fxT(_dcRef(vid,id,i).get(),20000);if(!p.exists)return null;data+=String((p.data()||{}).d||'');}
+  const r={data:data,mime:hd.mime,size:hd.size};
+  _dcPut('f',r,k).catch(()=>{});
+  return r;
+}
+// ── Sección en la ficha del coche (pestaña Info)
+function _dcSecH(v){setTimeout(_dcFlush,400);return '<div class="dc" id="dcSec" data-vid="'+esc(v.id)+'">'+_dcHtml(v)+'</div>';}
+function _dcHtml(v){
+  const L=_dcList(v),A=escJs(v.id);
+  let h='<div class="al-h dc-h"><h3>Documentos del coche</h3><span class="q">'+L.length+(L.length===1?' documento':' documentos')+'</span></div>';
+  h+='<p class="d-hint dc-mb">Póliza del seguro, ficha técnica, permiso de circulación e ITV, guardados en la nube para verlos o enviarlos desde cualquier aparato.</p>';
+  if(L.length)h+='<div class="dc-l">'+L.map(d=>{
+    const pdf=d.mime==='application/pdf',pend=_dc.pend.has(d.id),fe=fmtDMY(String(d.updatedAt||'').slice(0,10));
+    return '<div class="dc-i" data-id="'+esc(d.id)+'"><div class="dc-t">'+ico(pdf?'clipboard':'camera')+'<span>'+esc(_dcName(d))+'</span>'+(pend?'<span class="chip chip-warn">Sin subir</span>':'')+'</div>'
+      +'<div class="dc-m">'+esc(d.name||'')+' · '+(pdf?'PDF':'Imagen')+' · '+esc(_dcSize(d.size))+(fe&&fe!=='—'?' · '+esc(fe):'')+'</div>'
+      +'<div class="dc-a">'
+      +'<button type="button" class="dc-b" onclick="_dcView(\''+A+'\',\''+escJs(d.id)+'\')" aria-label="'+esc((pdf?'Abrir ':'Ver ')+_dcName(d))+'">'+ico(pdf?'download':'eye')+(pdf?'Abrir':'Ver')+'</button>'
+      +'<button type="button" class="dc-b" onclick="_dcDownload(\''+A+'\',\''+escJs(d.id)+'\')" aria-label="'+esc('Descargar '+_dcName(d))+'">'+ico('download')+'Descargar</button>'
+      +'<button type="button" class="dc-b" onclick="_dcShare(\''+A+'\',\''+escJs(d.id)+'\')" aria-label="'+esc('Compartir '+_dcName(d))+'">'+ico('send')+'Compartir</button>'
+      +'<button type="button" class="dc-b err" onclick="_dcAskDel(\''+A+'\',\''+escJs(d.id)+'\')" aria-label="'+esc('Eliminar '+_dcName(d))+'">'+ico('trash')+'Eliminar</button>'
+      +'</div></div>';
+  }).join('')+'</div>';
+  else h+='<p class="d-hint dc-mb">Todavía no hay documentos de este coche.</p>';
+  h+='<button type="button" class="btn-sec dc-add" onclick="_dcOpen(\''+A+'\')">'+ico('upload')+' Subir documento</button>';
+  return h;
+}
+function _dcRepaint(){const s=document.getElementById('dcSec');if(!s)return;const v=(V||[]).find(x=>x.id===s.dataset.vid);if(v)s.innerHTML=_dcHtml(v);}
+// ── Subir
+function _dcOpen(vid){
+  const v=(V||[]).find(x=>x.id===vid);if(!v)return;
+  _dc.up={vid:vid};
+  openSheet('<div class="stitle">Subir documento</div><p class="ssub">'+esc(v.name)+' · '+esc(v.plate)+'</p>'
+    +'<div class="fg"><label for="dcType">Tipo de documento</label><select id="dcType" onchange="_dcTypeCh()">'+DC_T.map(t=>'<option value="'+t[0]+'">'+t[1]+'</option>').join('')+'</select></div>'
+    +'<div class="fg" id="dcLabBox" style="display:none"><label for="dcLabel">Nombre del documento (opcional)</label><input type="text" id="dcLabel" maxlength="60" placeholder="Ej: Contrato de renting"></div>'
+    +'<div class="fg"><label for="dcFile">Archivo (PDF, JPG, PNG o WebP; máx. 5 MB)</label><input type="file" id="dcFile" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"></div>'
+    +'<p class="ph-w dc-err" id="dcErr" role="alert" style="display:none"></p>'
+    +'<div class="d-acts al-end"><button type="button" class="btn-pri" id="dcSave" onclick="_dcSave()">'+ico('upload')+' Guardar</button><button type="button" class="btn-txt" onclick="closeSheet()">Cancelar</button></div>');
+}
+function _dcTypeCh(){const t=document.getElementById('dcType'),b=document.getElementById('dcLabBox');if(t&&b)b.style.display=t.value==='otro'?'':'none';}
+function _dcShowErr(m){const e=document.getElementById('dcErr');if(e){e.style.display='flex';e.innerHTML=ico('alert')+'<span>'+esc(m)+'</span>';}else _saveToast(m,'w');}
+async function _dcSave(){
+  const up=_dc.up;if(!up)return;
+  const v=(V||[]).find(x=>x.id===up.vid);if(!v)return;
+  const type=(document.getElementById('dcType')||{}).value||'otro';
+  const label=type==='otro'?_dcClean((document.getElementById('dcLabel')||{}).value||'').slice(0,60):'';
+  const fi=document.getElementById('dcFile'),file=fi&&fi.files&&fi.files[0];
+  if(!DC_T.some(t=>t[0]===type)){_dcShowErr('Elige un tipo de documento.');return;}
+  if(!file){_dcShowErr('Elige un archivo PDF, JPG, PNG o WebP.');return;}
+  if(file.size>DC_MAX){_dcShowErr('El archivo ocupa '+_dcSize(file.size)+' y el máximo es 5 MB. Elige un archivo más ligero.');return;}
+  if(_dcList(v).length>=DC_MAXN){_dcShowErr('Este coche ya tiene '+DC_MAXN+' documentos: borra alguno antes de subir otro.');return;}
+  const btn=document.getElementById('dcSave');if(btn)btn.disabled=true;
+  try{
+    const mime=await _dcSniff(file);
+    if(!mime){_dcShowErr('Formato no admitido. Solo se pueden subir PDF, JPG, PNG o WebP.');return;}
+    let data,out=mime;
+    if(mime==='application/pdf')data=await _dcB64(file);
+    else{try{data=await _dcImg(file);out='image/jpeg';}catch(e){_dcShowErr('No se ha podido leer la imagen.');return;}}
+    const size=Math.round(data.length*3/4);
+    if(!data||size>DC_MAX){_dcShowErr('El archivo es demasiado grande para guardarlo en la nube (máximo 5 MB).');return;}
+    const id=uid(),now=new Date().toISOString();
+    const name=_dcClean(String(file.name||'').replace(/\.[^.]*$/,''))+(out==='application/pdf'?'.pdf':'.jpg');
+    await _dcPut('f',{data:data,mime:out,size:size},_uid+'|'+id);
+    await _dcPut('q',{k:_uid+'|p:'+id,uid:_uid,op:'put',vid:v.id,id:id,mime:out,name:name,size:size,at:now,data:data,ts:Date.now()});
+    if(!Array.isArray(v.docs))v.docs=[];
+    v.docs.push({id:id,type:type,label:label,name:name,mime:out,size:size,updatedAt:now});
+    save();closeSheet();_dcRepaint();
+    _saveToast('Documento guardado'+(navigator.onLine===false?': se subirá a la nube al volver la conexión.':'.'),'ok');
+    _dcFlush();
+  }catch(e){_dcShowErr('No se ha podido guardar el documento: '+(e&&e.message?e.message:e));}
+  finally{if(btn)btn.disabled=false;}
+}
+// ── Ver / abrir, descargar, compartir
+async function _dcLoad(vid,id){
+  const d=_dcFind(vid,id);if(!d)return null;
+  let r=null;
+  try{r=await _dcData(vid,id);}catch(e){}
+  if(!r||!r.data){_saveToast(navigator.onLine===false?'Sin conexión: este documento no está guardado en este móvil.':'No se ha encontrado el documento en la nube.','w');return null;}
+  return {d:d,blob:_dcBlob(r.data,d.mime)};
+}
+function _dcDl(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);}
+async function _dcView(vid,id){
+  const v=(V||[]).find(x=>x.id===vid),r=await _dcLoad(vid,id);if(!r)return;
+  const name=_dcFileName(v,r.d);
+  if(r.d.mime==='application/pdf'){_dcDl(r.blob,name);return;}
+  const old=document.getElementById('dcVw');if(old)old.remove();
+  const u=URL.createObjectURL(r.blob),o=document.createElement('div');
+  o.id='dcVw';o.className='dc-vw';o.setAttribute('role','dialog');o.setAttribute('aria-label',_dcName(r.d));
+  o.innerHTML='<div class="dc-vw-h"><span>'+esc(_dcName(r.d))+'</span><button type="button" class="dc-b" onclick="_dcViewClose()">'+ico('close')+'Cerrar</button></div>'
+    +'<img src="'+u+'" alt="'+esc(_dcName(r.d))+'"><div class="dc-vw-f"><button type="button" class="dc-b" onclick="_dcDownload(\''+escJs(vid)+'\',\''+escJs(id)+'\')">'+ico('download')+'Descargar</button><button type="button" class="dc-b" onclick="_dcShare(\''+escJs(vid)+'\',\''+escJs(id)+'\')">'+ico('send')+'Compartir</button></div>';
+  o._u=u;document.body.appendChild(o);
+}
+function _dcViewClose(){const o=document.getElementById('dcVw');if(o){if(o._u)URL.revokeObjectURL(o._u);o.remove();}}
+async function _dcDownload(vid,id){const v=(V||[]).find(x=>x.id===vid),r=await _dcLoad(vid,id);if(r)_dcDl(r.blob,_dcFileName(v,r.d));}
+// Web Share con el archivo si el navegador lo admite; si no, o si falla, se descarga.
+async function _dcShare(vid,id){
+  const v=(V||[]).find(x=>x.id===vid),r=await _dcLoad(vid,id);if(!r)return;
+  const name=_dcFileName(v,r.d),f=new File([r.blob],name,{type:r.d.mime});
+  let can=false;try{can=typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[f]});}catch(e){}
+  if(!can){_dcDl(r.blob,name);_saveToast('Este navegador no deja compartir archivos: se descarga «'+name+'».','w');return;}
+  try{await navigator.share({files:[f],title:name});}
+  catch(e){if(!e||e.name!=='AbortError'){_dcDl(r.blob,name);_saveToast('No se ha podido compartir: se descarga «'+name+'».','w');}}
+}
+// ── Eliminar (documento o coche entero), sin dejar archivos huérfanos en la nube
+function _dcAskDel(vid,id){
+  const d=_dcFind(vid,id);if(!d)return;
+  openSheet('<div class="stitle">Eliminar documento</div><p class="ssub">Se borrará «'+esc(_dcName(d))+'» de este coche y de la nube. Esta acción no se puede deshacer.</p>'
+    +'<div class="d-acts al-end"><button type="button" class="btn-dang" id="dcDelOk" onclick="_dcDelete(\''+escJs(vid)+'\',\''+escJs(id)+'\')">'+ico('trash')+' Eliminar documento</button><button type="button" class="btn-txt" onclick="closeSheet()">Cancelar</button></div>');
+}
+async function _dcDelete(vid,id){
+  const v=(V||[]).find(x=>x.id===vid);if(!v)return;
+  if(Array.isArray(v.docs)){v.docs=v.docs.filter(d=>!(d&&d.id===id));if(!v.docs.length)delete v.docs;}
+  save();closeSheet();_dcRepaint();
+  try{
+    const Q=await _dcAll('q');for(const q of Q)if(q.uid===_uid&&q.op==='put'&&q.id===id)await _dcDel('q',q.k);
+    await _dcDel('f',_uid+'|'+id);
+    await _dcPut('q',{k:_uid+'|d:'+id,uid:_uid,op:'del',vid:vid,id:id,ts:Date.now()});
+  }catch(e){console.warn('[documentos]',e);}
+  _saveToast('Documento eliminado.','ok');_dcFlush();
+}
+async function _dcDropV(vid){
+  try{
+    const Q=await _dcAll('q');
+    for(const q of Q)if(q.uid===_uid&&q.vid===vid){await _dcDel('q',q.k);if(q.id)await _dcDel('f',_uid+'|'+q.id);}
+    await _dcPut('q',{k:_uid+'|V:'+_dcVid(vid),uid:_uid,op:'delv',vid:vid,ts:Date.now()});
+  }catch(e){console.warn('[documentos]',e);}
+  _dcFlush();
+}
