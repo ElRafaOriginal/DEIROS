@@ -96,7 +96,7 @@ function _backupObject(){
     if(v&&v.photo){photos['wg_photo_'+v.id]=v.photo;delete v.photo;}
     return v;
   });
-  return {
+  const o={
     version:4,
     exportedAt:new Date().toISOString(),
     vehicles,
@@ -111,6 +111,9 @@ function _backupObject(){
     company:(function(){const c=Object.assign({},getCompanyData()||{});delete c._coUid;delete c.updatedAt;delete c.fieldsAt;return c;})(),
     photos
   };
+  // PR 16: las temporadas solo van en la copia si hay alguna, así sin temporadas la copia v4 tiene exactamente las claves de siempre
+  if(_rsNorm(RS).length)o.rateSeasons=JSON.parse(JSON.stringify(_rsNorm(RS)));
+  return o;
 }
 function _downloadBackup(obj,name){
   const blob=new Blob([JSON.stringify(obj,null,2)],{type:'application/json;charset=utf-8'});
@@ -208,6 +211,8 @@ function _checkVehicle(v,label){
   // PR 15: documentos del coche (campo opcional v.docs: solo metadatos ligeros; los archivos van aparte en la nube).
   // Copias antiguas sin él: válidas. Si viene, lista de metadatos bien formados y sin archivos ni base64 dentro.
   if('docs' in v&&v.docs!=null){err=_checkDocs(v.docs,label+' · documentos');if(err)return err;}
+  // PR 16: tarifa propia del coche (campo opcional v.tariff). Copias antiguas sin él: válidas.
+  if('tariff' in v&&v.tariff!=null){err=_checkTariff(v.tariff,label+' · tarifa propia');if(err)return err;}
   return '';
 }
 const DC_TIPOS=['seguro','ficha','permiso','itv','otro'],DC_MIMES=['application/pdf','image/jpeg','image/png','image/webp'],DC_CAMPOS=['id','type','label','name','mime','size','updatedAt'];
@@ -267,6 +272,32 @@ function _checkClosings(o){
   }
   return '';
 }
+// PR 16: tarifa propia del coche {pd:[4 números ≥ 0], mes: número ≥ 0}
+function _checkTariff(t,label){
+  if(!_isPlainObject(t))return '«'+label+'» tiene que ser un objeto.';
+  if(!Array.isArray(t.pd)||t.pd.length!==4)return '«'+label+' · tramos» tiene que ser una lista de 4 precios (1–6, 7–13, 14–20 y 21–29 días).';
+  for(let i=0;i<4;i++){const x=t.pd[i];if(typeof x!=='number'||!isFinite(x)||x<0||x>100000)return '«'+label+' · tramo '+(i+1)+'» tiene que ser un número entre 0 y 100000.';}
+  if(typeof t.mes!=='number'||!isFinite(t.mes)||t.mes<0||t.mes>100000)return '«'+label+' · 30 días» tiene que ser un número entre 0 y 100000.';
+  return '';
+}
+// PR 16: temporadas [{id, name, from, to, pct}]
+function _checkSeasons(L){
+  if(!Array.isArray(L))return '«rateSeasons» tiene que ser una lista.';
+  if(L.length>200)return '«rateSeasons» tiene demasiadas temporadas (máximo 200).';
+  for(let i=0;i<L.length;i++){
+    const s=L[i],l='rateSeasons nº '+(i+1);
+    if(!_isPlainObject(s))return '«'+l+'» tiene que ser un objeto.';
+    if('id' in s&&s.id!=null&&typeof s.id!=='string')return '«'+l+' · id» tiene que ser texto.';
+    if(typeof s.name!=='string'||!s.name.trim())return '«'+l+' · nombre» no puede estar vacío.';
+    if(s.name.length>60)return '«'+l+' · nombre» es demasiado largo (máximo 60 caracteres).';
+    if(!_rsDateOk(s.from))return '«'+l+' · desde» tiene que ser una fecha AAAA-MM-DD válida.';
+    if(!_rsDateOk(s.to))return '«'+l+' · hasta» tiene que ser una fecha AAAA-MM-DD válida.';
+    if(s.to<s.from)return '«'+l+'» tiene la fecha «hasta» anterior a «desde».';
+    if(typeof s.pct!=='number'||!isFinite(s.pct))return '«'+l+' · ajuste» tiene que ser un número.';
+    if(s.pct<RS_MIN||s.pct>RS_MAX)return '«'+l+' · ajuste» tiene que estar entre −90 % y +300 %.';
+  }
+  return '';
+}
 function _validateBackup(data){
   if(!_isPlainObject(data))return 'El fichero no es un objeto JSON.';
   if('version' in data&&data.version!=null&&typeof data.version!=='number')return '«version» tiene que ser un número.';
@@ -282,6 +313,7 @@ function _validateBackup(data){
   if('fotosActas' in data&&data.fotosActas!=null&&!Array.isArray(data.fotosActas))return '«fotosActas» tiene que ser una lista.';
   if('fines' in data&&data.fines!=null){err=_listError(data.fines,'fines');if(err)return err;for(let i=0;i<data.fines.length;i++){err=_checkFine(data.fines[i],'fines nº '+(i+1));if(err)return err;}} // PR 9: copias antiguas sin «fines»: válidas
   if('ownerClosings' in data&&data.ownerClosings!=null){err=_checkClosings(data.ownerClosings);if(err)return err;} // PR 12: copias antiguas sin «ownerClosings»: válidas
+  if('rateSeasons' in data&&data.rateSeasons!=null){err=_checkSeasons(data.rateSeasons);if(err)return err;} // PR 16: copias antiguas sin «rateSeasons»: válidas
   if('settings' in data&&data.settings!=null){if(!_isPlainObject(data.settings))return '«settings» tiene que ser un objeto.';err=_expectStr(data.settings,'resenasUrl','settings · enlace de reseñas');if(err)return err;} // #139 copias antiguas sin él: válidas
   if(Array.isArray(data.bizFinances)){
     for(let i=0;i<data.bizFinances.length;i++){err=_checkEntry(data.bizFinances[i],'bizFinances nº '+(i+1));if(err)return err;}
@@ -452,6 +484,7 @@ function importData(event){
         if(_isPlainObject(data.settings))AJ=_ajNorm(Object.assign(_ajNorm(AJ),data.settings)); // #139 sin «settings» (copia antigua): se conservan los actuales
         if(Array.isArray(data.fines))FN=_muNorm(data.fines); // PR 9: sin «fines» (copia antigua) se conservan las multas actuales
         OC=_cmNorm(data.ownerClosings); // PR 12: sin «ownerClosings» (copia antigua) el cierre queda vacío
+        RS=_rsNorm(data.rateSeasons); // PR 16: sin «rateSeasons» (copia antigua) no hay temporadas
         if(_isPlainObject(data.photos)){
           const skipped=_replacePhotos(data.photos);
           if(skipped)alert('Algunas fotos no cabían en este navegador y no se han restaurado.');

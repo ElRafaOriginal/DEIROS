@@ -580,7 +580,7 @@ function openExtendBooking(bookingId){
   const _oT=safeTime(_bb.endTime);
   const _base0=Number(_bb.amount||0)+(_bb.finance||[]).filter(f=>f&&f.type==='income'&&String(f.concept||'').startsWith('Ampliaci')).reduce((s,f)=>s+Number(f.amount||0)-_ampEx(f).tot,0); // A7: sin los extras por día de ampliaciones anteriores
   const _u0=safeDate(_bb.startDate)&&safeDate(origEnd)?_extUnits(_bb.startDate,safeTime(_bb.startTime),origEnd,_oT).u:0;
-  const _sugPd=_base0>0&&_u0>0?Math.round(_base0/_u0*100)/100:(_bb.platform&&_platK(_bb.platform)!=='sinapp')?(String(_bv.vehicle_type||'turismo').startsWith('l')?45:30):Math.round(_tarifa(_bb.startDate,safeTime(_bb.startTime),origEnd,_oT,String(_bv.vehicle_type||'turismo').startsWith('l')).pd*100)/100;
+  const _sugPd=_base0>0&&_u0>0?Math.round(_base0/_u0*100)/100:(_bb.platform&&_platK(_bb.platform)!=='sinapp')?(String(_bv.vehicle_type||'turismo').startsWith('l')?45:30):Math.round(_tarifa(_bb.startDate,safeTime(_bb.startTime),origEnd,_oT,String(_bv.vehicle_type||'turismo').startsWith('l'),_bv).pd*100)/100;
   const _isPlat=!!_bb.platform&&_platK(_bb.platform)!=='sinapp';
   const _platL=_isPlat?(PLATS[_bb.platform]?PLATS[_bb.platform].label:String(_bb.platform)):'';
   const _sugS=_sugPd.toFixed(2).replace('.',',');
@@ -697,7 +697,7 @@ function _extUpdateCalc(){
   const v=last==='tar'?null:_extNum(src.value);let diff=0;
   if(last==='tar'){
     let rate=c.pdC;
-    if(u&&!err){const st0=safeTime(c.b.startTime),hh=!!(st0&&c.oT&&et),eT=hh?et:'',s0=hh?st0:'',tN=_tarifa(c.b.startDate,s0,nE,eT,String((c.v&&c.v.vehicle_type)||'').startsWith('l')),uN=_extUnits(c.b.startDate,s0,nE,eT).u;
+    if(u&&!err){const st0=safeTime(c.b.startTime),hh=!!(st0&&c.oT&&et),eT=hh?et:'',s0=hh?st0:'',tN=_tarifa(c.b.startDate,s0,nE,eT,String((c.v&&c.v.vehicle_type)||'').startsWith('l'),c.v),uN=_extUnits(c.b.startDate,s0,nE,eT).u;
       if(uN>0)rate=Math.min(c.pdC,tN.total/uN*1.1);}
     diff=u&&!err?R2(u*rate+X.tot):0;dfI.value=u&&!err?f2(diff):'';pdI.value=f2(rate);
   } else if(v!==null&&!(v>=0)){
@@ -970,7 +970,7 @@ function _retLatePd(b,v){
   const base=Number(b&&b.amount||0)+((b&&b.finance)||[]).filter(f=>f&&f.type==='income'&&String(f.concept||'').startsWith('Ampliaci')).reduce((s,f)=>s+Number(f.amount||0),0);
   const u=sd&&ed?_extUnits(sd,safeTime(b.startTime),ed,safeTime(b.endTime)).u:0;
   const fu=String((v&&v.vehicle_type)||'turismo').startsWith('l');
-  return base>0&&u>0?Math.round(base/u*100)/100:(b&&b.platform&&_platK(b.platform)!=='sinapp')?(fu?45:30):Math.round(_tarifa(sd,safeTime(b&&b.startTime),ed,safeTime(b&&b.endTime),fu).pd*100)/100;
+  return base>0&&u>0?Math.round(base/u*100)/100:(b&&b.platform&&_platK(b.platform)!=='sinapp')?(fu?45:30):Math.round(_tarifa(sd,safeTime(b&&b.startTime),ed,safeTime(b&&b.endTime),fu,v).pd*100)/100;
 }
 function _retLateExtra(b){return ((b&&b.extras)||[]).some(e=>e&&e.id==='exDevolucionFueraHorario')||((b&&b.finance)||[]).some(f=>f&&f._autoExtra&&_catKey(f.concept)==='devolucion fuera de horario');}
 function _retLateSync(){
@@ -4148,7 +4148,7 @@ function _rTarUpd(noFill){
   const vs=g('rNewVehicle')?.value,v=(vs&&V.find(x=>x.id===vs))||gV(),isF=String(v?.vehicle_type||'turismo').startsWith('l');
   const pdM=parseFloat(pdEl?.value)>0?parseFloat(pdEl.value):0,n2=x=>String(Math.round(x*100)/100).replace('.',','),sinApp=_platK(_plat||'sinapp')==='sinapp';
   if(!sd||!st||!ed||!et){hint.textContent='';return;}
-  const tf=_tarifa(sd,st,ed,et,isF),pdDef=sinApp?0:(isF?45:30),r=pdM||pdDef?calcRentalPrice(sd,st,ed,et,pdM||pdDef):tf;
+  const tf=_tarifa(sd,st,ed,et,isF,v),pdDef=sinApp?0:(isF?45:30),r=pdM||pdDef?calcRentalPrice(sd,st,ed,et,pdM||pdDef):tf;
   if(pdEl)pdEl.placeholder=sinApp?n2(tf.pd):String(pdDef);
   if(!(r.total>0)){hint.textContent='';return;}
   if(!noFill&&(!amtEl.value||amtEl.dataset.autoCalc==='1')){amtEl.value=r.total.toFixed(2);amtEl.dataset.autoCalc='1';}
@@ -4575,6 +4575,7 @@ function renderInfo(v){
   let h=`<div class="fl-inf">
   ${_gxSecH(v)}
   ${_dcSecH(v)}
+  ${_vtSecH(v)}
   <div class="al-h fl-ih"><h3>Ficha del vehículo</h3><button class="btn-sec fl-ed" onclick="openEditV('${escJs(v.id)}')">${ico('edit')} Editar</button></div>
   ${(()=>{const isD=_isDesk();
   const curKm=Number(v.km)||0;const maintKm=Number(v.maint_km)||0;
@@ -6652,7 +6653,7 @@ function _fvSearch(){
   res.innerHTML='<div class="d-sh fv-sh"><span class="q">Libres</span><span class="q">'+String(free.length).padStart(2,'0')+'</span></div><div class="d-list">'+free.map(v=>`<div class="fv-r">
     <i class="dh-dot"${v.color?' style="background:'+safeColor(v.color)+'"':''}></i>
     <div class="al-b"><div class="t ell">${esc(v.name)}</div><div class="s">${esc(v.plate||'')} · ${(v.vehicle_type||'turismo').startsWith('l')?'Furgoneta':'Turismo'}</div></div>
-    <button class="btn-sec fv-q" onclick="_fvQuote('${escJs(v.id)}')">Presupuesto</button></div>`).join('')+'</div>';
+    <button class="btn-sec fv-q" onclick="_fvQuote('${escJs(v.id)}')">Presupuesto</button>${_fvTarH(v,s,e)}</div>`).join('')+'</div>';
 }
 function _fvQuote(vid){
   const s=document.getElementById('fvStart').value,e=document.getElementById('fvEnd').value;
@@ -6878,13 +6879,35 @@ function _rentDaysU(r){return r&&Number.isFinite(r.dias)?r.dias+r.horas/6:1;}
 // y h horas sueltas (menos de 6 h). Cada 30 días, el precio de mes; los días que sobran (r = D mod 30), todos al €/día del tramo de r días; las horas
 // sueltas a (€/día de ese tramo) ÷ 6, y si no sobra ningún día, a las del primer tramo. Las horas sueltas no cambian el tramo (6 días + 5 h = tramo diario).
 // Redondeo a céntimos solo en el total. Devuelve {total, dias, horas, meses, resto, pd (€/día del tramo), nombre, corto, breakdown}
-function _tarifa(sd,st,ed,et,isFurg){
-  const T=isFurg?TARIFA.furgoneta:TARIFA.turismo,r=_rentDays(sd,st,ed,et),D=Math.max(0,Math.floor(Number(r.dias)||0)),h=r.horas>0?r.horas:0;
+function _tarifa(sd,st,ed,et,isFurg,veh){
+  const own=_vehTar(veh),T=own||(isFurg?TARIFA.furgoneta:TARIFA.turismo),r=_rentDays(sd,st,ed,et),D=Math.max(0,Math.floor(Number(r.dias)||0)),h=r.horas>0?r.horas:0;
   const m=Math.floor(D/30),rest=D%30,tr=T.tramos.filter(t=>t.d<=Math.max(1,rest)).pop(),n2=x=>String(Math.round(x*100)/100).replace('.',',');
   const total=Math.round((m*T.mes+rest*tr.pd+h*tr.pd/6)*100)/100;
   const nombre=m?'Tarifa mensual · '+T.mes+' €/mes'+(rest?' + '+rest+(rest===1?' día':' días')+' a '+n2(tr.pd)+' €/día':''):'Tarifa '+tr.n+' · '+n2(tr.pd)+' €/día'+(tr.s?' ('+tr.s+' €/semana)':'');
   const breakdown=[m?m+(m===1?' mes':' meses')+' × '+T.mes+'€':'',rest?rest+'d × '+n2(tr.pd)+'€':'',h?h.toFixed(1)+'h ('+n2(tr.pd)+'€÷6×'+h.toFixed(1)+'h)':''].filter(Boolean).join(' + ');
-  return {total,dias:D,horas:h,meses:m,resto:rest,pd:tr.pd,nombre,corto:m?'Tarifa mensual':'Tarifa '+tr.n,breakdown};
+  const base={total,dias:D,horas:h,meses:m,resto:rest,pd:tr.pd,nombre,corto:m?'Tarifa mensual':'Tarifa '+tr.n,breakdown};
+  // PR 16: sin tarifa propia y sin temporadas en esos días, exactamente lo de siempre. Si no, día a día (ver _tarifaTemp)
+  return _tarifaTemp(base,sd,D,h,m,T,tr,own);
+}
+// PR 16: prorrateo día a día. El día cobrado i (desde 0) es el día de calendario inicio + i; las horas sueltas van al día inicio + D.
+// Los primeros m × 30 días cobrados van al precio de mes ÷ 30; los demás, al €/día del tramo; cada uno × (1 + ajuste de su temporada ÷ 100), nunca bajo 0.
+// Redondeo a céntimos solo en el total, como siempre.
+function _tarifaTemp(base,sd,D,h,m,T,tr,own){
+  const s0=safeDate(sd),G=[];let sum=0,any=false;
+  const add=(date,amt,dias,horas)=>{const s=s0?_rsOn(date):null,f=s?Math.max(0,1+s.pct/100):1;sum+=amt*f;if(s)any=true;
+    const k=s?'s:'+s.id:'n';let g=G.find(x=>x.k===k);if(!g){g={k,s,d:0,h:0};G.push(g);}g.d+=dias;g.h+=horas;};
+  if(_rsList().length&&s0){
+    for(let i=0;i<D;i++)add(addDays(s0,i),i<m*30?T.mes/30:tr.pd,1,0);
+    if(h>0)add(addDays(s0,D),h*tr.pd/6,0,h);
+  }
+  const quien=own?'Tarifa propia':'Tarifa general';
+  if(!any){if(own){base.nombre=quien+' · '+base.nombre;base.corto=quien;}return base;}
+  const n2=x=>String(Math.round(x*100)/100).replace('.',','),pc=p=>(p>0?'+':'')+n2(p)+' %';
+  const txt=g=>(g.d?g.d+(g.d===1?' día':' días'):'')+(g.d&&g.h?' y ':'')+(g.h?n2(Math.floor(g.h*10)/10)+' h':'')+' '+(g.s?g.s.name.trim()+' ('+pc(g.s.pct)+')':'normales').replace(/ normales$/,'');
+  const parts=G.map(g=>{const t=txt(g);return g.s?t:t.replace(/ normales$/,'')+' normales';});
+  const total=Math.round(sum*100)/100,u=D+h/6;
+  const linea=quien+' · '+(G.length===1&&G[0].s?G[0].s.name.trim()+' ('+pc(G[0].s.pct)+')':parts.join(' + '));
+  return Object.assign({},base,{total,pd:u>0?total/u:base.pd,nombre:linea,corto:linea,breakdown:base.breakdown+' · '+linea,temporadas:true});
 }
 // Alquiler ya guardado (editar, contrato): mientras no cambien sus fechas y horas, cada extra que depende de los días conserva su importe y su texto guardados,
 // así abrir y guardar sin tocar nada no cambia el precio. Entrega y km sueltos no (llevan importe o km escritos a mano). null = alquiler nuevo
@@ -6956,7 +6979,7 @@ function _calcQuoteTotal(){
   // Presupuesto guardado sin cambiar coche, fechas, horas ni precio/día: conserva su base (los antiguos no se recalculan con la tarifa)
   const customRate=parseFloat(document.getElementById('qCustomRate')?.value)||0;
   const baseMan=parseFloat(document.getElementById('qBaseMan')?.value);
-  const tf=_tarifa(start,startT,end,endT,isFurg),n2=x=>String(Math.round(x*100)/100).replace('.',',');
+  const tf=_tarifa(start,startT,end,endT,isFurg,v),n2=x=>String(Math.round(x*100)/100).replace('.',',');
   const dailyRate=customRate||Math.round(tf.pd*100)/100;
   const _qkB=window._qKeep&&window._qKeep.b&&window._qKeep.k===[start,startT,end,endT].join('|')&&window._qKeep.b.v===vId&&window._qKeep.b.r===customRate?window._qKeep.b:null;
   let baseAmt=0, basePriceBreakdown='';
@@ -8218,4 +8241,98 @@ function _icsExportUpcoming(){
 function _icsBulkBtnHtml(){
   return '<div class="ics-bulk"><button type="button" class="btn-sec tap44" id="icsBulkBtn" onclick="_icsExportUpcoming()">'+ico('calendar')+' Exportar entregas y devoluciones al calendario</button>'
     +'<p class="d-hint ics-hint">Descarga un archivo .ics con las próximas entregas y devoluciones para abrirlo en el calendario del móvil.</p></div>';
+}
+
+// ── PR 16 · Pantallas de tarifas por temporada y tarifa propia del coche ──
+function _rsPctTxt(p){const n=String(Math.round(p*100)/100).replace('.',',');return (p>0?'+':'')+n+' %';}
+function _rsNum(v){const t=String(v==null?'':v).trim().replace(',','.').replace('%','').trim();if(!t||!/^[-+]?\d*\.?\d+$/.test(t))return NaN;return Number(t);}
+function openRateSeasons(){
+  const L=_rsList().slice().sort((a,b)=>a.from<b.from?-1:a.from>b.from?1:0),n2=x=>String(Math.round(x*100)/100).replace('.',',');
+  const gen=[['Turismo',TARIFA.turismo],['Furgoneta',TARIFA.furgoneta]].map(([k,T])=>'<div class="tse-g"><b>'+k+'</b><span>'+T.tramos.map((t,i)=>{const nx=T.tramos[i+1];return (nx?t.d+'–'+(nx.d-1):t.d+'–29')+' días: '+n2(t.pd)+' €/día';}).join(' · ')+' · 30 días: '+T.mes+' €</span></div>').join('');
+  const lista=L.length?L.map(s=>'<div class="tse-i" data-id="'+esc(s.id)+'"><div class="tse-t"><span>'+esc(s.name)+'</span><b class="'+(s.pct<0?'ts-dn':'ts-up')+'">'+esc(_rsPctTxt(s.pct))+'</b></div>'
+    +'<div class="tse-m">Del '+esc(fmtDMY(s.from))+' al '+esc(fmtDMY(s.to))+'</div>'
+    +'<div class="dc-a"><button type="button" class="dc-b" onclick="_rsForm(\''+escJs(s.id)+'\')" aria-label="'+esc('Editar '+s.name)+'">'+ico('edit')+'Editar</button>'
+    +'<button type="button" class="dc-b err" onclick="_rsDel(\''+escJs(s.id)+'\')" aria-label="'+esc('Eliminar '+s.name)+'">'+ico('trash')+'Eliminar</button></div></div>').join('')
+    :'<p class="d-hint dc-mb">Todavía no hay temporadas. Sin temporadas se aplica la tarifa de siempre.</p>';
+  openSheet('<div class="tse" id="tsSec"><div class="stitle">Tarifas y temporadas</div><div class="ssub">Precios con IVA incluido</div>'
+    +'<div class="al-h"><h3>Tarifa general por tramos</h3></div><div class="tse-gl">'+gen+'</div>'
+    +'<p class="d-hint dc-mb">Cada coche puede tener su propia tarifa en su ficha (Flota → Info → Tarifa de este coche).</p>'
+    +'<div class="al-h"><h3>Temporadas</h3><span class="q">'+L.length+'</span></div>'
+    +'<p class="d-hint dc-mb">En cada día de una temporada, el precio de ese día sube o baja el porcentaje indicado. Si un alquiler cruza varias temporadas, se calcula día a día. Si dos temporadas coinciden un mismo día, se aplica la de mayor ajuste.</p>'
+    +'<div class="tse-l">'+lista+'</div>'
+    +'<div class="d-acts al-end"><button type="button" class="btn-pri" onclick="_rsForm()">'+ico('plus')+' Añadir temporada</button><button type="button" class="btn-txt" onclick="closeSheet()">Cerrar</button></div></div>');
+}
+function _rsForm(id){
+  const s=id?_rsList().find(x=>x.id===id):null;
+  openSheet('<div class="tse" id="tsForm"><div class="stitle">'+(s?'Editar temporada':'Nueva temporada')+'</div>'
+    +'<div class="d-f"><label class="q" for="tsName">Nombre</label><input id="tsName" maxlength="60" autocomplete="off" placeholder="Ej: Verano, Semana Santa, Navidad" value="'+esc(s?s.name:'')+'"/></div>'
+    +'<div class="d-2"><div class="d-f"><label class="q" for="tsFrom">Desde</label><input id="tsFrom" type="date" value="'+esc(s?s.from:'')+'"/></div>'
+    +'<div class="d-f"><label class="q" for="tsTo">Hasta (incluido)</label><input id="tsTo" type="date" value="'+esc(s?s.to:'')+'"/></div></div>'
+    +'<div class="d-f"><label class="q" for="tsPct">Ajuste de precio (%)</label><div class="al-suf"><input id="tsPct" type="text" inputmode="decimal" autocomplete="off" placeholder="Ej: 25 o -10" value="'+esc(s?String(s.pct).replace('.',','):'')+'"/><span>%</span></div>'
+    +'<div class="d-hint">Positivo: recargo (25 = +25 %). Negativo: descuento (-10 = −10 %). Entre −90 % y +300 %.</div></div>'
+    +'<p class="dc-err" id="tsErr" role="alert" style="display:none;color:var(--red);font-size:13px"></p>'
+    +'<div class="d-acts al-end"><button type="button" class="btn-pri" onclick="_rsSave(\''+escJs(s?s.id:'')+'\')">'+ico('save')+' Guardar temporada</button><button type="button" class="btn-txt" onclick="openRateSeasons()">Cancelar</button></div></div>');
+}
+function _rsErr(t){const e=document.getElementById('tsErr');if(e){e.textContent=t;e.style.display=t?'block':'none';}}
+function _rsSave(id){
+  const g=k=>document.getElementById(k),name=(g('tsName')?.value||'').trim(),from=g('tsFrom')?.value||'',to=g('tsTo')?.value||'',pct=_rsNum(g('tsPct')?.value);
+  if(!name)return _rsErr('Escribe un nombre para la temporada.');
+  if(!_rsDateOk(from)||!_rsDateOk(to))return _rsErr('Elige las fechas «Desde» y «Hasta».');
+  if(to<from)return _rsErr('La fecha «Hasta» no puede ser anterior a «Desde».');
+  if(!isFinite(pct))return _rsErr('Escribe el ajuste en %, por ejemplo 25 o -10.');
+  if(pct<RS_MIN||pct>RS_MAX)return _rsErr('El ajuste tiene que estar entre −90 % y +300 %.');
+  if(!Array.isArray(RS))RS=[];
+  const o={id:id||uid(),name:name.slice(0,60),from,to,pct:Math.round(pct*100)/100};
+  const i=id?RS.findIndex(x=>x&&x.id===id):-1;
+  if(i>=0)RS[i]=o;else RS.push(o);
+  RS=_rsNorm(RS);save();openRateSeasons();
+  if(typeof _saveToast==='function')_saveToast(i>=0?'Temporada guardada.':'Temporada añadida.','ok');
+}
+function _rsDel(id){
+  const s=_rsList().find(x=>x.id===id);if(!s)return;
+  if(!confirm('¿Eliminar la temporada «'+s.name+'»? Los alquileres ya guardados no cambian.'))return;
+  RS=(RS||[]).filter(x=>!(x&&x.id===id));save();openRateSeasons();
+}
+// Tarifa propia del coche (ficha → Info)
+function _vtSecH(v){
+  const own=_vehTar(v),A=escJs(v.id),n2=x=>String(Math.round(x*100)/100).replace('.',','),isF=String(v.vehicle_type||'turismo').startsWith('l'),G=isF?TARIFA.furgoneta:TARIFA.turismo;
+  const T=own||G,lab=['1–6 días','7–13 días','14–20 días','21–29 días'];
+  let h='<div class="vt" id="vtSec" data-vid="'+esc(v.id)+'"><div class="al-h dc-h"><h3>Tarifa de este coche</h3><span class="q">'+(own?'Propia':'General')+'</span></div>';
+  h+='<p class="d-hint dc-mb">'+(own?'Este coche usa su propia tarifa por tramos.':'Este coche usa la tarifa general de '+(isF?'furgoneta':'turismo')+'.')+' Precios con IVA incluido.</p>';
+  h+='<div class="vt-g">'+lab.map((l,i)=>'<div><span>'+l+'</span><b>'+n2(T.tramos[i].pd)+' €/día</b></div>').join('')+'<div><span>30 días</span><b>'+n2(T.mes)+' €</b></div></div>';
+  h+='<div class="dc-a"><button type="button" class="dc-b" onclick="_vtForm(\''+A+'\')">'+ico('edit')+(own?'Editar tarifa propia':'Definir tarifa propia')+'</button>'
+    +(own?'<button type="button" class="dc-b" onclick="_vtClear(\''+A+'\')">'+ico('repeat')+'Usar tarifa general</button>':'')+'</div></div>';
+  return h;
+}
+function _vtForm(vid){
+  const v=(V||[]).find(x=>x.id===vid);if(!v)return;
+  const own=_vehTar(v),isF=String(v.vehicle_type||'turismo').startsWith('l'),G=isF?TARIFA.furgoneta:TARIFA.turismo,T=own||G;
+  const lab=['1–6 días (€/día)','7–13 días (€/día)','14–20 días (€/día)','21–29 días (€/día)'],val=x=>String(Math.round(x*100)/100).replace('.',',');
+  openSheet('<div class="tse" id="vtForm"><div class="stitle">Tarifa propia</div><div class="ssub">'+esc(v.name)+' · '+esc(v.plate||'')+'</div>'
+    +'<p class="d-hint dc-mb">Mismos tramos que la tarifa general. Se parte de '+(own?'la tarifa propia actual':'la tarifa general')+'; cambia los importes que quieras. IVA incluido.</p>'
+    +'<div class="d-2">'+lab.map((l,i)=>'<div class="d-f"><label class="q" for="vtP'+i+'">'+l+'</label><input id="vtP'+i+'" type="text" inputmode="decimal" autocomplete="off" value="'+esc(val(T.tramos[i].pd))+'"/></div>').join('')+'</div>'
+    +'<div class="d-f"><label class="q" for="vtMes">30 días (€)</label><input id="vtMes" type="text" inputmode="decimal" autocomplete="off" value="'+esc(val(T.mes))+'"/></div>'
+    +'<p class="dc-err" id="vtErr" role="alert" style="display:none;color:var(--red);font-size:13px"></p>'
+    +'<div class="d-acts al-end"><button type="button" class="btn-pri" onclick="_vtSave(\''+escJs(vid)+'\')">'+ico('save')+' Guardar tarifa propia</button>'
+    +(own?'<button type="button" class="btn-sec" onclick="_vtClear(\''+escJs(vid)+'\')">Usar tarifa general</button>':'')
+    +'<button type="button" class="btn-txt" onclick="closeSheet()">Cancelar</button></div></div>');
+}
+function _vtSave(vid){
+  const v=(V||[]).find(x=>x.id===vid);if(!v)return;
+  const e=document.getElementById('vtErr'),bad=t=>{if(e){e.textContent=t;e.style.display='block';}};
+  const pd=[0,1,2,3].map(i=>_rsNum(document.getElementById('vtP'+i)?.value)),mes=_rsNum(document.getElementById('vtMes')?.value);
+  if(pd.some(x=>!isFinite(x)||x<0)||!isFinite(mes)||mes<0)return bad('Escribe todos los importes con números iguales o mayores que 0.');
+  if(pd.every(x=>x===0)&&mes===0)return bad('Si todos los importes son 0, usa mejor «Usar tarifa general».');
+  v.tariff={pd:pd.map(x=>Math.round(x*100)/100),mes:Math.round(mes*100)/100};
+  save();closeSheet();if(AV===vid)renderDetail(document.getElementById('PC'));
+}
+function _vtClear(vid){
+  const v=(V||[]).find(x=>x.id===vid);if(!v)return;
+  if(!confirm('¿Quitar la tarifa propia de «'+v.name+'»? Volverá a usar la tarifa general.'))return;
+  delete v.tariff;save();closeSheet();if(AV===vid)renderDetail(document.getElementById('PC'));
+}
+// PR 16: precio estimado con la tarifa (del coche o general) y temporadas en «Coches libres» (solo fechas: días de calendario)
+function _fvTarH(v,s,e){
+  try{const tf=_tarifa(s,'',e,'',String(v.vehicle_type||'turismo').startsWith('l'),v);if(!(tf.total>0))return '';
+    return '<div class="fv-t"><b>Tarifa estimada: '+esc(fmtF(tf.total))+'</b><span>'+esc(tf.nombre)+' · '+esc(_rentDaysTxt(_rentDays(s,'',e,'')))+'</span></div>';}catch(x){return '';}
 }
