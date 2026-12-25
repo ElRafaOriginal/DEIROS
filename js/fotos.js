@@ -331,6 +331,13 @@ function _fxPreHtml(bid){
   const cl=_clFind({name:b.clientName,dni:b.clientDni,phone:b.clientPhone},b.id);
   if(cl)chk(cl.birthdate,cl.licenseExp,'');else row('w','id-card','Sin ficha de cliente: no se pueden comprobar la edad ni el carnet');
   if(b.hasExtraDriver||b.extraDriverName){const xf=b.extraDriverId&&CL.find(x=>x.id===b.extraDriverId);chk(b.extraDriverBirth||(xf&&xf.birthdate)||'',b.extraDriverLicenseExp||(xf&&xf.licenseExp)||'','Conductor adicional: ');}
+  // PR 13 (M5): DNI/NIE y carnet comprobados (check manual persistente, b.preEntrega.docs) y contrato firmado (automático con b.firmas.contrato, PR 10)
+  const _ro=_fiArch(b)||!!b.cancelled;
+  if(_peDocs(b))row('ok','id-card','DNI/NIE y carnet comprobados',_ro?'':'<button type="button" class="btn-sec tap44" id="fxPreDocs" aria-pressed="true" onclick="_fxPreDocs(\''+_id+'\')">Desmarcar</button>');
+  else row('w','id-card','DNI/NIE y carnet sin comprobar',_ro?'':'<button type="button" class="btn-sec tap44" id="fxPreDocs" aria-pressed="false" onclick="_fxPreDocs(\''+_id+'\')">Comprobado</button>');
+  const _fc=_fiGet(b,'contrato');
+  if(_fc)row('ok','doc','Contrato firmado el '+esc(_fiCuando(_fc.at)),'<button type="button" class="btn-sec tap44" onclick="_fiVer(\''+_id+'\',\'contrato\')">Ver firma</button>');
+  else row('w','doc','Contrato sin firmar',_ro?'':'<button type="button" class="btn-sec tap44" onclick="_fiFirmar(\''+_id+'\',\'contrato\')">Firmar</button>');
   const n=R.filter(x=>x[0]==='w'||x[0]==='e').length;
   return '<section class="fx-pre" id="fxPre" aria-label="Antes de entregar"><div class="fx-ph"><span class="q">Antes de entregar</span>'
     +(n?'<span class="chip chip-warn">'+ico('alert')+' '+n+' por revisar</span>':'<span class="chip chip-ok">'+ico('check-circle')+' Todo en orden</span>')+'</div>'
@@ -343,6 +350,16 @@ function _fxPreCob(bid,mode){
   const e=document.getElementById('fxPreCb');if(!e)return;
   e.innerHTML=_cbFormHtml(vb.b,true);_cbFill(bid,mode==='todo'?'todo':'alq');
 }
+// PR 13: marca o desmarca «DNI/NIE y carnet comprobados» del alquiler (campo opcional b.preEntrega) y repinta la lista
+function _fxPreDocs(bid){
+  const vb=_fxVB(bid);if(!vb)return;const b=vb.b;
+  if(_fiArch(b)||b.cancelled)return;
+  if(_peDocs(b))delete b.preEntrega;else b.preEntrega={docs:true};
+  save();
+  const e=document.getElementById('fxPre');if(e)e.outerHTML=_fxPreHtml(bid);
+}
+// PR 13: repinta «Antes de entregar» si sigue abierta (p. ej. tras firmar el contrato desde la propia lista)
+function _fxPreRefresh(bid){const e=document.getElementById('fxPre');if(e)e.outerHTML=_fxPreHtml(bid);}
 function _fxPreDone(bid){
   const pc=document.getElementById('PC');if(pc&&pc.querySelector('.fl-tabs'))renderDetail(pc);else if(pc&&CV==='dashboard')renderDash(pc);
   const e=document.getElementById('fxPre');if(e)e.outerHTML=_fxPreHtml(bid);

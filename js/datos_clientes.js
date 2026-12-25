@@ -772,7 +772,7 @@ function _clPickerFilter(inputId){
       style="padding:10px 14px;cursor:pointer;border-bottom:1px solid var(--border)"
       onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background=''">
       <div style="font-size:14px;font-weight:600">${esc(cl.name||'Sin nombre')}</div>
-      ${cl.dni||cl.phone?`<div style="font-size:10px;color:var(--text3);margin-top:2px">${esc([_sxM('dni',cl.dni),_sxM('tel',cl.phone)].filter(Boolean).join(' · '))}</div>`:''}
+      ${cl.dni||cl.phone?`<div style="font-size:12px;color:var(--text3);margin-top:2px">${esc([_sxM('dni',cl.dni),_sxM('tel',cl.phone)].filter(Boolean).join(' · '))}</div>`:''}
     </div>`;
   });
   // Option to use typed name as new client
@@ -2817,6 +2817,10 @@ function _fiOk(f){
 }
 // Firma guardada de un tipo ('contrato'|'entrega'|'devolucion') o null
 function _fiGet(b,tipo){const f=b&&b.firmas&&typeof b.firmas==='object'&&!Array.isArray(b.firmas)?b.firmas[tipo]:null;return _fiOk(f)?f:null;}
+// ── PR 13 · «Antes de entregar»: comprobación manual de DNI/NIE y carnet (M5 de las propuestas del 23/12/2026) ──
+// Campo opcional del alquiler b.preEntrega = {docs:true} (marcado). Sin el campo (o docs distinto de true) = sin comprobar.
+// Viaja dentro del alquiler: Firestore (data/main) y copia v4, sin cambiar su formato. Los alquileres sin él no cambian.
+function _peDocs(b){const p=b&&b.preEntrega;return !!(p&&typeof p==='object'&&!Array.isArray(p)&&p.docs===true);}
 // Alquiler del historial archivado (archive_YYYY): solo lectura
 function _fiArch(b){try{return !!(b&&b.id&&_ARCH&&_ARCH.b&&_ARCH.b.has(b.id));}catch(e){return false;}}
 // «20/11/2026 10:00» en hora local

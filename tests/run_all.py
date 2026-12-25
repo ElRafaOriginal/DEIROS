@@ -40,6 +40,7 @@ TODAS+=[('test_multas.py',[],True)] # PR 9: gestión de multas (alta, localizaci
 TODAS+=[('test_firma.py',[],True)] # PR 10: firma en pantalla del contrato y del acta
 TODAS+=[('test_mantenimiento_bloqueos.py',[],True)] # PR 11: mantenimiento más claro y bloqueo de varios días
 TODAS+=[('test_cierre_propietarios.py',[],True)] # PR 12: cierre de mes con propietarios
+TODAS+=[('test_claridad_12px.py',[],True)] # PR 13: claridad de textos, menús, «Antes de entregar» y letra mínima 12 px
 RAPIDO=[(f,a,r) for f,a,r in TODAS if r]+[('test_pantallas.py',['--rapido'],True)]
 def args():
     a=sys.argv[1:];o={'rapido':'--rapido' in a,'jobs':3,'solo':[]}
