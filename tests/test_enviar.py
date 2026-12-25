@@ -245,7 +245,7 @@ def run():
     chk([s[0] for s in st]==['‹ Atrás','Enviar','Generar PDF'] and all(s[1]>=44 for s in st) and [s[2] for s in st]==[False,False,True],f'Contrato paso 4: Atrás · Enviar · Generar PDF (dorado), ≥44 px ({st})')
     # «Enviar recibo» en «Más acciones»: 44 px, junto a «Recibo»; nunca solo a media fila
     pg.evaluate("_waClose()")
-    for bid,exp in (('T_wa',['Editar','Ampliar','Recibo','Enviar recibo']),('T_cur',['Editar','Ampliar','Contrato','Recibo','Enviar recibo']),('b3',None)):
+    for bid,exp in (('T_wa',['Editar','Ampliar','Recibo','Enviar recibo','Añadir al calendario']),('T_cur',['Editar','Ampliar','Contrato','Recibo','Enviar recibo','Añadir al calendario']),('b3',None)):
         pg.evaluate(f"closeSheet();showBookingById('{bid}')");pg.wait_for_timeout(300)
         L=pg.evaluate(r"""(()=>{const g=document.querySelector('#SC .al-two:not(.al-cq)');const W=g.getBoundingClientRect().width;return [...g.children].filter(e=>e.offsetParent).map(e=>{const r=e.getBoundingClientRect();return [e.textContent.trim(),Math.round(r.height),Math.round(r.width/W*10)/10];});})()""")
         er=[x for x in L if x[0]=='Enviar recibo']
