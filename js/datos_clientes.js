@@ -197,6 +197,50 @@ const TARIFA={
 };
 // Texto que marca, en q.basePriceBreakdown (campo de texto de siempre), un presupuesto con el total del alquiler escrito a mano (#tarifa)
 const Q_MANO='Importe a mano';
+// ── PR 16 · Tarifas por temporada y por coche (A8; Rafael autorizó los datos nuevos el 24/12/2026) ──
+// Temporadas: RS (rateSeasons), lista de nivel superior que viaja en Firestore (users/{uid}/data/main → rateSeasons) y en la copia v4,
+// igual que fines (PR 9). Cada temporada: {id, name, from:'AAAA-MM-DD', to:'AAAA-MM-DD' (incluidos), pct} · pct = ajuste en % sobre la
+// tarifa (−90 a +300; +25 = recargo del 25 %, −10 = descuento del 10 %). Sin temporadas, nada cambia.
+// Tarifa propia de un coche: campo opcional v.tariff = {pd:[€/día 1–6 días, 7–13, 14–20, 21–29], mes: €/30 días}, los mismos tramos que la
+// TARIFA general. Sin v.tariff (o vacía), el coche usa la tarifa general de su tipo.
+let RS=[];
+const RS_MIN=-90,RS_MAX=300;
+function _rsDateOk(s){return typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&safeDate(s)===s;}
+function _rsOk(s){
+  return !!s&&typeof s==='object'&&!Array.isArray(s)&&typeof s.name==='string'&&!!s.name.trim()&&_rsDateOk(s.from)&&_rsDateOk(s.to)&&s.to>=s.from
+    &&typeof s.pct==='number'&&isFinite(s.pct)&&s.pct>=RS_MIN&&s.pct<=RS_MAX;
+}
+// Lista limpia: solo temporadas bien formadas (las mal formadas de datos antiguos se ignoran en el cálculo), ordenadas por fecha de inicio
+function _rsNorm(L){
+  if(!Array.isArray(L))return [];
+  return L.filter(_rsOk).map(s=>({id:typeof s.id==='string'&&s.id?s.id:uid(),name:s.name.trim().slice(0,60),from:s.from,to:s.to,pct:s.pct}))
+    .sort((a,b)=>a.from<b.from?-1:a.from>b.from?1:0);
+}
+function _rsList(){return Array.isArray(RS)?RS.filter(_rsOk):[];}
+function _rsLen(s){let n=1,k=s.from,g=0;while(k<s.to&&g<4000){n++;k=addDays(k,1);g++;}return n;}
+// Temporada de un día. Si varias se solapan: la de mayor ajuste (más recargo); empate: la de rango más corto (más específica);
+// otro empate: la que empieza antes; y si no, la primera de la lista.
+function _rsOn(date){
+  const d=safeDate(date);if(!d)return null;
+  let best=null;
+  _rsList().forEach(s=>{
+    if(!(s.from<=d&&d<=s.to))return;
+    if(!best){best=s;return;}
+    if(s.pct!==best.pct){if(s.pct>best.pct)best=s;return;}
+    if(_rsLen(s)<_rsLen(best))best=s;
+    else if(_rsLen(s)===_rsLen(best)&&s.from<best.from)best=s;
+  });
+  return best;
+}
+// Tarifa propia válida de un coche, con la forma de TARIFA; null = usa la general
+function _vehTar(v){
+  const t=v&&v.tariff;
+  if(!t||typeof t!=='object'||Array.isArray(t)||!Array.isArray(t.pd)||t.pd.length!==4)return null;
+  const pd=t.pd.map(Number);
+  if(t.pd.some(x=>typeof x!=='number'||!isFinite(x)||x<0)||typeof t.mes!=='number'||!isFinite(t.mes)||t.mes<0)return null;
+  const n=['diaria','semanal','2 semanas','3 semanas'],ds=[1,7,14,21];
+  return {mes:t.mes,tramos:pd.map((p,i)=>({d:ds[i],pd:p,n:n[i]}))};
+}
 const MON_ES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 const MON_S=['En','Fe','Ma','Ab','My','Jn','Jl','Ag','Se','Oc','No','Di'];
 const INC_CATS=['Alquiler','Venta','Seguro','Extra km','Limpieza','Otros ingresos'];
@@ -1447,6 +1491,7 @@ function _emptyCloudState(){
   V=[];BF=[];OW=[];CL=[];RR=[];QT=[];AJ=_ajNorm(); // #139
   FN=[]; // PR 9
   OC={}; // PR 12
+  RS=[]; // PR 16
   _invalidateRsCache();
 }
 function _saveToast(text,bg,act){
@@ -1693,7 +1738,7 @@ function _cloudPayload(rev){
   const clean=_stripPhotos(JSON.parse(JSON.stringify(vs)));
   const _safeJSON=x=>JSON.parse(JSON.stringify(x??[]));
   const bf=has?(BF||[]).filter(e=>!(e&&A.bf.has(e.id))):BF,qt=has?(QT||[]).filter(q=>!(q&&A.q.has(q.id))):QT;
-  return {vehicles:clean,bizFinances:_safeJSON(bf),owners:_safeJSON(OW),clients:_safeJSON(CL),recurring:_safeJSON(RR),quotes:_safeJSON(qt),settings:_ajNorm(AJ),fines:_safeJSON(FN),ownerClosings:JSON.parse(JSON.stringify(_cmNorm(OC))),rev:rev, // PR 9: siempre (si se borran todas, no quedan las antiguas por el merge)
+  return {vehicles:clean,bizFinances:_safeJSON(bf),owners:_safeJSON(OW),clients:_safeJSON(CL),recurring:_safeJSON(RR),quotes:_safeJSON(qt),settings:_ajNorm(AJ),fines:_safeJSON(FN),ownerClosings:JSON.parse(JSON.stringify(_cmNorm(OC))),rateSeasons:JSON.parse(JSON.stringify(_rsNorm(RS))),rev:rev, // PR 9: siempre (si se borran todas, no quedan las antiguas por el merge)
     updatedAt:new Date().toISOString()};
 }
 function _jsonBytes(obj){return new Blob([JSON.stringify(obj)]).size;}
@@ -1938,6 +1983,7 @@ function _pendRecover(){
   AJ=_ajNorm(d.settings);
   FN=_muNorm(d.fines); // PR 9
   OC=_cmNorm(d.ownerClosings); // PR 12
+  RS=_rsNorm(d.rateSeasons); // PR 16
   if(_archState==='ok'){const _sv=_archSaved;_ARCH={b:new Map(),f:new Map(),bf:new Map(),q:new Map()};_archOrph={};_archMerge(Object.assign({},_archDocs,p.arch||{}),false);_archSaved=_sv;} // A5b: lo archivado (y lo archivado sin subir de esta copia)
   _normalizeState();
   try{if(_pendParse(localStorage.getItem(_pendAnt(_uid)),_uid))localStorage.removeItem(_pendAnt(_uid));}catch(e){} // era la única copia: ya está en memoria y se vuelve a copiar si falla
@@ -2004,6 +2050,7 @@ async function _loadFromCloud(){
       AJ=_ajNorm(d.settings); // #139
       FN=_muNorm(d.fines); // PR 9: multas (campo opcional)
       OC=_cmNorm(d.ownerClosings); // PR 12: cierre de mes con propietarios (campo opcional)
+      RS=_rsNorm(d.rateSeasons); // PR 16: temporadas (campo opcional)
       _archReset();await _archLoad(_uid);_invalidateRsCache(); // A5b: historial archivado (archive_YYYY) mezclado en memoria
       _normalizeState();
       if(_normFixes){_holdCloudWrite=true;_showNormNotice(_normFixes,'local');}
