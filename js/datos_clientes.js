@@ -2741,3 +2741,32 @@ function _ivaTriHtml(){
     +'</div>'
     +'</div>';
 }
+// ── PR 10 · Firma en pantalla del contrato y del acta (A3 de las propuestas del 23/12/2026; Rafael aprobó el 24/12/2026 los campos nuevos opcionales) ──
+// Cada alquiler puede llevar el campo opcional b.firmas = {contrato:{…}, entrega:{…}, devolucion:{…}} (solo las que se hayan firmado).
+// Cada firma: {at: fecha-hora ISO de la firma, r: proporción ancho/alto del lienzo (×1000), p: trazos}.
+// Trazos vectoriales normalizados: cada trazo es una lista plana [x0,y0,x1,y1,…] de enteros 0..1000 (x respecto al ancho del lienzo,
+// y respecto al alto), simplificada al guardar. Ocupa unos cientos de bytes o pocos KB y se dibuja nítida a cualquier tamaño (pantalla y PDF).
+// Viaja dentro del alquiler: Firestore (data/main o archive_YYYY) y copia v4, sin cambiar su formato. Los alquileres sin firmas no cambian.
+const FI_TIPOS=['contrato','entrega','devolucion'];
+const FI_MAX={trazos:80,puntos:3000,bytes:20000}; // límites por firma (Firestore: 1 MiB por documento)
+// ¿Firma bien formada? (misma regla en la copia v4, al leer de la nube y al dibujar)
+function _fiOk(f){
+  if(!f||typeof f!=='object'||Array.isArray(f))return false;
+  if(typeof f.at!=='string'||!f.at||f.at.length>40||isNaN(Date.parse(f.at)))return false;
+  if(typeof f.r!=='number'||!isFinite(f.r)||f.r<200||f.r>20000)return false;
+  if(!Array.isArray(f.p)||!f.p.length||f.p.length>FI_MAX.trazos)return false;
+  let n=0;
+  for(const s of f.p){
+    if(!Array.isArray(s)||s.length<2||s.length%2)return false;
+    for(const c of s){if(typeof c!=='number'||!Number.isInteger(c)||c<0||c>1000)return false;}
+    n+=s.length/2;
+  }
+  if(n>FI_MAX.puntos)return false;
+  try{return JSON.stringify(f).length<=FI_MAX.bytes;}catch(e){return false;}
+}
+// Firma guardada de un tipo ('contrato'|'entrega'|'devolucion') o null
+function _fiGet(b,tipo){const f=b&&b.firmas&&typeof b.firmas==='object'&&!Array.isArray(b.firmas)?b.firmas[tipo]:null;return _fiOk(f)?f:null;}
+// Alquiler del historial archivado (archive_YYYY): solo lectura
+function _fiArch(b){try{return !!(b&&b.id&&_ARCH&&_ARCH.b&&_ARCH.b.has(b.id));}catch(e){return false;}}
+// «20/11/2026 10:00» en hora local
+function _fiCuando(at){const d=new Date(at||'');if(isNaN(d))return '';const p=n=>String(n).padStart(2,'0');return p(d.getDate())+'/'+p(d.getMonth()+1)+'/'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes());}

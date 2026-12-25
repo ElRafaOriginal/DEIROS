@@ -146,6 +146,29 @@ function _checkEntry(e,label){
   if(e.type!=null&&e.type!==''&&e.type!=='income'&&e.type!=='expense')return '«'+label+' · tipo» tiene que ser ingreso o gasto.';
   return '';
 }
+// PR 10: firmas en pantalla (campo opcional b.firmas). Copias antiguas sin él: válidas. Si viene, tiene que estar bien formado y ser compacto.
+function _checkFirmas(F,label){
+  if(!_isPlainObject(F))return '«'+label+'» tiene que ser un objeto.';
+  for(const t of Object.keys(F)){
+    if(!FI_TIPOS.includes(t))return '«'+label+' · '+t+'» no es un documento firmable (contrato, entrega o devolución).';
+    const f=F[t],l=label+' · '+t;
+    if(f==null)continue;
+    if(!_isPlainObject(f))return '«'+l+'» tiene que ser un objeto.';
+    if(typeof f.at!=='string'||!f.at||f.at.length>40||isNaN(Date.parse(f.at)))return '«'+l+' · fecha de firma» tiene que ser una fecha y hora.';
+    if(typeof f.r!=='number'||!isFinite(f.r)||f.r<200||f.r>20000)return '«'+l+' · proporción» tiene que ser un número válido.';
+    if(!Array.isArray(f.p)||!f.p.length)return '«'+l+' · trazos» tiene que ser una lista con algún trazo.';
+    if(f.p.length>FI_MAX.trazos)return '«'+l+' · trazos» tiene demasiados trazos.';
+    let n=0;
+    for(const st of f.p){
+      if(!Array.isArray(st)||st.length<2||st.length%2)return '«'+l+' · trazos» tiene un trazo no válido.';
+      for(const c of st){if(typeof c!=='number'||!Number.isInteger(c)||c<0||c>1000)return '«'+l+' · trazos» tiene coordenadas no válidas (enteros de 0 a 1000).';}
+      n+=st.length/2;
+    }
+    if(n>FI_MAX.puntos)return '«'+l+' · trazos» tiene demasiados puntos.';
+    if(JSON.stringify(f).length>FI_MAX.bytes)return '«'+l+'» ocupa demasiado.';
+  }
+  return '';
+}
 function _checkBooking(b,label){
   if(!_isPlainObject(b))return '«'+label+'» tiene que ser un objeto.';
   let err=_expectStr(b,'id',label+' · id')||_expectDate(b,'startDate',label+' · inicio')||_expectDate(b,'endDate',label+' · fin')||_expectStr(b,'clientName',label+' · cliente')||_expectStr(b,'clientPhone',label+' · teléfono')||_expectStr(b,'clientDni',label+' · DNI')||_expectStr(b,'notes',label+' · notas')||_expectStr(b,'deliveryPlace',label+' · lugar de entrega')||_expectStr(b,'returnPlace',label+' · lugar de devolución')||_expectStr(b,'payMethod',label+' · método de pago')||_expectStr(b,'platform',label+' · plataforma')||_expectNum(b,'amount',label+' · importe')||_expectStr(b,'extraDriverName',label+' · conductor adicional')||_expectStr(b,'extraDriverDni',label+' · DNI conductor adicional')||_expectStr(b,'extraDriverLicense',label+' · permiso conductor adicional')||_expectStr(b,'extraDriverId',label+' · ficha conductor adicional')||_expectDate(b,'extraDriverBirth',label+' · nacimiento conductor adicional')||_expectDate(b,'extraDriverLicenseExp',label+' · caducidad permiso conductor adicional');
@@ -155,6 +178,7 @@ function _checkBooking(b,label){
     for(let i=0;i<b.finances.length;i++){err=_checkEntry(b.finances[i],label+' · finances nº '+(i+1));if(err)return err;}
   }
   if('extras' in b&&b.extras!=null&&!Array.isArray(b.extras))return '«'+label+' · extras» tiene que ser una lista.';
+  if('firmas' in b&&b.firmas!=null){err=_checkFirmas(b.firmas,label+' · firmas');if(err)return err;} // PR 10
   return '';
 }
 function _checkVehicle(v,label){

@@ -958,9 +958,9 @@ async function generateContractPDF(vId,bookingId){
     doc.text(txt.toUpperCase(),mg,y+1.5);
     y+=6;
   }
-  function sigBlock(lTitle,lName,lSub,rTitle,rName,rSub){
+  function sigBlock(lTitle,lName,lSub,rTitle,rName,rSub,firma){
     if(y+38>PDFS.BOT)addPage();y+=6;
-    y=_pdfSign(doc,y,[lTitle,lName,lSub],[rTitle,rName,rSub]);
+    y=_pdfSign(doc,y,[lTitle,lName,lSub],[rTitle,rName,rSub],undefined,firma);
   }
   function addPage(){doc.addPage();y=_hdr(DOCNAME,co.nombre);}
   y=_hdr(DOCNAME,co.nombre);y+=6;
@@ -1047,7 +1047,7 @@ async function generateContractPDF(vId,bookingId){
 
   y+=4;
   para('En prueba de conformidad, las partes firman el presente contrato por duplicado en el lugar y fecha indicados.');
-  sigBlock('EL ARRENDADOR',co.nombre,co.nif,'EL ARRENDATARIO',cl.nombre||'',cl.nif||'');
+  sigBlock('EL ARRENDADOR',co.nombre,co.nif,'EL ARRENDATARIO',cl.nombre||'',cl.nif||'',_fiGet(b,'contrato')); // PR 10
 
   // ANNEXE
   addPage();
@@ -1083,7 +1083,12 @@ async function generateContractPDF(vId,bookingId){
   y+=2;
   doc.setFontSize(8);doc.setFont('helvetica','normal');doc.setTextColor(...MID);
   doc.text('Firma del ARRENDATARIO en devolución:',mg,y+4);
-  doc.setDrawColor(...PURPLE);doc.setLineWidth(0.3);doc.roundedRect(mg+80,y,cW-80,14,1,1,'S');y+=20;
+  doc.setDrawColor(...PURPLE);doc.setLineWidth(0.3);doc.roundedRect(mg+80,y,cW-80,14,1,1,'S');
+  {const _fd=_fiGet(b,'devolucion');if(_fd){ // PR 10: firma de devolución en pantalla, dentro del recuadro (a la izquierda) y su fecha a la derecha
+    const dw=Math.min(46,cW-80-34);_fiPdfDraw(doc,_fd,mg+82,y+1,dw,12);
+    doc.setFont('helvetica','normal');doc.setFontSize(6.5);doc.setTextColor(...MID);doc.text('Firmado '+_fiCuando(_fd.at),mg+cW-2.5,y+8,{align:'right'});
+  }}
+  y+=20;
   _pdfBrand(doc,'CONTRATO DE ARRENDAMIENTO',[(veh.make?(veh.make+' '+(veh.model||'')).trim():(v.name||veh.model||'—'))+' · '+veh.plate,new Date().toLocaleDateString('es-ES')]);
 
   const fname=_pdfName('Contrato',[_pdfMat(veh.plate||v.plate),cl.nombre,_qtHoyMadrid()]);
@@ -2504,11 +2509,14 @@ function _pdfTh(doc,y,cols,h){
   return y+h;
 }
 // Dos firmas: rótulo en mono, «×» morado y línea base (sin recuadros). L y R: [título, nombre, documento]. x0: margen izquierdo opcional
-function _pdfSign(doc,y,L,R,x0){
+// firma: PR 10, firma en pantalla del cliente (opcional). Si viene, se estampa sobre la línea de la derecha con su fecha y hora; si no, todo igual que antes.
+function _pdfSign(doc,y,L,R,x0,firma){
   const W=doc.internal.pageSize.getWidth(),m=x0||PDFS.MG,fw=(W-PDFS.MG-m-12)/2;
   [[m,L],[m+fw+12,R]].forEach(([x,p])=>{
     doc.setFont('jbm','normal');doc.setFontSize(6);doc.setTextColor(...PDFS.T2);doc.text(String(p[0]||'').toUpperCase(),x,y+4);
-    doc.setFont('jbm','normal');doc.setFontSize(9);doc.setTextColor(...PDFS.P);doc.text('×',x,y+19.5);
+    const _fi=firma&&p===R?firma:null;
+    if(!_fi){doc.setFont('jbm','normal');doc.setFontSize(9);doc.setTextColor(...PDFS.P);doc.text('×',x,y+19.5);}
+    else{_fiPdfDraw(doc,_fi,x+1,y+5.2,fw-2,15.3);_fiPdfFecha(doc,_fi,x+fw,y+4);}
     doc.setDrawColor(...PDFS.T);doc.setLineWidth(0.3);doc.line(x,y+21,x+fw,y+21);
     doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(...PDFS.T);if(p[1])doc.text(doc.splitTextToSize(String(p[1]),fw)[0],x,y+25.5);
     doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(...PDFS.T2);if(p[2])doc.text(String(p[2]),x,y+29.5);
@@ -2805,7 +2813,7 @@ async function _actaPDF(bid,fase){
   if(y+tl.length*3.8+36>PDFS.BOT)y=top();
   _pdfLbl(doc,y,dev?6:5,'Conformidad');
   doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...INK);doc.text(tl,L,y);y+=tl.length*3.8+2;
-  _pdfSign(doc,y-4,['Por el arrendador',co.nombre||'DEIROS',co.nif?'NIF '+co.nif:''],['El cliente',b.clientName||'',b.clientDni?'DNI/NIE '+b.clientDni:''],L);
+  _pdfSign(doc,y-4,['Por el arrendador',co.nombre||'DEIROS',co.nif?'NIF '+co.nif:''],['El cliente',b.clientName||'',b.clientDni?'DNI/NIE '+b.clientDni:''],L,_fiGet(b,fase)); // PR 10
   // Fotos: página propia, 3 columnas a todo el ancho (12 por página), «01 FRONTAL · 09:30» y su nota; daños con borde rojo (nuevo) o dorado
   if(P.length){
     y=top();const gap=5,fw=(R-mg-2*gap)/3,fh=fw*0.75,rowH=fh+14,sec=dev?7:6;
@@ -3386,4 +3394,28 @@ async function dlMultaIdentPDF(id){
   _pdfBrand(doc,'IDENTIFICACIÓN DE CONDUCTOR',[D.matricula||'','Multa del '+fmtDMY(f.date)]);
   _savePDF(doc,_pdfName('Identificacion_conductor',[D.matricula,f.date]));
   }catch(e){alert('Error al generar el PDF de identificación del conductor:\n'+e.message);}
+}
+
+// ── PR 10 · Firma en pantalla estampada en los PDF (contrato y actas) ──
+// Dibuja los trazos vectoriales de una firma, recortados a su tinta y centrados en el rectángulo (x, y, w, h), sin deformar ni salirse.
+function _fiPdfDraw(doc,f,x,y,w,h){
+  if(!_fiOk(f))return;
+  const r=f.r/1000;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  f.p.forEach(s=>{for(let i=0;i<s.length;i+=2){const px=s[i]/1000,py=s[i+1]/1000/r;x0=Math.min(x0,px);x1=Math.max(x1,px);y0=Math.min(y0,py);y1=Math.max(y1,py);}});
+  const bw=Math.max(x1-x0,0.004),bh=Math.max(y1-y0,0.004),k=Math.min(w/bw,h/bh);
+  const ox=x+(w-bw*k)/2-x0*k,oy=y+(h-bh*k)/2-y0*k;
+  const X=v=>ox+v/1000*k,Y=v=>oy+v/1000/r*k;
+  doc.setDrawColor(20,24,46);doc.setFillColor(20,24,46);doc.setLineWidth(0.38);
+  try{doc.setLineCap('round');doc.setLineJoin('round');}catch(e){}
+  f.p.forEach(s=>{
+    if(s.length===2){doc.circle(X(s[0]),Y(s[1]),0.2,'F');return;}
+    const seg=[];for(let i=2;i<s.length;i+=2)seg.push([X(s[i])-X(s[i-2]),Y(s[i+1])-Y(s[i-1])]);
+    doc.lines(seg,X(s[0]),Y(s[1]),[1,1],'S',false);
+  });
+  doc.setLineWidth(0.2);
+}
+// Fecha y hora de la firma, pequeña, a la derecha del rótulo de la columna de firma (no pisa la firma ni el nombre)
+function _fiPdfFecha(doc,f,xr,yb){
+  doc.setFont('helvetica','normal');doc.setFontSize(5.6);doc.setTextColor(...PDFS.T2);
+  doc.text('Firmado '+_fiCuando(f.at),xr,yb,{align:'right'});
 }

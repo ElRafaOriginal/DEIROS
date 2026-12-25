@@ -3278,6 +3278,7 @@ function showBooking(k,_overrideId){
       h+='</div></div></section>';return h;
     })()}
     ${b.delivered?`<section class="al-s" id="fxSec" data-bid="${esc(b.id)}"></section>`:''}
+    ${_fiFichaHtml(b)}
     <section class="al-s">
       <div class="al-h"><h3>Más acciones</h3></div>
       <div class="d-acts"><div class="two al-two">
@@ -7560,4 +7561,201 @@ async function _muCopiar(id){
   if(ok){if(ta)ta.hidden=true;_saveToast('Datos del conductor copiados.','ok');}
   else if(ta){ta.hidden=false;ta.value=t;try{ta.focus();ta.select();}catch(e){}_saveToast('No se ha podido copiar solo: mantén pulsado el texto y elige «Copiar».','w');}
   else{prompt('Copia estos datos:',t);}
+}
+// ── PR 10 · Firma en pantalla del contrato y del acta: sección «Firmas» de la ficha del alquiler y lienzo de firma ──
+const FI_NOM={contrato:'Contrato',entrega:'Acta de entrega',devolucion:'Acta de devolución'};
+let _fiS=null; // lienzo abierto: {bid, tipo, trazos:[[x,y,…] en px CSS], ver:bool, ro:bool}
+// Sección «Firmas» de la ficha: estado de cada documento (firmado + fecha/hora), ver, firmar o volver a firmar
+function _fiFichaHtml(b){
+  if(!b||!b.id)return '';
+  const ro=_fiArch(b)||!!b.cancelled,id=escJs(b.id);
+  const tipos=['contrato'];if(b.delivered||_fiGet(b,'entrega'))tipos.push('entrega');if(b.returned||_fiGet(b,'devolucion'))tipos.push('devolucion');
+  const rows=tipos.map(t=>{
+    const f=_fiGet(b,t);
+    const chip=f?'<span class="chip chip-ok">Firmado</span>':'<span class="chip chip-gray">Sin firmar</span>';
+    const meta=f?'Firmado el '+_fiCuando(f.at):'Todavía sin firma en pantalla';
+    let btns='';
+    if(f)btns+='<button type="button" class="btn-sec" onclick="_fiVer(\''+id+'\',\''+t+'\')">'+ico('eye')+' Ver firma</button>';
+    if(!ro)btns+=f?'<button type="button" class="btn-sec" onclick="_fiFirmar(\''+id+'\',\''+t+'\',1)">'+ico('edit')+' Volver a firmar</button>'
+      :'<button type="button" class="btn-sec" onclick="_fiFirmar(\''+id+'\',\''+t+'\')">'+ico('edit')+' Firmar</button>';
+    return '<div class="fi-r" data-fi="'+t+'"><div class="fi-t"><div class="t">'+ico('doc')+' '+FI_NOM[t]+'</div>'+chip+'</div>'
+      +'<div class="s">'+esc(meta)+'</div>'+(btns?'<div class="fi-b">'+btns+'</div>':'')+'</div>';
+  }).join('');
+  return '<section class="al-s" id="fiSec" data-bid="'+esc(b.id)+'"><div class="al-h"><h3>Firmas</h3></div>'+rows
+    +(ro?'<p class="d-hint">'+(_fiArch(b)?'Alquiler del historial archivado (solo lectura): las firmas se pueden ver y salen en los PDF, pero no se pueden cambiar.':'Alquiler cancelado: las firmas no se pueden cambiar.')+'</p>':'')
+    +'</section>';
+}
+function _fiVB(bid){return typeof _fxVB==='function'?_fxVB(bid):null;}
+// Abre el lienzo para firmar (otra = volver a firmar: pide confirmación antes de sustituir la firma guardada)
+function _fiFirmar(bid,tipo,otra){
+  const vb=_fiVB(bid);if(!vb||!FI_TIPOS.includes(tipo))return;
+  const b=vb.b;
+  if(_fiArch(b)){alert('Este alquiler está en el historial archivado, que es solo de lectura: no se puede firmar.');return;}
+  if(b.cancelled){alert('Este alquiler está cancelado: no se puede firmar.');return;}
+  const f=_fiGet(b,tipo);
+  if(f&&!confirm('El '+FI_NOM[tipo].toLowerCase()+' ya está firmado ('+_fiCuando(f.at)+').\n\n¿Volver a firmar? La firma guardada se sustituirá por la nueva.'))return;
+  _fiOpen(bid,tipo,false);
+}
+function _fiVer(bid,tipo){const vb=_fiVB(bid);if(!vb||!_fiGet(vb.b,tipo))return;_fiOpen(bid,tipo,true);}
+function _fiOpen(bid,tipo,ver){
+  _fiClose();
+  const vb=_fiVB(bid);if(!vb)return;
+  const b=vb.b,ro=_fiArch(b)||!!b.cancelled;
+  _fiS={bid:bid,tipo:tipo,trazos:[],ver:!!ver,ro:ro,cur:null};
+  const ov=document.createElement('div');ov.id='fiOv';ov.className='fi-ov';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-labelledby','fiTit');
+  const quien=[b.clientName||'',vb.v.plate||''].filter(Boolean).join(' · ');
+  let acts;
+  if(ver)acts='<button type="button" class="btn-sec" id="fiCerrar" onclick="_fiClose()">Cerrar</button>'+(ro?'':'<button type="button" class="btn-pri" id="fiOtra" onclick="_fiOtra()">'+ico('edit')+' Volver a firmar</button>');
+  else acts='<button type="button" class="btn-sec" id="fiCancelar" onclick="_fiClose()">Cancelar</button><button type="button" class="btn-sec" id="fiLimpiar" onclick="_fiLimpiar()">Limpiar</button><button type="button" class="btn-pri" id="fiGuardar" onclick="_fiGuardar()">'+ico('check')+' Guardar</button>';
+  const f=ver?_fiGet(b,tipo):null;
+  ov.innerHTML='<div class="fi-box">'
+    +'<div class="fi-h"><div><div class="q ac" id="fiTit">'+(ver?'Firma · ':'Firmar · ')+esc(FI_NOM[tipo])+'</div><div class="fi-sub">'+esc(quien)+'</div></div>'
+    +'<button type="button" class="fi-x" aria-label="Cerrar" onclick="_fiClose()">✕</button></div>'
+    +(ver?'<p class="fi-p">Firmado el '+esc(_fiCuando(f.at))+'</p>':'<p class="fi-p">Firma del cliente con el dedo, el lápiz o el ratón dentro del recuadro.</p>')
+    +'<div class="fi-pad"><canvas id="fiCv" aria-label="Lienzo de firma"></canvas>'+(ver?'':'<span class="fi-line" aria-hidden="true"></span><span class="fi-hint" id="fiHint" aria-hidden="true">Firme aquí</span>')+'</div>'
+    +'<p class="fi-w" id="fiW" role="alert" hidden></p>'
+    +'<div class="fi-acts'+(ver?' fi-acts2':'')+'">'+acts+'</div></div>';
+  document.body.appendChild(ov);
+  document.documentElement.classList.add('fi-lock');
+  const cv=ov.querySelector('#fiCv');
+  if(!ver){
+    cv.addEventListener('pointerdown',_fiDown);cv.addEventListener('pointermove',_fiMove);
+    cv.addEventListener('pointerup',_fiUp);cv.addEventListener('pointercancel',_fiUp);
+    // Refuerzo para navegadores que no respeten touch-action: el dedo sobre el lienzo no desplaza nada
+    cv.addEventListener('touchstart',e=>{if(e.cancelable)e.preventDefault();},{passive:false});
+    cv.addEventListener('touchmove',e=>{if(e.cancelable)e.preventDefault();},{passive:false});
+  }
+  ov.addEventListener('touchmove',e=>{if(e.target===ov&&e.cancelable)e.preventDefault();},{passive:false});
+  _fiResize();
+  window.addEventListener('resize',_fiResize);
+  setTimeout(()=>{const x=ov.querySelector(ver?'#fiCerrar':'#fiGuardar');try{x&&x.focus({preventScroll:true});}catch(e){}},30);
+}
+function _fiClose(){
+  const ov=document.getElementById('fiOv');if(ov)ov.remove();
+  window.removeEventListener('resize',_fiResize);
+  document.documentElement.classList.remove('fi-lock');
+  _fiS=null;
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.getElementById('fiOv')){e.stopPropagation();_fiClose();}},true);
+function _fiOtra(){if(!_fiS)return;const s=_fiS;_fiClose();_fiFirmar(s.bid,s.tipo,1);}
+// Tamaño del lienzo según su hueco (nítido en pantallas de alta densidad) y redibujado
+function _fiResize(){
+  const cv=document.getElementById('fiCv');if(!cv||!_fiS)return;
+  const r=cv.getBoundingClientRect(),dpr=Math.min(3,window.devicePixelRatio||1);
+  if(r.width<2||r.height<2)return;
+  cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);
+  _fiS.w=r.width;_fiS.h=r.height;_fiS.dpr=dpr;
+  _fiDraw();
+}
+function _fiDraw(){
+  const cv=document.getElementById('fiCv');if(!cv||!_fiS)return;
+  const c=cv.getContext('2d'),dpr=_fiS.dpr||1;c.setTransform(dpr,0,0,dpr,0,0);
+  c.clearRect(0,0,_fiS.w,_fiS.h);
+  c.strokeStyle='#14182e';c.fillStyle='#14182e';c.lineWidth=2.4;c.lineCap='round';c.lineJoin='round';
+  if(_fiS.ver){
+    const vb=_fiVB(_fiS.bid),f=vb&&_fiGet(vb.b,_fiS.tipo);if(!f)return;
+    // Encaja la firma guardada (recortada a su tinta) centrada en el lienzo
+    const r=f.r/1000;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    f.p.forEach(s=>{for(let i=0;i<s.length;i+=2){const x=s[i]/1000,y=s[i+1]/1000/r;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}});
+    const bw=Math.max(x1-x0,0.01),bh=Math.max(y1-y0,0.01),k=Math.min(_fiS.w*0.86/bw,_fiS.h*0.8/bh,(_fiS.w)/1*1.6);
+    const ox=(_fiS.w-bw*k)/2-x0*k,oy=(_fiS.h-bh*k)/2-y0*k;
+    f.p.forEach(s=>{
+      if(s.length===2){c.beginPath();c.arc(ox+s[0]/1000*k,oy+s[1]/1000/r*k,1.4,0,Math.PI*2);c.fill();return;}
+      c.beginPath();c.moveTo(ox+s[0]/1000*k,oy+s[1]/1000/r*k);
+      for(let i=2;i<s.length;i+=2)c.lineTo(ox+s[i]/1000*k,oy+s[i+1]/1000/r*k);
+      c.stroke();
+    });
+    return;
+  }
+  _fiS.trazos.forEach(s=>{
+    if(s.length===2){c.beginPath();c.arc(s[0],s[1],1.3,0,Math.PI*2);c.fill();return;}
+    c.beginPath();c.moveTo(s[0],s[1]);
+    for(let i=2;i<s.length;i+=2)c.lineTo(s[i],s[i+1]);
+    c.stroke();
+  });
+}
+function _fiPos(e){const cv=document.getElementById('fiCv'),r=cv.getBoundingClientRect();return [Math.max(0,Math.min(r.width,e.clientX-r.left)),Math.max(0,Math.min(r.height,e.clientY-r.top))];}
+function _fiDown(e){
+  if(!_fiS||_fiS.ver)return;
+  if(e.pointerType==='mouse'&&e.button!==0)return;
+  if(_fiS.cur!=null)return; // un solo dedo a la vez
+  if(e.cancelable)e.preventDefault();
+  try{e.target.setPointerCapture(e.pointerId);}catch(x){}
+  _fiS.pid=e.pointerId;
+  const p=_fiPos(e);_fiS.cur=[p[0],p[1]];_fiS.trazos.push(_fiS.cur);
+  _fiAviso('');_fiHint();_fiDraw();
+}
+function _fiMove(e){
+  if(!_fiS||!_fiS.cur||e.pointerId!==_fiS.pid)return;
+  if(e.cancelable)e.preventDefault();
+  const evs=typeof e.getCoalescedEvents==='function'?(e.getCoalescedEvents()||[]):[];
+  (evs.length?evs:[e]).forEach(q=>{
+    const p=_fiPos(q),s=_fiS.cur,n=s.length;
+    if(n>=2&&Math.hypot(p[0]-s[n-2],p[1]-s[n-1])<0.8)return;
+    s.push(p[0],p[1]);
+  });
+  _fiDraw();
+}
+function _fiUp(e){if(!_fiS||!_fiS.cur||e.pointerId!==_fiS.pid)return;_fiS.cur=null;_fiS.pid=null;}
+function _fiHint(){const h=document.getElementById('fiHint');if(h)h.hidden=!!(_fiS&&_fiS.trazos.length);}
+function _fiAviso(t){const w=document.getElementById('fiW');if(!w)return;w.textContent=t||'';w.hidden=!t;}
+function _fiLimpiar(){if(!_fiS||_fiS.ver)return;_fiS.trazos=[];_fiS.cur=null;_fiAviso('');_fiHint();_fiDraw();}
+// ¿Hay tinta de verdad? (un toque suelto o un trazo minúsculo no cuenta como firma)
+function _fiTieneTinta(tr){
+  let L=0,n=0;
+  tr.forEach(s=>{n+=s.length/2;for(let i=2;i<s.length;i+=2)L+=Math.hypot(s[i]-s[i-2],s[i+1]-s[i-1]);});
+  return n>=3&&L>=24;
+}
+// Simplificación de un trazo (Ramer–Douglas–Peucker), tol en px
+function _fiRdp(s,tol){
+  const n=s.length/2;if(n<3)return s.slice();
+  const keep=new Uint8Array(n);keep[0]=keep[n-1]=1;const st=[[0,n-1]];
+  while(st.length){
+    const [a,b]=st.pop();let dm=0,im=-1;
+    const ax=s[2*a],ay=s[2*a+1],bx=s[2*b],by=s[2*b+1],dx=bx-ax,dy=by-ay,dd=Math.hypot(dx,dy);
+    for(let i=a+1;i<b;i++){
+      const px=s[2*i],py=s[2*i+1];
+      const d=dd<1e-9?Math.hypot(px-ax,py-ay):Math.abs(dy*px-dx*py+bx*ay-by*ax)/dd;
+      if(d>dm){dm=d;im=i;}
+    }
+    if(im>=0&&dm>tol){keep[im]=1;st.push([a,im],[im,b]);}
+  }
+  const out=[];for(let i=0;i<n;i++)if(keep[i])out.push(s[2*i],s[2*i+1]);
+  return out;
+}
+// Trazos en px → formato compacto {at, r, p}
+function _fiCompact(tr,w,h,at){
+  const q=(v,m)=>Math.max(0,Math.min(1000,Math.round(v/m*1000)));
+  let tol=0.7,p=[];
+  for(let intento=0;intento<8;intento++){
+    p=tr.filter(s=>s.length>=2).map(s=>{const t=_fiRdp(s,tol),o=[];for(let i=0;i<t.length;i+=2){const x=q(t[i],w),y=q(t[i+1],h);if(o.length>=2&&o[o.length-2]===x&&o[o.length-1]===y)continue;o.push(x,y);}return o;}).filter(o=>o.length>=2);
+    const pts=p.reduce((a,s)=>a+s.length/2,0);
+    if(p.length<=FI_MAX.trazos&&pts<=FI_MAX.puntos&&JSON.stringify(p).length<=FI_MAX.bytes-80)break;
+    tol*=1.6;
+  }
+  if(p.length>FI_MAX.trazos)p=p.slice(0,FI_MAX.trazos);
+  return {at:at,r:Math.round(w/h*1000),p:p};
+}
+function _fiGuardar(){
+  if(!_fiS||_fiS.ver)return;
+  if(!_fiTieneTinta(_fiS.trazos)){_fiAviso('No hay ninguna firma: firma dentro del recuadro antes de guardar.');return;}
+  const vb=_fiVB(_fiS.bid);if(!vb){_fiClose();return;}
+  const b=vb.b;
+  if(_fiArch(b)||b.cancelled){alert('Este alquiler no se puede firmar (archivado o cancelado).');_fiClose();return;}
+  const f=_fiCompact(_fiS.trazos,_fiS.w,_fiS.h,new Date().toISOString());
+  if(!_fiOk(f)){_fiAviso('La firma es demasiado larga para guardarla. Pulsa «Limpiar» y firma otra vez, más sencilla.');return;}
+  if(!b.firmas||typeof b.firmas!=='object'||Array.isArray(b.firmas))b.firmas={};
+  b.firmas[_fiS.tipo]=f;
+  const tipo=_fiS.tipo,bid=_fiS.bid;
+  save();
+  _fiClose();
+  _fiRepintar(bid);
+  _saveToast(FI_NOM[tipo]+': firma guardada.','ok');
+}
+// Vuelve a pintar la sección «Firmas» de la ficha si sigue abierta
+function _fiRepintar(bid){
+  const s=document.getElementById('fiSec');if(!s||s.dataset.bid!==bid)return;
+  const vb=_fiVB(bid);if(!vb)return;
+  const tmp=document.createElement('div');tmp.innerHTML=_fiFichaHtml(vb.b);
+  if(tmp.firstElementChild)s.replaceWith(tmp.firstElementChild);
 }
