@@ -2788,6 +2788,7 @@ async function _actaPDF(bid,fase){
   const nota=String(a&&a.nota||'').trim();
   if(nota){doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(...MID);const sl=doc.splitTextToSize('Notas: '+nota,R-L).slice(0,4);doc.text(sl,L,y+1);y+=sl.length*3.6+3;}
   y+=5;
+  y=_dnPdfSection(doc,b,dev,y,top); // PR 17: dibujo de daños (solo si hay marcas)
   // 05 Cargos y fianza (devolución): lo que ya guarda la devolución (cobros «_returnCharge») y el estado de la fianza
   if(dev){
     if(y+30>PDFS.BOT)y=top();
@@ -3420,4 +3421,111 @@ function _fiPdfDraw(doc,f,x,y,w,h){
 function _fiPdfFecha(doc,f,xr,yb){
   doc.setFont('helvetica','normal');doc.setFontSize(5.6);doc.setTextColor(...PDFS.T2);
   doc.text('Firmado '+_fiCuando(f.at),xr,yb,{align:'right'});
+}
+
+// ── PR 17 · Dibujo de daños en las actas PDF (entrega y devolución) ──
+// Dibujo vectorial con jsPDF (sin imágenes ni base64) del mismo coche cenital que la pantalla (lienzo 300 × 480, frontal arriba),
+// con las marcas numeradas y, al lado, la leyenda y la lista. Solo se añade si hay alguna marca: sin marcas, el acta sale igual que antes.
+function _dnPdfCar(doc,x,y,w,h){
+  const X=u=>x+u/300*w,Y=v=>y+v/480*h,K=w/300,M=2.83465;
+  const pts=P=>P.map(p=>[X(p[0]),Y(p[1])]);
+  const poly=(P,st)=>{const Q=pts(P),seg=[];for(let i=1;i<Q.length;i++)seg.push([Q[i][0]-Q[i-1][0],Q[i][1]-Q[i-1][1]]);doc.lines(seg,Q[0][0],Q[0][1],[1,1],st,true);};
+  const bez=(p0,c1,c2,p3,n)=>{const o=[];for(let i=1;i<=(n||10);i++){const t=i/(n||10),a=(1-t)**3,b=3*(1-t)**2*t,c=3*(1-t)*t*t,d=t**3;o.push([a*p0[0]+b*c1[0]+c*c2[0]+d*p3[0],a*p0[1]+b*c1[1]+c*c2[1]+d*p3[1]]);}return o;};
+  const quad=(p0,c,p1)=>bez(p0,[p0[0]+2/3*(c[0]-p0[0]),p0[1]+2/3*(c[1]-p0[1])],[p1[0]+2/3*(c[0]-p1[0]),p1[1]+2/3*(c[1]-p1[1])],p1,8);
+  try{doc.setLineJoin('round');doc.setLineCap('round');}catch(e){}
+  // fondo limpio para imprimir
+  doc.setFillColor(255,255,255);doc.setDrawColor(205,205,205);doc.setLineWidth(0.2);doc.roundedRect(x,y,w,h,2,2,'FD');
+  // ruedas
+  doc.setFillColor(70,74,80);doc.setDrawColor(40,40,40);doc.setLineWidth(0.3);
+  [[50,92],[224,92],[50,326],[224,326]].forEach(([u,v])=>doc.roundedRect(X(u),Y(v),26*K,62*K,9*K,9*K,'FD'));
+  // retrovisores
+  doc.setFillColor(225,227,230);poly([[70,176],[50,170],[46,180],[68,188]],'FD');poly([[230,176],[250,170],[254,180],[232,188]],'FD');
+  // carrocería
+  let B=[[150,34]];
+  B=B.concat(bez([150,34],[104,34],[76,50],[72,92]));B.push([68,200],[68,330]);
+  B=B.concat(bez([68,330],[68,392],[84,440],[112,446]));B.push([188,446]);
+  B=B.concat(bez([188,446],[216,440],[232,392],[232,330]));B.push([232,200],[228,92]);
+  B=B.concat(bez([228,92],[224,50],[196,34],[150,34]));
+  doc.setFillColor(236,237,239);doc.setDrawColor(60,60,60);doc.setLineWidth(0.35);poly(B,'FD');
+  // capó y maletero
+  doc.setDrawColor(130,130,130);doc.setLineWidth(0.2);
+  poly([[92,78]].concat(quad([92,78],[150,66],[208,78])),'S');poly([[84,404]].concat(quad([84,404],[150,416],[216,404])),'S');
+  // faros y pilotos
+  doc.setFillColor(205,208,212);doc.setDrawColor(110,110,110);
+  poly([[84,52]].concat(quad([84,52],[98,44],[116,44]),[[112,58]],quad([112,58],[98,58],[88,64])),'FD');
+  poly([[216,52]].concat(quad([216,52],[202,44],[184,44]),[[188,58]],quad([188,58],[202,58],[212,64])),'FD');
+  doc.roundedRect(X(80),Y(420),34*K,12*K,4*K,4*K,'FD');doc.roundedRect(X(186),Y(420),34*K,12*K,4*K,4*K,'FD');
+  // parabrisas y luneta
+  doc.setFillColor(190,205,220);doc.setDrawColor(60,60,60);doc.setLineWidth(0.3);
+  poly([[84,150]].concat(quad([84,150],[150,134],[216,150]),[[204,196]],quad([204,196],[150,186],[96,196])),'FD');
+  poly([[94,318]].concat(quad([94,318],[150,310],[206,318]),[[214,356]],quad([214,356],[150,368],[86,356])),'FD');
+  // techo y ventanillas laterales
+  doc.setFillColor(222,224,227);doc.roundedRect(X(92),Y(206),116*K,102*K,14*K,14*K,'FD');
+  doc.setFillColor(190,205,220);doc.setLineWidth(0.2);
+  poly([[78,160],[90,168],[90,306],[76,312]],'FD');poly([[222,160],[210,168],[210,306],[224,312]],'FD');
+  // orientación
+  doc.setFont('helvetica','normal');doc.setFontSize(6.5);doc.setTextColor(90,90,90);
+  doc.text('FRONTAL',X(150),Y(22),{align:'center',baseline:'middle'});
+  doc.text('TRASERA',X(150),Y(470),{align:'center',baseline:'middle'});
+  doc.text('IZQ.',X(26),Y(246),{align:'center',baseline:'middle',angle:90});
+  doc.text('DER.',X(274),Y(246),{align:'center',baseline:'middle',angle:-90});
+  doc.setLineWidth(0.2);
+  return {X:X,Y:Y};
+}
+// Marca numerada en el PDF. kind: 'ent' (entrega), 'prev' (previo de la entrega) o 'new' (nuevo en la devolución)
+function _dnPdfMark(doc,cx,cy,n,kind){
+  const r=2.5;
+  if(kind==='new'){doc.setFillColor(185,28,28);doc.setDrawColor(120,20,20);}
+  else if(kind==='prev'){doc.setFillColor(255,255,255);doc.setDrawColor(30,64,120);}
+  else{doc.setFillColor(255,215,0);doc.setDrawColor(20,20,20);}
+  doc.setLineWidth(kind==='prev'?0.45:0.3);
+  if(kind==='prev'){try{doc.setLineDashPattern([0.7,0.5],0);}catch(e){}}
+  doc.circle(cx,cy,r,'FD');
+  try{doc.setLineDashPattern([],0);}catch(e){}
+  doc.setFont('helvetica','bold');doc.setFontSize(n>9?5.6:6.4);doc.setTextColor(...(kind==='new'?[255,255,255]:kind==='prev'?[30,64,120]:[20,20,20]));
+  doc.text(String(n),cx,cy,{align:'center',baseline:'middle'});
+  doc.setLineWidth(0.2);
+}
+// Sección del dibujo de daños dentro del acta. Devuelve la y siguiente.
+function _dnPdfSection(doc,b,dev,y,top){
+  const E=_dnGet(b,'entrega'),D=dev?_dnGet(b,'devolucion'):[];
+  if(!E.length&&!D.length)return y;
+  const mg=PDFS.MG,R=210-mg,L=mg+34,INK=PDFS.T,MID=PDFS.T2;
+  const items=E.map(m=>({m:m,k:dev?'prev':'ent'})).concat(D.map(m=>({m:m,k:'new'})));
+  const dw=50,dh=80;
+  const lines=items.map((it,i)=>({it:it,n:i+1,tx:(DN_NOM[it.m.t]||it.m.t)+(it.m.n?' · '+it.m.n:'')}));
+  doc.setFont('helvetica','normal');doc.setFontSize(8);
+  const txW=R-(L+dw+8)-22;
+  lines.forEach(l=>{l.sl=doc.splitTextToSize(l.tx,txW);});
+  const head=dev?14:6;
+  const need=Math.max(dh+4,head+lines.reduce((s,l)=>s+l.sl.length*3.8+1.6,0)+4);
+  if(y+need>PDFS.BOT)y=top();
+  doc.setFont('jbm','bold');doc.setFontSize(7.5);doc.setTextColor(...PDFS.P);
+  doc.text('DIBUJO DE DAÑOS',L,y);
+  doc.setDrawColor(...PDFS.LN);doc.setLineWidth(0.15);doc.line(L+doc.getTextWidth('DIBUJO DE DAÑOS')+3,y-1,R,y-1);
+  y+=5;
+  const y0=y;
+  const c=_dnPdfCar(doc,L,y0,dw,dh);
+  items.forEach((it,i)=>_dnPdfMark(doc,c.X(it.m.x*300),c.Y(it.m.y*480),i+1,it.k));
+  // leyenda y lista a la derecha
+  const lx=L+dw+8;let yy=y0+3;
+  const leg=(kx,ky,kind,t)=>{_dnPdfMark(doc,kx,ky-1,'',kind);doc.setFont('helvetica','normal');doc.setFontSize(7.2);doc.setTextColor(...INK);doc.text(t,kx+4,ky);};
+  if(dev){
+    leg(lx+2.5,yy,'prev','Previo: ya estaba en la entrega ('+E.length+')');yy+=5.5;
+    leg(lx+2.5,yy,'new','Nuevo: marcado en la devolución ('+D.length+')');yy+=7;
+  }else yy+=1;
+  lines.forEach(l=>{
+    const hgt=l.sl.length*3.8+1.6;
+    if(yy+hgt>PDFS.BOT){ // sigue en otra página (el dibujo ya está en la anterior)
+      y=top();yy=y+2;
+      doc.setFont('jbm','bold');doc.setFontSize(7.5);doc.setTextColor(...PDFS.P);doc.text('DIBUJO DE DAÑOS (SIGUE)',L,yy);yy+=6;
+    }
+    const k=l.it.k;
+    doc.setFont('jbm','bold');doc.setFontSize(7);doc.setTextColor(...(k==='new'?PDFS.KO:k==='prev'?[30,64,120]:INK));
+    doc.text(String(l.n)+(dev?(k==='new'?' NUEVO':' PREVIO'):''),lx,yy);
+    doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...INK);
+    doc.text(l.sl,lx+22,yy);
+    yy+=hgt;
+  });
+  return Math.max(y0+dh,yy)+5;
 }

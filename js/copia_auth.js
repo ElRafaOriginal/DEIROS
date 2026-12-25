@@ -173,6 +173,30 @@ function _checkFirmas(F,label){
   }
   return '';
 }
+// PR 17: daños en el dibujo del coche (campo opcional b.danos = {entrega:[…], devolucion:[…]}).
+function _checkDanos(D,label){
+  if(!_isPlainObject(D))return '«'+label+'» tiene que ser un objeto.';
+  for(const f of Object.keys(D)){
+    if(!DN_FASES.includes(f))return '«'+label+' · '+f+'» no es una fase válida (entrega o devolución).';
+    const L=D[f],l=label+' · '+f;
+    if(L==null)continue;
+    if(!Array.isArray(L))return '«'+l+'» tiene que ser una lista de marcas.';
+    if(L.length>DN_MAX.marcas)return '«'+l+'» tiene demasiadas marcas (máximo '+DN_MAX.marcas+').';
+    for(let i=0;i<L.length;i++){
+      const m=L[i],lm=l+' · marca nº '+(i+1);
+      if(!_isPlainObject(m))return '«'+lm+'» tiene que ser un objeto.';
+      for(const k of ['x','y'])if(typeof m[k]!=='number'||!isFinite(m[k])||m[k]<0||m[k]>1)return '«'+lm+' · '+k+'» tiene que ser un número entre 0 y 1.';
+      if(!DN_TIPOS.includes(m.t))return '«'+lm+' · tipo» no es un tipo de daño válido (arañazo, golpe, abolladura, cristal, rueda u otro).';
+      if('n' in m&&m.n!=null){
+        if(typeof m.n!=='string')return '«'+lm+' · nota» tiene que ser un texto.';
+        if(m.n.length>DN_MAX.nota)return '«'+lm+' · nota» es demasiado larga (máximo '+DN_MAX.nota+' caracteres).';
+        if(_dnB64(m.n))return '«'+lm+' · nota» no puede contener archivos ni imágenes.';
+      }
+      for(const k of Object.keys(m)){const v=m[k];if(typeof v==='string'&&(v.length>DN_MAX.nota||_dnB64(v)))return '«'+lm+'» contiene datos no permitidos (archivos o textos demasiado largos).';if(v&&typeof v==='object')return '«'+lm+'» contiene datos no permitidos.';}
+    }
+  }
+  return '';
+}
 function _checkBooking(b,label){
   if(!_isPlainObject(b))return '«'+label+'» tiene que ser un objeto.';
   let err=_expectStr(b,'id',label+' · id')||_expectDate(b,'startDate',label+' · inicio')||_expectDate(b,'endDate',label+' · fin')||_expectStr(b,'clientName',label+' · cliente')||_expectStr(b,'clientPhone',label+' · teléfono')||_expectStr(b,'clientDni',label+' · DNI')||_expectStr(b,'notes',label+' · notas')||_expectStr(b,'deliveryPlace',label+' · lugar de entrega')||_expectStr(b,'returnPlace',label+' · lugar de devolución')||_expectStr(b,'payMethod',label+' · método de pago')||_expectStr(b,'platform',label+' · plataforma')||_expectNum(b,'amount',label+' · importe')||_expectStr(b,'extraDriverName',label+' · conductor adicional')||_expectStr(b,'extraDriverDni',label+' · DNI conductor adicional')||_expectStr(b,'extraDriverLicense',label+' · permiso conductor adicional')||_expectStr(b,'extraDriverId',label+' · ficha conductor adicional')||_expectDate(b,'extraDriverBirth',label+' · nacimiento conductor adicional')||_expectDate(b,'extraDriverLicenseExp',label+' · caducidad permiso conductor adicional');
@@ -183,6 +207,8 @@ function _checkBooking(b,label){
   }
   if('extras' in b&&b.extras!=null&&!Array.isArray(b.extras))return '«'+label+' · extras» tiene que ser una lista.';
   if('firmas' in b&&b.firmas!=null){err=_checkFirmas(b.firmas,label+' · firmas');if(err)return err;} // PR 10
+  // PR 17: daños marcados en el dibujo del coche (campo opcional b.danos). Copias antiguas sin él: válidas. Si viene, tiene que estar bien formado.
+  if('danos' in b&&b.danos!=null){err=_checkDanos(b.danos,label+' · daños');if(err)return err;}
   // PR 13: «Antes de entregar» (campo opcional b.preEntrega). Copias antiguas sin él: válidas. Si viene, objeto con «docs» verdadero o falso.
   if('preEntrega' in b&&b.preEntrega!=null){
     if(!_isPlainObject(b.preEntrega))return '«'+label+' · antes de entregar» tiene que ser un objeto.';
