@@ -96,6 +96,7 @@ function _backupObject(){
     if(v&&v.photo){photos['wg_photo_'+v.id]=v.photo;delete v.photo;}
     return v;
   });
+  try{if(typeof _archOrphExport==='function')_archOrphExport().forEach(v=>{if(v&&v.photo){photos['wg_photo_'+v.id]=v.photo;delete v.photo;}vehicles.push(v);});}catch(e){} // PR 19 (M2): huérfanos archivados
   const o={
     version:4,
     exportedAt:new Date().toISOString(),
@@ -546,32 +547,11 @@ function importData(event){
 
 
 // ═══════════════════════════════════════════════════════════ PUSH NOTIFICATIONS
-const SW_SCRIPT=`
-self.addEventListener('push',e=>{
-  const d=e.data?e.data.json():{title:'DEIROS Fleet',body:'Tienes alertas pendientes'};
-  e.waitUntil(self.registration.showNotification(d.title,{body:d.body,icon:'/icon.png',badge:'/icon.png',tag:d.tag||'waygo',vibrate:[200,100,200]}));
-});
-self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(clients.openWindow('/'));});
-`;
-
-let swReg=null;
+let swReg=null; // PR 19 (M4): ya no se registra un service worker desde blob: (el navegador lo rechazaba siempre)
 
 async function initNotifications(){
-  if(!('Notification' in window)||!('serviceWorker' in navigator))return;
-  // Register inline SW via blob
-  try{
-    const blob=new Blob([SW_SCRIPT],{type:'application/javascript'});
-    const swUrl=URL.createObjectURL(blob);
-    swReg=await navigator.serviceWorker.register(swUrl,{scope:'/'});
-  }catch(e){
-    // SW registration may fail on file:// — that's OK, use direct Notification API
-    swReg=null;
-  }
-  // Request permission if not granted
-  if(Notification.permission==='default'){
-    const perm=await Notification.requestPermission();
-    if(perm==='granted')showNotif('DEIROS Fleet','Notificaciones activadas. Te avisaremos de vencimientos.');
-  }
+  if(!('Notification' in window))return;
+  // PR 19 (M4): el permiso de notificaciones solo se pide desde el botón «Activar notificaciones» de Ajustes → Notificaciones.
   // Check alerts on load
   setTimeout(checkAlertNotifs,2000);
   setTimeout(checkReturnNotifs,3000);
@@ -582,10 +562,6 @@ async function initNotifications(){
 function showNotif(title,body,tag){
   if(Notification.permission!=='granted')return;
   tag=tag||'waygo-'+Date.now();
-  if(swReg&&swReg.active){
-    swReg.active.postMessage({type:'notify',title,body,tag});
-    // Fallback: direct notification
-  }
   try{new Notification(title,{body,tag,icon:'',vibrate:[200,100,200]});}catch(e){}
 }
 
@@ -688,8 +664,8 @@ function _coIbanSt(){
   const i=document.getElementById('coIban'),e=document.getElementById('coIbanSt');if(!i||!e)return;
   const t=_coIban(i.value).replace(/ /g,'');
   if(!t){e.className='rv-st';e.innerHTML='';return;}
-  const ok=/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(t)&&(t.slice(0,2)!=='ES'||t.length===24);
-  e.className='rv-st '+(ok?'ok':'w');e.innerHTML=ico(ok?'check-circle':'alert')+'<span>'+(ok?'IBAN con formato válido':'No parece un IBAN válido: revísalo (se puede guardar igual)')+'</span>';
+  const ok=(typeof _ibanCheck==='function')?_ibanCheck(t)===true:(/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(t)&&(t.slice(0,2)!=='ES'||t.length===24)); // PR 19 (M11): dígito de control (módulo 97), sigue sin bloquear
+  e.className='rv-st '+(ok?'ok':'w');e.innerHTML=ico(ok?'check-circle':'alert')+'<span>'+(ok?'IBAN válido':'El IBAN no cuadra (dígito de control o formato): revísalo (se puede guardar igual)')+'</span>';
 }
 function openCompanySettings(){
   const c=getCompanyData();
@@ -710,6 +686,16 @@ function _coSavePay(){
   const c=Object.assign({},getCompanyData());c.iban=iban;c.bizum=bizum;
   saveCompanyData(c);closeSheet();_saveToast('Datos de cobro guardados','ok');
 }
+// PR 19 (M4): único sitio que pide el permiso, al pulsar el botón de Ajustes
+async function _notifAsk(){
+  if(!('Notification' in window))return;
+  let p='default';
+  try{p=await Notification.requestPermission();}catch(e){}
+  closeSheet();
+  if(p==='granted')showNotif('DEIROS Fleet','Notificaciones activadas');
+  else if(p==='denied')alert('Permiso denegado. Actívalas desde los ajustes del navegador.');
+  openNotifSettings(); // vuelve a mostrar el estado actualizado
+}
 function openNotifSettings(){
   const perm=('Notification' in window)?Notification.permission:'no-soportado';
   const permLabel={granted:(ico('check-circle')+' Activadas'),denied:(ico('ban')+' Bloqueadas (actívalas en ajustes del navegador)'),default:(ico('hourglass')+' Pendiente de permiso')}[perm]||'No soportado';
@@ -719,7 +705,7 @@ function openNotifSettings(){
     <div class="ssub">Avisos de ITV, seguro y mantenimiento de la flota</div>
     <div class="d-kv aj-st"><span>Estado</span><b>${permLabel}</b></div>
     ${perm==='denied'?'<p class="d-hint aj-h">Ve a Ajustes → Privacidad → Notificaciones y permite DEIROS Fleet.</p>':''}
-    ${perm==='default'?`<button class="btn-pri aj-on" onclick="Notification.requestPermission().then(p=>{closeSheet();if(p==='granted'){showNotif('DEIROS Fleet','Notificaciones activadas');}else{alert('Permiso denegado. Actívalas desde los ajustes del navegador.');}})">Activar notificaciones</button>`:''}
+    ${perm==='default'?`<button class="btn-pri aj-on" onclick="_notifAsk()">Activar notificaciones</button>`:''}
     <div class="al-h"><h3>Alertas activas</h3><span class="q">${String(alerts.length).padStart(2,'0')}</span></div>
     ${alerts.length?'<div class="d-list">'+_alGrupos(alerts.slice(0,8)).map(g=>`<div class="al-g" data-vid="${esc(g.vid)}"><div class="al-gh" onclick="closeSheet();openV('${escJs(g.vid)}')">${ico('car')} ${esc(g.vname)}<span class="q">${g.items.length}</span></div>`+g.items.map(a=>`<div class="aj-r al-gi">
         <span class="aj-i">${a.ico?ico(a.ico):''}</span>
@@ -839,6 +825,61 @@ async function _logoutUpload(){
     :'No se ha podido subir. Comprueba la conexión y vuelve a intentarlo.';
   if(m)m.textContent=why;
 }
+// ── PR 19 (M3): «Borrar datos de este dispositivo» al cerrar sesión (ordenador compartido).
+// Borra las fotos antiguas wg_photo_* de localStorage y la base IndexedDB «deiros-fotos» (actas y galería), solo si no queda
+// nada pendiente de subir en su cola. Si hay pendientes, avisa y no borra nada (ni cierra sesión).
+function _logoutWipeAsk(){
+  openSheet(`<div class="stitle">Borrar datos de este dispositivo</div>
+    <div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:20px">Se cerrará la sesión y se borrarán de este navegador las fotos guardadas en el dispositivo (fotos antiguas de los coches, fotos de entrega y devolución y galería). Lo que está en la nube no cambia.<br><br>Si hay fotos pendientes de subir, no se borra nada para no perderlas.</div>
+    <div id="loWipeMsg" role="alert" style="font-size:13px;color:var(--danger-text);line-height:1.5;margin-bottom:10px"></div>
+    <button id="loWipeOk" class="btn-dang" onclick="_logoutWipeDo()" style="width:100%;margin-bottom:10px">Borrar datos y cerrar sesión</button>
+    <button class="btn-sec" onclick="doLogout()" style="width:100%">Volver</button>`);
+}
+// Cuántos elementos hay en la cola de subida de «deiros-fotos» (de cualquier cuenta de este navegador). Si no se puede leer, se considera que hay pendientes.
+async function _devPhotoQueue(){
+  if(!window.indexedDB)return 0;
+  const existe=await new Promise(ok=>{
+    if(!indexedDB.databases){ok(true);return;}
+    indexedDB.databases().then(L=>ok((L||[]).some(d=>d&&d.name==='deiros-fotos'))).catch(()=>ok(true));
+  });
+  if(!existe)return 0;
+  let abierta=null;
+  try{abierta=(typeof _fx!=='undefined'&&_fx&&_fx.db)||null;}catch(e){}
+  const db0=abierta||await new Promise((ok,ko)=>{const r=indexedDB.open('deiros-fotos');r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error);r.onblocked=()=>ko(new Error('bloqueada'));});
+  try{
+    if(!db0.objectStoreNames.contains('q'))return 0;
+    return await new Promise((ok,ko)=>{const t=db0.transaction('q','readonly'),r=t.objectStore('q').count();r.onsuccess=()=>ok(r.result||0);r.onerror=()=>ko(r.error);});
+  }finally{if(!abierta)try{db0.close();}catch(e){}}
+}
+async function _devClearPhotos(){
+  const keys=[];
+  try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith('wg_photo_'))keys.push(k);}}catch(e){}
+  keys.forEach(k=>{try{localStorage.removeItem(k);}catch(e){}});
+  try{(V||[]).forEach(v=>{if(v&&v.photo)delete v.photo;});}catch(e){}
+  try{if(typeof _fx!=='undefined'&&_fx&&_fx.db){_fx.db.close();_fx.db=null;}}catch(e){}
+  if(window.indexedDB)await new Promise(ok=>{const r=indexedDB.deleteDatabase('deiros-fotos');r.onsuccess=()=>ok(true);r.onerror=()=>ok(false);r.onblocked=()=>ok(false);});
+  return keys.length;
+}
+async function _logoutWipeDo(){
+  const b=document.getElementById('loWipeOk'),m=document.getElementById('loWipeMsg');
+  if(b&&b.disabled)return;
+  if(b)b.disabled=true;
+  let pend=0;
+  try{pend=await _devPhotoQueue();}catch(e){pend=-1;}
+  if(pend!==0){
+    if(b)b.disabled=false;
+    const txt=pend>0
+      ?'Hay '+pend+(pend===1?' foto o cambio de fotos pendiente':' fotos o cambios de fotos pendientes')+' de subir a la nube. No se ha borrado nada para no perderlos: espera a que se suban (con conexión) y vuelve a intentarlo.'
+      :'No se ha podido comprobar si hay fotos pendientes de subir. No se ha borrado nada.';
+    if(m)m.textContent=txt;
+    // el aviso queda en la hoja, sin tapar los botones
+    return false;
+  }
+  await _devClearPhotos();
+  try{sessionStorage.setItem('deiros_devCleared','1');}catch(e){}
+  _doSignOut();
+  return true;
+}
 function doLogout(){
   if(_logoutPending()){
     openSheet(`<div class="stitle">Cerrar sesión</div>
@@ -846,12 +887,14 @@ function doLogout(){
     <div id="loMsg" role="alert" style="font-size:13px;color:var(--danger-text);line-height:1.5;margin-bottom:10px"></div>
     <button id="loUp" class="btn-pri" onclick="_logoutUpload()" style="margin-bottom:10px">Subir y cerrar sesión</button>
     <button class="btn-dang" onclick="_logoutNoUpload()" style="margin-bottom:10px">Cerrar sin subir</button>
+    <button id="loWipe" class="btn-sec lo-wipe" onclick="_logoutWipeAsk()" style="width:100%;margin-bottom:10px">Borrar datos de este dispositivo</button>
     <button class="btn-sec" onclick="closeSheet()" style="width:100%">Cancelar</button>`);
     return;
   }
   openSheet(`<div class="stitle">Cerrar sesión</div>
     <div style="font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:20px">¿Seguro que quieres cerrar sesión? Tus datos están guardados en la nube.</div>
     <button class="btn-dang" onclick="_doSignOut()" style="margin-bottom:10px">Cerrar sesión</button>
+    <button id="loWipe" class="btn-sec lo-wipe" onclick="_logoutWipeAsk()" style="width:100%;margin-bottom:10px">Borrar datos de este dispositivo</button>
     <button class="btn-sec" onclick="closeSheet()" style="width:100%">Cancelar</button>`);
 }
 
@@ -1014,5 +1057,6 @@ auth.onAuthStateChanged(async user=>{
     _invalidateRsCache();
     showLoading(false);
     showLogin(true);
+    try{if(sessionStorage.getItem('deiros_devCleared')){sessionStorage.removeItem('deiros_devCleared');_saveToast('Sesión cerrada y datos de este dispositivo borrados.','ok');}}catch(e){} // PR 19 (M3)
   }
 });

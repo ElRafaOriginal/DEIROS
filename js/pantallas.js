@@ -622,6 +622,35 @@ function openExtendBooking(bookingId){
 // Precio por día de los extras «por día» (los de _calcExtrasTotal con importe = precio × días; conductor adicional con su escala). Los fijos no cambian al ampliar.
 const EX_DIA={exConductorAdicional:14.99,exProteccionDeiros:9.99,exCargadorUniversal:2.99,exPackOcio:4.99};
 // 20/12/2026: extras retirados de la oferta. Ya no se pueden elegir; solo se muestran (y se pueden quitar) en alquileres y presupuestos antiguos que ya los tienen guardados, con su importe.
+// PR 19: fuente única de los extras del contrato (alta y edición del alquiler, formulario del contrato y presupuesto).
+// [id, icono, nombre, precio, tipo de cobro, nota]. Cada pantalla conserva sus textos cortos de siempre (EX_TXT_*), pero ids, iconos y orden salen de aquí.
+const EXTRAS_CAT=[
+  ['exConductorAdicional','user','Conductor adicional','14.99','scale_dur','por alquiler'],
+  ['exProteccionDeiros','shield','Protección Deiros (franquicia 350€)','9.99','day','por día'],
+  ['exCargadorUniversal','plug','Cargador universal + adaptadores','2.99','day','por día'],
+  ['exSillaBebe','child-seat','Silla de bebé suelta','39','fixedPlus','cobro único/escalado'],
+  ['exFueraComunidad','map','Fuera de comunidad autónoma','9.99','scale_fixed','por alquiler'],
+  ['exFueraNacional','globe','Fuera de territorio nacional','69','scale_fixed','por alquiler'],
+  ['exEntregaDomicilio','home','Entrega a domicilio / lugar acordado','50','fixed','por defecto 50 €'],
+  ['exDevolucionFueraHorario','clock','Devolución fuera de horario','14.99','fixedPlus','cobro único/escalado'],
+  ['exSeguroLimpieza','broom','Seguro de limpieza (prepago)','24.99','fixed','cobro único'],
+  ['exRotulacion','tag','Rotulación temporal empresa','49','fixedPlus','cobro único/escalado'],
+];
+const EX_AEROPUERTO_ANT=['exEntregaAeropuerto','plane','Entrega aeropuerto/hotel/estación','59','fixed','tarifa anterior · cobro único'];
+const EX_DIA_IDS=['exConductorAdicional','exProteccionDeiros','exCargadorUniversal'];
+const EX_FIJO1_IDS=['exSillaBebe','exFueraComunidad','exFueraNacional'];
+const EX_FIJO2_IDS=['exDevolucionFueraHorario','exSeguroLimpieza','exRotulacion'];
+// Textos de siempre del formulario del contrato: [nombre, precio, nota]
+const EX_TXT_CT={exConductorAdicional:['Conductor adicional','14,99€/día','escala ×2 si >15 días'],exProteccionDeiros:['Protección Deiros','9,99€/día','Cubre franquicia hasta 350€'],exCargadorUniversal:['Cargador universal + adaptadores','2,99€/día',''],
+  exSillaBebe:['Silla de bebé suelta','39€','precio fijo (exceso proporcional >30d)'],exFueraComunidad:['Fuera de comunidad autónoma','9,99€','escala ×2 si >15 días'],exFueraNacional:['Fuera de territorio nacional','69€','escala ×2 si >15 días'],
+  exDevolucionFueraHorario:['Devolución fuera de horario','14,99€',''],exSeguroLimpieza:['Seguro de limpieza (prepago)','24,99€','cobro único'],exRotulacion:['Rotulación temporal empresa','49€','']};
+// Textos de siempre del alta y la edición del alquiler: [nombre, precio]
+const EX_TXT_AL={exConductorAdicional:['Conductor adicional','14,99€/día'],exProteccionDeiros:['Protección Deiros','9,99€/día'],exCargadorUniversal:['Cargador universal','2,99€/día'],
+  exSillaBebe:['Silla de bebé','39€'],exFueraComunidad:['Fuera de comunidad','9,99€'],exFueraNacional:['Fuera de nacional','69€'],
+  exDevolucionFueraHorario:['Devolución fuera de horario','14,99€'],exSeguroLimpieza:['Seguro de limpieza','24,99€'],exRotulacion:['Rotulación empresa','49€']};
+function _exCatRows(ids,txt){
+  return ids.map(id=>EXTRAS_CAT.find(r=>r[0]===id)).filter(Boolean).map(r=>{const t=(txt&&txt[r[0]])||[r[2],String(r[3]).replace('.',',')+'€',r[5]];return [r[0],r[1]].concat(t);});
+}
 const EX_RETIRADOS=['exProteccionDeiros','exCargadorUniversal','exFueraComunidad','exFueraNacional'];
 function _exVisible(ex,id){return EX_RETIRADOS.indexOf(id)<0||(Array.isArray(ex)&&ex.some(x=>x&&x.id===id));}
 const EX_DIA_FURG={exSeparadorCarga:14.99,exRevestimientoSuelo:9.99,exCorreasCinchas:4.99,exRampaCarga:9.99,exFajaGuantes:4.99,exCajaHerramientas:4.99,exCarretillaPlegable:4.99,exEstantesInteriores:14.99,exSeguroMercancias:9.99};
@@ -1907,23 +1936,11 @@ function openContractForm(vId,bookingId){
   <div class="al-h"><span class="q ac">04</span><h3>Extras</h3><span class="mono2">(${esc(_rentDaysTxt(_dCt))})</span></div>
   <span class="q al-q">Por día</span>
   <div class="al-exl">
-    ${[
-      ['exConductorAdicional','user','Conductor adicional','14,99€/día','escala ×2 si >15 días'],
-      ['exProteccionDeiros','shield','Protección Deiros','9,99€/día','Cubre franquicia hasta 350€'],
-      ['exCargadorUniversal','plug','Cargador universal + adaptadores','2,99€/día',''],
-    ].filter(r=>_exVisible(b.extras,r[0])).map(([id,icon,label,price,note])=>_exC(id,icon,label,price,note)).join('')}
+    ${_exCatRows(EX_DIA_IDS,EX_TXT_CT).filter(r=>_exVisible(b.extras,r[0])).map(([id,icon,label,price,note])=>_exC(id,icon,label,price,note)).join('')}
   </div>
   <span class="q al-q">Fijo por alquiler</span>
   <div class="al-exl">
-    ${[
-      ['exSillaBebe','child-seat','Silla de bebé suelta','39€','precio fijo (exceso proporcional >30d)'],
-      ['exFueraComunidad','map','Fuera de comunidad autónoma','9,99€','escala ×2 si >15 días'],
-      ['exFueraNacional','globe','Fuera de territorio nacional','69€','escala ×2 si >15 días'],
-    ].filter(r=>_exVisible(b.extras,r[0])).map(([id,icon,label,price,note])=>_exC(id,icon,label,price,note)).join('')}${_exEntregaRow(dur,isFurgoneta)}${(b.extras||[]).some(x=>x&&x.id==='exEntregaAeropuerto')?_exC('exEntregaAeropuerto','plane','Entrega en aeropuerto/hotel/estación','59€','tarifa anterior · cobro único'):''}${[
-      ['exDevolucionFueraHorario','clock','Devolución fuera de horario','14,99€',''],
-      ['exSeguroLimpieza','broom','Seguro de limpieza (prepago)','24,99€','cobro único'],
-      ['exRotulacion','tag','Rotulación temporal empresa','49€',''],
-    ].map(([id,icon,label,price,note])=>_exC(id,icon,label,price,note)).join('')}
+    ${_exCatRows(EX_FIJO1_IDS,EX_TXT_CT).filter(r=>_exVisible(b.extras,r[0])).map(([id,icon,label,price,note])=>_exC(id,icon,label,price,note)).join('')}${_exEntregaRow(dur,isFurgoneta)}${(b.extras||[]).some(x=>x&&x.id==='exEntregaAeropuerto')?_exC('exEntregaAeropuerto','plane','Entrega en aeropuerto/hotel/estación','59€','tarifa anterior · cobro único'):''}${_exCatRows(EX_FIJO2_IDS,EX_TXT_CT).map(([id,icon,label,price,note])=>_exC(id,icon,label,price,note)).join('')}
   </div>
   <span class="q al-q">Packs</span>
   <div class="al-exl">
@@ -3669,11 +3686,11 @@ function editBooking(id){
     <div class="al-h"><h3>Extras</h3><span class="mono2" id="rExDurLabel">(${esc(_rentDaysTxt(_dEd))})</span></div>
     <span class="q al-q">Por día</span>
     <div class="al-exl">
-      ${[['exConductorAdicional','user','Conductor adicional','14,99€/día'],['exProteccionDeiros','shield','Protección Deiros','9,99€/día'],['exCargadorUniversal','plug','Cargador universal','2,99€/día']].filter(r=>_exVisible(b.extras,r[0])).map(([eid,icon,label,price])=>_exR(eid,icon,label,price)).join('')}
+      ${_exCatRows(EX_DIA_IDS,EX_TXT_AL).filter(r=>_exVisible(b.extras,r[0])).map(([eid,icon,label,price])=>_exR(eid,icon,label,price)).join('')}
     </div>
     <span class="q al-q">Fijo por alquiler</span>
     <div class="al-exl">
-      ${[['exSillaBebe','child-seat','Silla de bebé','39€'],['exFueraComunidad','map','Fuera de comunidad','9,99€'],['exFueraNacional','globe','Fuera de nacional','69€']].filter(r=>_exVisible(b.extras,r[0])).map(([eid,icon,label,price])=>_exR(eid,icon,label,price)).join('')}${_exEntregaRow(dur,isFurgEdit)}${(b.extras||[]).some(x=>x&&x.id==='exEntregaAeropuerto')?_exR('exEntregaAeropuerto','plane','Entrega aeropuerto/hotel (anterior)','59€'):''}${[['exDevolucionFueraHorario','clock','Devolución fuera de horario','14,99€'],['exSeguroLimpieza','broom','Seguro de limpieza','24,99€'],['exRotulacion','tag','Rotulación empresa','49€']].map(([eid,icon,label,price])=>_exR(eid,icon,label,price)).join('')}
+      ${_exCatRows(EX_FIJO1_IDS,EX_TXT_AL).filter(r=>_exVisible(b.extras,r[0])).map(([eid,icon,label,price])=>_exR(eid,icon,label,price)).join('')}${_exEntregaRow(dur,isFurgEdit)}${(b.extras||[]).some(x=>x&&x.id==='exEntregaAeropuerto')?_exR('exEntregaAeropuerto','plane','Entrega aeropuerto/hotel (anterior)','59€'):''}${_exCatRows(EX_FIJO2_IDS,EX_TXT_AL).map(([eid,icon,label,price])=>_exR(eid,icon,label,price)).join('')}
     </div>
     <span class="q al-q">Packs</span>
     <div class="al-exl">
@@ -4062,11 +4079,11 @@ function openNewRental(){
     <div class="al-h"><h3>Extras</h3><span class="mono2" id="rExDurLabel">(${durNR} día)</span></div>
     <span class="q al-q">Por día</span>
     <div class="al-exl">
-      ${[['exConductorAdicional','user','Conductor adicional','14,99€/día'],['exProteccionDeiros','shield','Protección Deiros','9,99€/día'],['exCargadorUniversal','plug','Cargador universal','2,99€/día']].filter(r=>_exVisible(null,r[0])).map(([id,icon,label,price])=>_exR(id,icon,label,price)).join('')}
+      ${_exCatRows(EX_DIA_IDS,EX_TXT_AL).filter(r=>_exVisible(null,r[0])).map(([id,icon,label,price])=>_exR(id,icon,label,price)).join('')}
     </div>
     <span class="q al-q">Fijo por alquiler</span>
     <div class="al-exl">
-      ${[['exSillaBebe','child-seat','Silla de bebé','39€'],['exFueraComunidad','map','Fuera de comunidad','9,99€'],['exFueraNacional','globe','Fuera de nacional','69€']].filter(r=>_exVisible(null,r[0])).map(([id,icon,label,price])=>_exR(id,icon,label,price)).join('')}${_exEntregaRow(durNR,isFurgNR)}${[['exDevolucionFueraHorario','clock','Devolución fuera de horario','14,99€'],['exSeguroLimpieza','broom','Seguro de limpieza','24,99€'],['exRotulacion','tag','Rotulación empresa','49€']].map(([id,icon,label,price])=>_exR(id,icon,label,price)).join('')}
+      ${_exCatRows(EX_FIJO1_IDS,EX_TXT_AL).filter(r=>_exVisible(null,r[0])).map(([id,icon,label,price])=>_exR(id,icon,label,price)).join('')}${_exEntregaRow(durNR,isFurgNR)}${_exCatRows(EX_FIJO2_IDS,EX_TXT_AL).map(([id,icon,label,price])=>_exR(id,icon,label,price)).join('')}
     </div>
     <span class="q al-q">Packs</span>
     <div class="al-exl">
@@ -5150,7 +5167,7 @@ function editOwner(id){
     <div class="d-f"><label class="q" for="owE">Email</label><input id="owE" type="email" value="${esc(o.email||'')}" inputmode="email"/></div>
     <div class="d-f"><label class="q" for="owAddr">Domicilio</label><input id="owAddr" value="${esc(o.address||'')}" placeholder="Opcional" autocomplete="off" data-adr="dom"/></div>
     <div class="d-f"><label class="q" for="owNo">Notas</label><input id="owNo" value="${esc(o.notes||'')}" placeholder="Opcional"/></div>
-    <div class="d-f"><label class="q" for="owIBAN">IBAN</label><input id="owIBAN" class="d-in m" value="${esc(o.iban||'')}" placeholder="ES00 0000 0000 0000 0000 0000" autocomplete="off"/><span class="d-hint">Cuenta donde se paga la liquidación</span></div>
+    <div class="d-f"><label class="q" for="owIBAN">IBAN</label><input id="owIBAN" class="d-in m" value="${esc(o.iban||'')}" placeholder="ES00 0000 0000 0000 0000 0000" autocomplete="off" autocapitalize="characters" spellcheck="false"/><span class="d-hint">Cuenta donde se paga la liquidación</span></div>
     <div class="d-acts al-end"><button class="btn-pri" onclick="submitEditOwner('${escJs(id)}')">${ico('save')} Guardar cambios</button>
     <button class="btn-txt" onclick="closeSheet()">Cancelar</button></div>`);
 }
@@ -6138,7 +6155,7 @@ function deleteV(id){
     <button class="btn-txt" onclick="closeSheet()">Cancelar</button></div>`);
   _fxDelVNote(id);
 }
-function confirmDelete(id){_fxDropBooking(((V.find(v=>v.id===id)||{}).bookings||[]).map(b=>b.id));_gxDrop(id);_dcDropV(id);V=V.filter(v=>v.id!==id);save();closeSheet();if(AV===id){AV=null;document.getElementById('BN').style.display='flex';}nav(CV);}
+function confirmDelete(id){_fxDropBooking(((V.find(v=>v.id===id)||{}).bookings||[]).map(b=>b.id));_gxDrop(id);_dcDropV(id);V=V.filter(v=>v.id!==id);try{_archDropVehicle(id);}catch(e){}save(); /* PR 19 (M2): también su historial archivado */closeSheet();if(AV===id){AV=null;document.getElementById('BN').style.display='flex';}nav(CV);}
 
 // ═══════════════════════════════════════════════════════════ ADD VEHICLE
 function openAddV(){
@@ -6436,6 +6453,7 @@ function openSheet(html){
   const sh=document.getElementById('SH');
   const sc=document.getElementById('SC');
   sc.innerHTML=html;
+  try{_docHintScan(sc);}catch(e){} // PR 19 (M11): aviso suave si el DNI/NIE o IBAN guardado no cuadra
   // Delegate _qex clicks
   sc._qexDel&&sc.removeEventListener('click',sc._qexDel);
   sc._qexDel=function(e){const row=e.target.closest('._qex');if(row)_toggleQExtra(row);};
@@ -6677,25 +6695,15 @@ function _openQuoteForm(q){
   const today=todayStr();
   const vOpts=V.filter(v=>v.active!==false).map(v=>`<option value="${esc(v.id)}" ${q&&q.vehicleId===v.id?'selected':''}>${esc(v.name)} · ${esc(v.plate)}</option>`).join('');
 
-  // Extras individuales — km y packs tienen su propia sección más abajo
-  const EXTRAS_CAT=[
-    ['exConductorAdicional','user','Conductor adicional','14.99','scale_dur','por alquiler'],
-    ['exProteccionDeiros','shield','Protección Deiros (franquicia 350€)','9.99','day','por día'],
-    ['exCargadorUniversal','plug','Cargador universal + adaptadores','2.99','day','por día'],
-    ['exSillaBebe','child-seat','Silla de bebé suelta','39','fixedPlus','cobro único/escalado'],
-    ['exFueraComunidad','map','Fuera de comunidad autónoma','9.99','scale_fixed','por alquiler'],
-    ['exFueraNacional','globe','Fuera de territorio nacional','69','scale_fixed','por alquiler'],
-    ['exEntregaDomicilio','home','Entrega a domicilio / lugar acordado','50','fixed','por defecto 50 €'],
-    ...(((q&&q.extras)||[]).some(e=>e&&e.id==='exEntregaAeropuerto')?[['exEntregaAeropuerto','plane','Entrega aeropuerto/hotel/estación','59','fixed','tarifa anterior · cobro único']]:[]),
-    ['exDevolucionFueraHorario','clock','Devolución fuera de horario','14.99','fixedPlus','cobro único/escalado'],
-    ['exSeguroLimpieza','broom','Seguro de limpieza (prepago)','24.99','fixed','cobro único'],
-    ['exRotulacion','tag','Rotulación temporal empresa','49','fixedPlus','cobro único/escalado'],
-  ];
+  // Extras individuales — km y packs tienen su propia sección más abajo. PR 19: la lista es la común EXTRAS_CAT (fuente única).
+  const _exCatQ=EXTRAS_CAT.slice();
+  if(((q&&q.extras)||[]).some(e=>e&&e.id==='exEntregaAeropuerto'))_exCatQ.splice(_exCatQ.findIndex(r=>r[0]==='exEntregaDomicilio')+1,0,EX_AEROPUERTO_ANT);
+  const EXTRAS_CAT_Q=_exCatQ;
   const savedExtras=(q&&q.extras)||[];
   const isChecked=id=>savedExtras.some(e=>e.id===id);
   // Fila de extra (lista técnica, como el asistente de alquiler): icono · nombre y precio · marca redonda. Mismos data-* que leen _toggleQExtra y _calcQuoteTotal
   const _qR=(id,icon,label,price,type,chk,sub,kmInp)=>`<div class="_qex al-ex qt-ex" data-qexid="${id}" data-label="${label}" data-price="${price}" data-type="${type}" data-active="${chk?'1':'0'}"><span class="i">${ico(icon)}</span><span class="t">${label}<small>${sub}</small></span>${kmInp||'<span class="p"></span>'}<div id="qchk_${id}" class="al-ck"${chk?' style="background:var(--amber);border-color:var(--amber);color:var(--on-amber)"':''}>${chk?ico('check'):'&nbsp;'}</div></div>`;
-  const extrasHtml=EXTRAS_CAT.filter(r=>_exVisible(q&&q.extras,r[0])).map(([id,icon,label,price,type,note])=>{
+  const extrasHtml=EXTRAS_CAT_Q.filter(r=>_exVisible(q&&q.extras,r[0])).map(([id,icon,label,price,type,note])=>{
     const chk=isChecked(id);
     const _pdisp={'day':price+'€/día','km':price+'€/km','scale_dur':'desde '+price+'€/día','scale_fixed':'desde '+price+'€','fixedPlus':price+'€','fixed':price+'€','fixed_cond':price+'€','free':'Gratis'};
     let priceDisp=_pdisp[type]||price+'€';

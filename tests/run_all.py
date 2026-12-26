@@ -105,5 +105,6 @@ TODAS+=[('test_documentos_coche.py',[],True)] # PR 15: documentos del coche en l
 TODAS+=[('test_tarifas_temporada.py',[],True)] # PR 16: tarifas por temporada y por coche (A8)
 TODAS+=[('test_danos_coche.py',[],True)] # PR 17: marcar daños en un dibujo del coche (A10)
 TODAS+=[('test_dos_dispositivos.py',[],True)] # PR 18: protección al usar la app en dos dispositivos (I5)
+TODAS+=[('test_limpiezas_auditoria.py',[],True)] # PR 19: limpiezas de auditoría (M2, M3, M4, M11, M12 y EXTRAS_CAT)
 
 if __name__=='__main__':main()
