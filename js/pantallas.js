@@ -2573,11 +2573,11 @@ function renderDash(el){
       const _fz=(k===2&&_fianzaStatus(b)==='pending')?`<div class="s fz">${ico('lock')} Fianza pendiente · ${fmtF(b.fianza)}</div>`:'';
       const _act=k===0?(b.delivered?'<span class="chip chip-ok">Entregado</span>':_hoyBtn('toggleDelivery',b,v,'car','Entregar'))
         :(b.returned?'<span class="chip chip-ok">Devuelto</span>':_hoyBtn('toggleReturn',b,v,'key','Devolver'));
-      return `<button type="button" class="as-btn dh-row" onclick="openV('${escJs(v.id)}');setTimeout(()=>showBookingById('${escJs(b.id)}'),200)">
+      return `<div class="dh-row" onclick="openV('${escJs(v.id)}');setTimeout(()=>showBookingById('${escJs(b.id)}'),200)" role="button" tabindex="0">
         <i class="dh-dot"${v.color?' style="background:'+safeColor(v.color)+'"':''}></i>
         <div style="min-width:0"><div class="t ell">${esc(v.name)}${b.clientName?' · '+esc(b.clientName):''}</div><div class="s">${_chip}${_when?'<span>'+_when+'</span>':''}</div>${_fz}</div>
         <div class="r">${_act}${_waBtns(_waPhB(b),'b',b.id,1)}</div>
-      </button>`;}).join('')}</div>`:'<p class="hoy-e">Nada para hoy: sin entregas ni devoluciones pendientes.</p>'}
+      </div>`;}).join('')}</div>`:'<p class="hoy-e">Nada para hoy: sin entregas ni devoluciones pendientes.</p>'}
   </section>`;
 
   if(!activeV.length){
@@ -2689,12 +2689,12 @@ function renderDash(el){
       if(_alSig&&_alSig!==_alS)_alO=true;
       h+=`<details class="dh-yr dh-al"${_alO?' open':''} data-sig="${esc(_alSig)}" ontoggle="try{localStorage.setItem('deiros_dashAlOpen',this.open?'1':'0');localStorage.setItem('deiros_dashAlSeen',this.dataset.sig)}catch(e){}">
         <summary><span class="q${_alV.length?' err':''}">Alertas${_alV.length?' · '+_alV.length+' vencida'+(_alV.length>1?'s':''):''}</span><span class="dh-nn"><span class="q ${_alV.length?'err':'ac c-warn'}">${_n2(alerts.length)}</span>${_PLUS}</span></summary>
-        <div class="dh-list">${(()=>{let _ai=0;return _alGrupos(alerts.slice(0,5)).map(g=>`<div class="al-g" data-vid="${esc(g.vid)}"><button type="button" class="as-btn al-gh" onclick="openV('${escJs(g.vid)}')">${ico('car')} ${esc(g.vname)}<span class="q">${g.items.length} alerta${g.items.length>1?'s':''}</span></button>`+g.items.map(a=>{_ai++;return `<button type="button" class="as-btn dh-row al-gi" onclick="openV('${escJs(a.vid)}')">
+        <div class="dh-list">${(()=>{let _ai=0;return _alGrupos(alerts.slice(0,5)).map(g=>`<div class="al-g" data-vid="${esc(g.vid)}"><button type="button" class="as-btn al-gh" onclick="openV('${escJs(g.vid)}')">${ico('car')} ${esc(g.vname)}<span class="q">${g.items.length} alerta${g.items.length>1?'s':''}</span></button>`+g.items.map(a=>{_ai++;return `<div class="dh-row al-gi" onclick="openV('${escJs(a.vid)}')" role="button" tabindex="0">
           <span class="q">${_n2(_ai)}</span>
           <div style="min-width:0"><div class="s">${a.ico?ico(a.ico)+' ':''}${esc(a.label)}</div></div>
           <span class="chip ${a.expired?'chip-err':'chip-warn'}">${esc(_alChip(a))}</span>
           ${_alActs(a)}
-        </button>`;}).join('')+`</div>`).join('');})()}</div>
+        </div>`;}).join('')+`</div>`).join('');})()}</div>
       </details>`;
     }
     h+=_hoyH; // y lo del día: entregas y devoluciones de hoy y atrasadas

@@ -200,6 +200,30 @@ def teclado(br,w,h):
         chk(estado(pg)['rating']==2,'%s · el clic en la 2.ª estrella da el mismo resultado'%modo,estado(pg)['rating'])
     else:
         chk(False,'%s · se abre la ficha de cliente con estrellas'%modo)
+    # Recorrido por las pantallas: ningún botón dentro de otro botón (el navegador sacaría el interior fuera y rompería el diseño)
+    nest=[]
+    for scr in ('dashboard','rentals','vehicles','contracts','biz','clients','agenda','owners','analytics','archive','recurring','multas'):
+        J("s=>nav(s)",scr);W(450)
+        n=J("""()=>{let n=0;document.querySelectorAll('button').forEach(b=>{let p=b.parentElement;while(p){if(p.tagName==='BUTTON'){n++;break}p=p.parentElement}});return n}""")
+        # botón cerrado antes de tiempo: un .hoy-b o .al-bh que ya no está dentro de su fila
+        fuera=J("""()=>[...document.querySelectorAll('#PC .hoy-b')].filter(b=>!b.closest('.dh-row')).length+[...document.querySelectorAll('#PC .al-bh,#PC .al-bs')].filter(b=>!b.closest('.al-gi')).length""")
+        if n or fuera:nest.append((scr,n,fuera))
+    for v in ('v2','v3','v4'):
+        J("v=>openV(v)",v);W(450)
+        fuera=J("[...document.querySelectorAll('#PC button button')].length")
+        if fuera:nest.append(('detail '+v,fuera))
+    chk(not nest,'%s · recorrido de pantallas: sin botones dentro de botones ni botones sacados de su fila'%modo,nest)
+    # Filas de «Hoy» y de alertas del Resumen: siguen siendo div role=button porque llevan botones dentro
+    J("nav('dashboard')");W(500)
+    hoy=J("[...document.querySelectorAll('#PC .dh-sec.hoy .dh-row, #PC details.dh-al .al-gi')].map(e=>[e.tagName,e.getAttribute('role'),e.getAttribute('tabindex')])")
+    chk(hoy and all(x[0]=='DIV' and x[1]=='button' and x[2]=='0' for x in hoy),'%s · filas de Hoy y alertas con botones dentro: div role=button tabindex=0'%modo,hoy)
+    if hoy:
+        f=foco_en(pg,'#PC .dh-sec.hoy .dh-row')
+        if f:
+            pg.keyboard.press('Enter');W(900)
+            chk(estado(pg)['av'] or estado(pg)['sh'],'%s · Enter en una fila de Hoy abre el alquiler/coche'%modo,(estado(pg)['av'],estado(pg)['sh']))
+            J("closeSheet()");W(300)
+
     # Propietarios: tarjeta con chips dentro (role=button) y chip convertido
     J("nav('owners')");W(600)
     ow=J("""()=>[...document.querySelectorAll('#PC [onclick*="openOwnerProfile"]')].map(e=>[e.tagName,e.getAttribute('role'),e.getAttribute('tabindex')])""")
