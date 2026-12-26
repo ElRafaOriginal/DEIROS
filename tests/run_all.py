@@ -108,5 +108,5 @@ TODAS+=[('test_dos_dispositivos.py',[],True)] # PR 18: protección al usar la ap
 TODAS+=[('test_limpiezas_auditoria.py',[],True)] # PR 19: limpiezas de auditoría (M2, M3, M4, M11, M12 y EXTRAS_CAT)
 TODAS+=[('test_dialogos_accesibles.py',[],True)] # PR 20: diálogos propios en lugar de alert/confirm/prompt
 
-if __name__=='__main__':main()
 TODAS+=[('test_paquetes_km.py',[],True)] # PR 21: paquetes de km extra (26/12/2026)
+if __name__=='__main__':main()
