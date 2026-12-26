@@ -953,6 +953,7 @@ document.addEventListener('click',function(e){
 auth.onAuthStateChanged(async user=>{
   if(user){
     if(_uid&&_uid!==user.uid)_saveReset(); // cambio directo de cuenta: nada de la sesión anterior sigue en marcha
+    _mainListenStop(); // PR 18: la escucha anterior se cierra antes de cargar (y antes de abrir otra)
     _uid=user.uid;
     showLogin(false);
     showLoading(true);
@@ -978,7 +979,9 @@ auth.onAuthStateChanged(async user=>{
     setTimeout(checkBackupReminder,4000);
     setTimeout(_fxBoot,2500);
     if(_pendMine)_pendSheet(_pendMine);
+    _mainListenStart(); // PR 18: aviso temprano de cambios desde otro dispositivo
   }else{
+    _mainListenStop(); // PR 18: al cerrar sesión no queda ninguna escucha activa
     if(_dirty)_pendWrite(); // cambios sin subir: copia local antes de vaciar V, BF…
     clearTimeout(_saveTimer);
     _saveTimer=null;
