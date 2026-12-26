@@ -1557,6 +1557,36 @@ function _archNorm(){
   (QT||[]).forEach(q=>{if(!q)return;live.q.add(q.id);if(q.status==='pendiente')_ARCH.q.delete(q.id);});
   ['b','f','bf','q'].forEach(k=>{[..._ARCH[k].keys()].forEach(id=>{if(!live[k].has(id))_ARCH[k].delete(id);});});
 }
+// PR 19 (M2): al eliminar definitivamente un coche se quita también su historial archivado (huérfanos de _archOrph).
+// El siguiente guardado reescribe esos archive_YYYY en la misma transacción que main. No toca otros coches.
+function _archDropVehicle(id){
+  if(!id||typeof _archOrph==='undefined'||!_archOrph)return 0;
+  let n=0;
+  Object.keys(_archOrph).forEach(y=>{
+    const L=_archOrph[y]||[],k=L.filter(o=>!(o&&o.id===id));
+    n+=L.length-k.length;
+    if(k.length)_archOrph[y]=k;else delete _archOrph[y];
+  });
+  return n;
+}
+// PR 19 (M2): historial archivado de coches que ya no están (huérfanos anteriores) para que la copia v4 no lo pierda invisible.
+// Se añade como coche archivado (archived:true, en el Archivo, no en la Flota), sin campos nuevos de formato. Si no hay huérfanos, [].
+function _archOrphExport(){
+  const out=[],by={};
+  if(typeof _archOrph==='undefined'||!_archOrph)return out;
+  const live=new Set((V||[]).filter(v=>v).map(v=>v.id));
+  Object.keys(_archOrph).sort().forEach(y=>{
+    (_archOrph[y]||[]).forEach(ve=>{
+      if(!ve||!ve.id||live.has(ve.id))return;
+      let o=by[ve.id];
+      if(!o){o=by[ve.id]=JSON.parse(JSON.stringify(ve));o.bookings=[];o.finances=[];o.archived=true;if(!o.archiveReason)o.archiveReason='deleted';out.push(o);}
+      const hb=new Set(o.bookings.map(b=>b&&b.id)),hf=new Set(o.finances.map(f=>f&&f.id));
+      (Array.isArray(ve.bookings)?ve.bookings:[]).forEach(b=>{if(b&&!hb.has(b.id)){hb.add(b.id);o.bookings.push(JSON.parse(JSON.stringify(b)));}});
+      (Array.isArray(ve.finances)?ve.finances:[]).forEach(f=>{if(f&&!hf.has(f.id)){hf.add(f.id);o.finances.push(JSON.parse(JSON.stringify(f)));}});
+    });
+  });
+  return out;
+}
 // Documentos de archivo tal y como deben quedar según lo que hay en memoria ({año: {year,vehicles,bizFinances,quotes}})
 function _archBuild(){
   const out={},vm={};
@@ -3078,3 +3108,52 @@ function _dnCarSvg(){
     +'<text x="26" y="246" transform="rotate(-90 26 246)">Izq.</text><text x="274" y="246" transform="rotate(90 274 246)">Der.</text></g>'
     +'</g>';
 }
+
+// ── PR 19 (M11): comprobación SUAVE de la letra del DNI/NIE y del dígito de control del IBAN.
+// Solo avisa en pantalla: nunca impide guardar. Vacío, o documento que no tiene formato de DNI/NIE español (pasaporte, extranjero), no avisa.
+const _DNI_LETRAS='TRWAGMYFPDXBNJZSQVHLCKE';
+function _dniNieAviso(s){
+  const t=String(s==null?'':s).toUpperCase().replace(/[\s.\-]/g,'');
+  if(!t)return '';
+  let num,letra,nie=false;
+  let m=/^(\d{8})([A-Z])$/.exec(t);
+  if(m){num=+m[1];letra=m[2];}
+  else{
+    m=/^([XYZ])(\d{7})([A-Z])$/.exec(t);
+    if(!m)return '';
+    nie=true;num=+({'X':'0','Y':'1','Z':'2'}[m[1]]+m[2]);letra=m[3];
+  }
+  if(_DNI_LETRAS[num%23]===letra)return '';
+  return 'La letra del '+(nie?'NIE':'DNI')+' no cuadra con el número: revísala (se puede guardar igual).';
+}
+// IBAN: ISO 13616, módulo 97 = 1. null si está vacío; true/false si hay algo escrito.
+function _ibanCheck(s){
+  const t=String(s==null?'':s).toUpperCase().replace(/[\s\-.]/g,'');
+  if(!t)return null;
+  if(!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(t))return false;
+  if(t.slice(0,2)==='ES'&&t.length!==24)return false;
+  const r=t.slice(4)+t.slice(0,4);
+  let rem=0;
+  for(const c of r){const v=/\d/.test(c)?c:String(c.charCodeAt(0)-55);for(const dch of v)rem=(rem*10+(+dch))%97;}
+  return rem===1;
+}
+const _DOC_IDS=['clDni','eclDni','owDNI','rCDNIvis','ctClNif','ctEx2Nif','qtConv_dni'];
+function _docHint(inp){
+  if(!inp||!inp.id)return;
+  const esDoc=_DOC_IDS.indexOf(inp.id)>=0,esIban=inp.id==='owIBAN';
+  if(!esDoc&&!esIban)return;
+  const caja=inp.closest('.d-f')||inp.parentElement;if(!caja)return;
+  let h=(caja.closest('#SC')||document).querySelector('.doc-hint[data-for="'+inp.id+'"]');
+  let txt='',ok=false;
+  if(esDoc){txt=_dniNieAviso(inp.value);}
+  else{const c=_ibanCheck(inp.value);if(c===false)txt='El IBAN no cuadra (dígito de control o formato): revísalo (se puede guardar igual).';else if(c===true){txt='IBAN correcto';ok=true;}}
+  if(!txt){if(h)h.remove();return;}
+  if(!h){h=document.createElement('div');h.className='rv-st doc-hint';h.dataset.for=inp.id;h.setAttribute('role','status');const fila=caja.parentElement;if(fila&&fila.classList.contains('d-2'))fila.insertAdjacentElement('afterend',h);else caja.appendChild(h);} /* PR 19: en filas de dos columnas, el aviso va debajo a todo el ancho */
+  h.className='rv-st doc-hint '+(ok?'ok':'w');
+  h.innerHTML=ico(ok?'check-circle':'alert')+'<span>'+txt+'</span>';
+}
+function _docHintScan(root){
+  try{(root||document).querySelectorAll(_DOC_IDS.concat(['owIBAN']).map(i=>'#'+i).join(',')).forEach(el=>{if(el.value)_docHint(el);});}catch(e){}
+}
+document.addEventListener('input',e=>{try{_docHint(e.target);}catch(x){}},true);
+document.addEventListener('change',e=>{try{_docHint(e.target);}catch(x){}},true);
