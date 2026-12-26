@@ -214,7 +214,7 @@ function _kmMax(c){c=c||_kmCfg();return c.tiers[c.tiers.length-1].to;}
 // Precio de un paquete de km: null si no es válido o pasa del último tramo
 function _kmPackPrice(km,c){c=c||_kmCfg();km=Math.round(Number(km)||0);if(!(km>=1)||km>_kmMax(c))return null;const t=c.tiers.find(t=>km<=t.to);return {km,rate:t.price,amt:Math.round(km*t.price*100)/100};}
 function _kmEur(n){return (Math.round((Number(n)||0)*100)/100).toFixed(2).replace('.',',');}
-function _kmRateTxt(n){return String(Math.round((Number(n)||0)*1000)/1000).replace('.',',');}
+function _kmRateTxt(n){n=Math.round((Number(n)||0)*1000)/1000;return (Math.round(n*1000)%10===0?n.toFixed(2):String(n)).replace('.',',');} // 0,2 → «0,20»; 0,155 → «0,155»
 function _kmNumTxt(n){return String(Math.round(Number(n)||0)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');}
 // Línea explicativa: «575 km × 0,14 €/km = 80,50 €»
 function _kmPackLine(km,c){const p=_kmPackPrice(km,c);return p?_kmNumTxt(p.km)+' km × '+_kmRateTxt(p.rate)+' €/km = '+_kmEur(p.amt)+' €':'';}
