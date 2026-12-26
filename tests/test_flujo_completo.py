@@ -2,10 +2,10 @@
 #   presupuesto (formulario) → convertir en alquiler → contrato (formulario y PDF) → entrega con fotos (acta) → devolución con km y
 #   combustible de más → fianza (la retiene para los cargos) → recibo (PDF) → actas en PDF de entrega y devolución.
 # En cada paso se comprueba que los datos pasan bien al siguiente (cliente, importes, fechas, km, combustible, lugar), las reglas de negocio
-# (km excedidos a 0,19 €/km; combustible = litros × (precio del municipio + 2 €/L); fianza 200 €), que nada se sale a 390 px, botones de
+# (km excedidos a 0,20 €/km desde la PR 21; combustible = litros × (precio del municipio + 2 €/L); fianza 200 €), que nada se sale a 390 px, botones de
 # 44 px y sin errores JS. Datos de PRUEBA inventados. Cuentas a mano:
 #   Presupuesto: Peugeot 208, 3 días a 30 €/día = 90 € + Seguro de limpieza 24,99 € = 114,99 € · fianza 200 €
-#   Devolución: 528 km incluidos (3 días) y 628 recorridos → 100 km × 0,19 = 19,00 € · depósito 45 L, de lleno a ¾ → 11,3 L
+#   Devolución: 528 km incluidos (3 días) y 628 recorridos → 100 km × 0,20 = 20,00 € · depósito 45 L, de lleno a ¾ → 11,3 L
 #   (redondeo a 0,1 L) × (1,539 gasolina en Pinto + 2) = 39,99 € · cargos 58,99 € pagados con la fianza → se devuelven 141,01 €
 # Uso: python3 tests/test_flujo_completo.py
 import sys,os,json,re
@@ -57,7 +57,7 @@ with H.playwright() as p:
     chk(not J("__AL.splice(0)"),'Contrato: pasos sin avisos')
     L=N(J("async()=>await __pdfText(()=>generateContractPDF('v4','%s'),true)"%bid));T=' '.join(L)
     chk(not [t for t in L if 'ERROR' in t] and 'Ana Flujo Prueba' in T and '00000011B' in T,'PDF del contrato: sin errores, con el cliente y su DNI')
-    chk('90,00 €' in T and '24,99 €' in T and '114,99 €' in T and '200,00 €' in T and '0,19 €/km' in T and '528 km' in T,'…importes del presupuesto (90 + 24,99 = 114,99 €), fianza 200 €, 528 km incluidos y 0,19 €/km',[t for t in L if '€' in t][:8])
+    chk('90,00 €' in T and '24,99 €' in T and '114,99 €' in T and '200,00 €' in T and '0,20 €/km' in T and '528 km' in T,'…importes del presupuesto (90 + 24,99 = 114,99 €), fianza 200 €, 528 km incluidos y 0,20 €/km (PR 21: alquiler nuevo)',[t for t in L if '€' in t][:8])
     chk(H.HOY.strftime('%d/%m/%Y') in T and (H.HOY.replace(day=23)).strftime('%d/%m/%Y') in T,'…fechas de inicio y fin en formato español')
     # ── 4. Entrega con fotos (acta de entrega) ──
     J("closeSheet();openV('v4');_fxDeliver('%s')"%bid);W(900);pantalla('Entregar coche')
@@ -81,22 +81,22 @@ with H.playwright() as p:
     chk(J("document.getElementById('retFuelPrice').value")=='1.539' and 'Pinto' in J("document.getElementById('retPriceInfo').textContent"),'Precio medio de la gasolina en Pinto (municipio de devolución): 1,539 €/L',J("document.getElementById('retPriceInfo').textContent"))
     pantalla('Registrar devolución')
     r=J("_retFzCalc()")
-    chk(r and abs(r['km']-19)<0.005,'100 km de más (628 − 528 incluidos) × 0,19 €/km = 19,00 €',r and r['km'])
+    chk(r and abs(r['km']-20)<0.005,'100 km de más (628 − 528 incluidos) × 0,20 €/km = 20,00 € (PR 21)',r and r['km'])
     chk(r and abs(r['fu']-39.99)<0.005,'Combustible: 11,3 L × (1,539 € en Pinto + 2 €) = 39,99 €',r and r['fu'])
-    chk(r and r['m']=='ret' and abs(r['R']-58.99)<0.005 and abs(r['dev']-141.01)<0.005,'La fianza retiene los cargos (58,99 €) y se devuelven 141,01 €',r and {k:r.get(k) for k in ('m','R','dev')})
+    chk(r and r['m']=='ret' and abs(r['R']-59.99)<0.005 and abs(r['dev']-140.01)<0.005,'La fianza retiene los cargos (59,99 €) y se devuelven 140,01 € (PR 21)',r and {k:r.get(k) for k in ('m','R','dev')})
     J("_confirmReturn()");W(2000)
     b=J("V.find(v=>v.id==='v4').bookings.find(b=>b.id==='%s')"%bid)
     rc={f['concept']:f['amount'] for f in b['finance'] if f.get('_returnCharge')}
     chk(b['returned'] and b['kmEnd']==48878 and b.get('returnedFuelLevel')=='3/4','Devuelto: km 48.878 y ¾ de depósito',{k:b.get(k) for k in ('returned','kmEnd','returnedFuelLevel')})
-    chk(abs(rc.get('Exceso de km',0)-19)<0.005 and abs(rc.get('Combustible faltante',0)-39.99)<0.005,'Cargos apuntados como ingreso del alquiler: km 19,00 € y combustible 39,99 €',rc)
-    chk(b.get('fianzaStatus')=='partial' and abs(float(b.get('fianzaRetainedAmount') or 0)-58.99)<0.005,'Fianza retenida en parte: 58,99 €',[b.get('fianzaStatus'),b.get('fianzaRetainedAmount')])
+    chk(abs(rc.get('Exceso de km',0)-20)<0.005 and abs(rc.get('Combustible faltante',0)-39.99)<0.005,'Cargos apuntados como ingreso del alquiler: km 20,00 € y combustible 39,99 €',rc)
+    chk(b.get('fianzaStatus')=='partial' and abs(float(b.get('fianzaRetainedAmount') or 0)-59.99)<0.005,'Fianza retenida en parte: 59,99 € (PR 21)',[b.get('fianzaStatus'),b.get('fianzaRetainedAmount')])
     chk(not J("__AL.splice(0)"),'Devolución sin avisos de error')
     ad=J("__FS['users/demo/actas/%s__devolucion']"%bid)
     chk(ad and ad['km']==48878 and ad['combustible']=='3/4','Acta de devolución en la nube: km y combustible del momento',ad and {k:ad.get(k) for k in ('km','combustible')})
     # ── 6. Recibo ──
     L=N(J("async()=>await __pdfText(()=>generateReceiptPDF('%s'),true)"%bid));T=' '.join(L)
     chk(not [t for t in L if 'ERROR' in t] and 'Ana Flujo Prueba' in T,'Recibo: sin errores y con el cliente')
-    chk('90,00 €' in T and '24,99 €' in T and '19,00 €' in T and '39,99 €' in T and '200,00 €' in T and '141,01 €' in T,'…alquiler 90 €, extra 24,99 €, km 19,00 €, combustible 39,99 €, fianza 200 € y 141,01 € devueltos',[t for t in L if '€' in t][:24])
+    chk('90,00 €' in T and '24,99 €' in T and '20,00 €' in T and '39,99 €' in T and '200,00 €' in T and '140,01 €' in T,'…alquiler 90 €, extra 24,99 €, km 20,00 €, combustible 39,99 €, fianza 200 € y 141,01 € devueltos',[t for t in L if '€' in t][:24])
     chk('Exceso de km' in T and 'Combustible faltante' in T and 'FIANZA' in T.upper(),'…con los conceptos de la devolución y el bloque de la fianza')
     # ── 7. Actas en PDF ──
     for fase,nf in (('entrega',3),('devolucion',0)):

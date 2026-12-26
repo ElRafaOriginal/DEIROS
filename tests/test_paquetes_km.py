@@ -95,7 +95,7 @@ def run(br,w,path='/'):
     bx=J("document.getElementById('kmPackBox')?.innerText") or ''
     chk('100 km' in bx and '3.000 km' in bx and '390,00 €' in bx and 'Ilimitados' in bx and 'Bolsa' not in bx and 'Km sueltos' not in bx,'%s: presupuesto: botones rápidos nuevos y ningún pack antiguo'%tag,bx[:200])
     chk(J("document.querySelector('#kmPackBox .kmp-u')?.disabled") is True and '7 días' in bx,'%s: presupuesto de pocos días: «Ilimitados» desactivado con explicación'%tag,bx[-160:])
-    ui=J(UI);chk(ui and not ui['small'] and not ui['txt'] and not ui['over'],'%s: selector de km: botones ≥ 44 px, texto ≥ 12 px, sin desbordes'%tag,ui)
+    ui=J(UI);chk(ui and ui['n']>=10 and not ui['small'] and not ui['txt'] and not ui['over'],'%s: selector de km: botones ≥ 44 px, texto ≥ 12 px, sin desbordes'%tag,ui)
     if CAPTURAS: pg.locator('#kmPackBox').screenshot(path=os.path.join(CAPTURAS,'pr21_presupuesto_botones_%d_%s.png'%(w,path.strip('/') or 'raiz')))
     J("_kmPackPick(300)");W(200)
     ex=J("(_calcQuoteTotal(),(window._qCalc||{}).extrasSelected)")

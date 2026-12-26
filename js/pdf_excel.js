@@ -814,7 +814,7 @@ async function generateContractPDF(vId,bookingId){
   // Fianza del contrato: queda registrada en el alquiler (control de fianzas, recibo)
   {const _fz=parseFloat(String(co.fianza||'').replace(',','.'));b.fianza=Number.isFinite(_fz)&&_fz>0?Math.round(_fz*100)/100:0;if(Number(b.fianzaRetainedAmount)>b.fianza)b.fianzaRetainedAmount=Math.min(Number(b.fianzaRetainedAmount),b.fianza);_fzRetSync(b);save();} // #195
   // Mismo precio del km excedido en la Tercera y en la Sexta; recargo de combustible por litro (4.4)
-  const _kmXR=(String(co.kmExtra||'').trim()||'0.19').replace('.',',');
+  const _kmXR=(function(){const t=String(co.kmExtra||'').trim()||'0.19';const n=parseFloat(t.replace(',','.'));return Number.isFinite(n)&&/^\d+[.,]\d$/.test(t)?n.toFixed(2).replace('.',','):t.replace('.',',');})(); // PR 21: «0.2» → «0,20»
   const _recN=parseFloat(String(co.recargoCombL||'').replace(',','.'));
   const _recXR=(Number.isFinite(_recN)&&_recN>=0?_recN:2).toFixed(2).replace('.',',');
   const veh={make:g('ctVMake'),model:g('ctVModel'),plate:g('ctVPlate'),fuel:g('ctVFuel'),km:String(_parseKm(g('ctVKm'))??g('ctVKm'))};
@@ -2960,7 +2960,7 @@ async function generateQuotePDF(id){
   doc.text(kmTotal.toLocaleString('es-ES')+' km',R-50,y+5,{align:'left'});
   doc.setFontSize(7);doc.setFont('helvetica','normal');doc.setTextColor(...MID);
   doc.text(_extrasKmBonus>0?kmTotalConExtras:'base '+_qD,R-50,y+9.5,{align:'left'});
-  doc.text('Exceso: '+kmExcRate+'  ·  Prepago: '+kmPreRate,R-50,y+13.5,{align:'left'});
+  doc.text('Exceso: '+kmExcRate,R-50,y+13.5,{align:'left'}); // PR 21: los paquetes van en «Plan de kilómetros» y en la página 2
   y+=22;
 
   // ── Dates: inicio → fin ──
