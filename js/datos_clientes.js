@@ -47,6 +47,8 @@ let _saveGen=0; // generación de sesión: un guardado de una sesión anterior q
 let _ownLate=[]; // guardados que vencieron por tiempo y pueden haber llegado a la nube: {rev,at}. No son un conflicto con otro dispositivo
 let _saveWhy=''; // motivo del último fallo: red, timeout, perm, size, conflict
 let _dropOk=false; // el aviso de «estado a cero» ya se aceptó: no se repite en cada reintento
+// PR 18 (I5): escucha en tiempo real de data/main para enterarse enseguida de lo que guarda otro dispositivo.
+let _mainUnsub=null,_mainListenGen=0,_mainListenUid=null,_remoteBusy=false,_remoteAgain=null,_remoteConflictRev=null;
 const _PEND_OLD='deiros_pend_v1'; // clave única antigua (31c0991)
 function _pendKey(u){return 'deiros_pend_v1_'+u;} // una copia local por cuenta (no es un dato de Firestore ni de la copia v4)
 function _pendAnt(u){return _pendKey(u)+'_ant';} // copia anterior sin decidir, apartada cuando una edición más reciente va encima
@@ -1786,6 +1788,7 @@ async function _saveToCloud(opts){
     _saveInFlight=false;
     if(_saveQueued&&!_saveBlocked){const q=_saveQueued;_saveQueued=null;_saveToCloud(q);}
     else _saveQueued=null;
+    if(_remoteAgain){const sn=_remoteAgain;_remoteAgain=null;_mainRemoteSnap(sn);} // PR 18: cambio remoto visto mientras se guardaba
   }
 }
 async function _saveToCloudBody(opts){
@@ -1897,6 +1900,94 @@ function _saveErrWhy(e){
   if(c==='timeout')return 'timeout';
   if(c==='permission-denied'||c==='unauthenticated')return 'perm';
   return 'red';
+}
+// ── PR 18 (I5): protección al usar la app en dos dispositivos ──
+// Se escucha users/{uid}/data/main. Si otro dispositivo guarda (rev mayor que el local):
+//  · sin cambios locales pendientes: se cargan los datos nuevos y se avisa «Datos actualizados desde otro dispositivo»;
+//  · con cambios sin guardar: sale al momento el aviso de conflicto (recargar o descargar copia), sin pisar lo local.
+function _mainListenStop(){
+  _mainListenGen++;_remoteAgain=null;_remoteConflictRev=null;
+  const u=_mainUnsub;_mainUnsub=null;_mainListenUid=null;
+  if(typeof u==='function'){try{u();}catch(e){console.warn('[sync] unsubscribe',e&&e.message);}}
+}
+function _mainListenStart(){
+  _mainListenStop(); // nunca dos escuchas a la vez
+  if(!_uid||!_loadedOK)return;
+  let ref=null;
+  try{ref=_docRef();}catch(e){return;}
+  if(!ref||typeof ref.onSnapshot!=='function')return; // entorno sin escucha en tiempo real: sigue el control de rev al guardar
+  const gen=_mainListenGen,uid0=_uid;
+  _mainListenUid=uid0;
+  try{
+    const un=ref.onSnapshot(function(snap){
+      if(gen!==_mainListenGen||uid0!==_uid)return; // escucha de una sesión anterior
+      try{_mainRemoteSnap(snap);}catch(e){console.warn('[sync]',e&&e.message);}
+    },function(err){
+      if(gen!==_mainListenGen)return;
+      console.warn('[sync] escucha de la nube detenida:',err&&(err.code||err.message));
+      _mainUnsub=null;
+    });
+    if(gen===_mainListenGen)_mainUnsub=typeof un==='function'?un:null;
+    else if(typeof un==='function'){try{un();}catch(e){}}
+  }catch(e){console.warn('[sync] no se pudo escuchar la nube:',e&&e.message);_mainUnsub=null;}
+}
+function _mainRemoteSnap(snap){
+  if(!snap||!_uid||!_loadedOK)return;
+  if(snap.metadata&&snap.metadata.hasPendingWrites)return; // eco local de una escritura nuestra aún sin confirmar
+  if(typeof snap.exists==='function'?!snap.exists():snap.exists===false)return; // documento borrado: no se vacía nada aquí
+  let d=null;try{d=snap.data()||{};}catch(e){return;}
+  const remoteRev=Number(d.rev)||0,localRev=Number(_loadedRev)||0;
+  if(!(remoteRev>localRev))return; // mismo rev (eco de nuestro guardado), menor o sin rev: nada nuevo
+  if(_ownLate.some(function(w){return w.rev===remoteRev&&w.at===d.updatedAt;}))return; // guardado nuestro que venció por tiempo y llegó tarde
+  if(_saveInFlight||_remoteBusy){_remoteAgain=snap;return;} // nuestro guardado en curso: se revisa al terminar
+  if(_dirty||_saveBlocked||_saveTimer){
+    if(document.getElementById('cloudConflict'))return;
+    if(_remoteConflictRev===remoteRev&&_saveBlocked)return;
+    _remoteConflictRev=remoteRev;
+    _pendWrite(); // los cambios locales quedan a salvo en este móvil
+    _showCloudConflict();
+    return;
+  }
+  _mainRemoteApply(d,remoteRev);
+}
+async function _mainRemoteApply(d,remoteRev){
+  const gen=_saveGen,uid0=_uid,seq0=_dirtySeq;
+  _remoteBusy=true;
+  try{
+    // mismo camino que la carga inicial (_loadFromCloud), sin tocar la pantalla de carga
+    const nV=_mergePhotos(Array.isArray(d.vehicles)?d.vehicles:[]);
+    _archReset();await _archLoad(uid0);
+    if(gen!==_saveGen||uid0!==_uid||!_loadedOK)return;
+    if(_dirty||_dirtySeq!==seq0||_saveInFlight||_saveTimer){ // el usuario cambió algo mientras tanto: no se pisa
+      if(_dirty&&!document.getElementById('cloudConflict')){_remoteConflictRev=remoteRev;_pendWrite();_showCloudConflict();}
+      else _remoteAgain={exists:true,data:function(){return d;}};
+      return;
+    }
+    if(!(remoteRev>(Number(_loadedRev)||0)))return;
+    V=nV;_invalidateRsCache();
+    BF=Array.isArray(d.bizFinances)?d.bizFinances:[];
+    OW=Array.isArray(d.owners)?d.owners:[];
+    CL=Array.isArray(d.clients)?d.clients:[];
+    RR=Array.isArray(d.recurring)?d.recurring:[];
+    QT=Array.isArray(d.quotes)?d.quotes:[];
+    AJ=_ajNorm(d.settings);
+    FN=_muNorm(d.fines);
+    OC=_cmNorm(d.ownerClosings);
+    RS=_rsNorm(d.rateSeasons);
+    _invalidateRsCache();
+    _normalizeState();
+    if(_normFixes){_holdCloudWrite=true;_showNormNotice(_normFixes,'local');}
+    _loadedRev=remoteRev;
+    _snapshotCounts();
+    _remoteConflictRev=null;
+    try{if(AV&&!(V||[]).some(function(v){return v&&v.id===AV;}))AV=null;if(document.getElementById('PC')&&typeof render==='function')render();}catch(e){console.warn('[sync] repintar',e&&e.message);}
+    _saveToast('Datos actualizados desde otro dispositivo','ok');
+    console.log('[sync] Datos actualizados desde otro dispositivo — rev:',remoteRev);
+  }catch(e){console.warn('[sync]',e&&e.message);}
+  finally{
+    _remoteBusy=false;
+    if(_remoteAgain&&!_saveInFlight){const sn=_remoteAgain;_remoteAgain=null;try{_mainRemoteSnap(sn);}catch(e){}}
+  }
 }
 // Sesión nueva o cerrada: se olvida todo lo de guardados de la anterior (un guardado colgado ya no bloquea ni escribe)
 function _saveReset(){

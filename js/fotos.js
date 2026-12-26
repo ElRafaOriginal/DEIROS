@@ -71,6 +71,51 @@ function _fxErr(e){
   if(c==='resource-exhausted'){_fx.stop=true;if(!_fx.toastF){_fx.toastF=true;_saveToast('No queda espacio gratuito en la nube para fotos. Siguen en este móvil: borra fotos antiguas.');}return true;}
   return false;
 }
+// ── PR 18 (I5): mezcla foto a foto con lo que hay en la nube al subir el índice de un acta o de una galería.
+// Antes solo se mezclaba si el índice se creó sin red (it.m): dos dispositivos conectados que añadían fotos distintas se pisaban.
+// En la cola (solo en este móvil, nada cambia en Firebase) se apunta la «base» b: ids de las fotos del índice antes del primer
+// cambio sin subir, y z: ids quitados a propósito en este móvil. Así se distingue una foto nueva de otro dispositivo (se conserva)
+// de una foto que este móvil borró o que el otro dispositivo borró (no se resucita).
+function _fxIds(doc){return (doc&&Array.isArray(doc.fotos)?doc.fotos:[]).filter(f=>f&&f.id).map(f=>String(f.id));}
+async function _fxBase(id,prevDoc,doc){
+  let q=null;try{q=await _fxGet('q',_uid+'|a:'+id);}catch(e){}
+  const now=new Set(_fxIds(doc)),prev=_fxIds(prevDoc);
+  let b,z;
+  if(q&&q.t==='a'){ // ya había un índice sin subir: se mantiene su base y se acumulan los borrados
+    b=Array.isArray(q.b)?q.b:((Array.isArray(q.z)||q.m)?null:prev); // sin base: desconocida (salvo índice antiguo que conocía la nube: su documento anterior)
+    z=(Array.isArray(q.z)?q.z:[]).concat(_fxIds(q.doc).filter(x=>!now.has(x)),prev.filter(x=>!now.has(x)));
+  }else{
+    b=prevDoc?prev:(_fx.unk.has(id)?null:[]);
+    z=prev.filter(x=>!now.has(x));
+  }
+  z=[...new Set(z)].filter(x=>!now.has(x));
+  const o={z:z};if(Array.isArray(b))o.b=b;
+  return o;
+}
+async function _fxPrevDoc(id){try{return await _fxGet('acta',_uid+'|'+id)||null;}catch(e){return null;}}
+// Une el índice local (d) con el de la nube (o). Devuelve {doc, del, lo}: del = fotos de la nube sustituidas en su hueco;
+// lo = fotos locales (restauradas de una copia) que ceden ante la de la nube.
+function _fxMergeCloud(id,o,d,it,xz){
+  const gal=_gxIs(id),L=(Array.isArray(d.fotos)?d.fotos:[]).filter(f=>f&&f.id),C=(o&&Array.isArray(o.fotos)?o.fotos:[]).filter(f=>f&&f.id);
+  const lid=new Set(L.map(f=>f.id)),cid=new Set(C.map(f=>f.id)),Z=new Set([].concat(it.z||[],xz||[]));
+  const known=Array.isArray(it.b),B=new Set(known?it.b:[]),R=new Set(gal?(it.r||[]):[]);
+  let kl=L.filter(f=>cid.has(f.id)||!known||!B.has(f.id)); // la nube ya no la tiene: solo se conserva si este móvil la añadió
+  let kc=C.filter(f=>!lid.has(f.id)&&!Z.has(f.id)&&!(known&&B.has(f.id))); // este móvil la quitó: no vuelve
+  const del=[],lo=[],dropL=new Set(),dropC=new Set();
+  const slot=gal?(f=>f.pos):(f=>f.tipo&&f.tipo!=='dano'?f.tipo:null); // galería: posición; actas: tipo (las de daños no chocan)
+  kl.forEach(lf=>{const s=slot(lf);if(s==null)return;
+    kc.forEach(cf=>{if(slot(cf)!==s||dropL.has(lf)||dropC.has(cf))return;
+      const lNew=!known||!B.has(lf.id),cNew=!known||!B.has(cf.id);
+      if(R.has(lf.id)||(!lNew&&cNew)||(!known&&it.m&&gal&&!lNew)){dropL.add(lf);if(R.has(lf.id))lo.push(lf);}
+      else{dropC.add(cf);del.push(cf);}});});
+  kl=kl.filter(f=>!dropL.has(f));kc=kc.filter(f=>!dropC.has(f));
+  let doc;
+  if(it.m&&o&&!gal)doc=Object.assign({},o,d,{at:d.at||o.at||'',km:d.km||o.km||null,combustible:d.combustible||o.combustible||'',lugar:d.lugar||o.lugar||'',nota:d.nota||o.nota||'',keep:!!(d.keep||o.keep)});
+  else doc=Object.assign({},o||{},d);
+  doc.fotos=kc.concat(kl);if(gal)doc.fotos.sort((a,b)=>a.pos-b.pos);
+  delete doc.subida;doc.kb=doc.fotos.reduce((s,f)=>s+(Number(f.kb)||0),0);
+  return {doc:doc,del:del,lo:lo};
+}
 async function _fxFlush(){
   if(_fx.busy||!_uid)return;
   if(navigator.onLine===false){await _fxPendRefresh();_fxSched();return;}
@@ -83,15 +128,24 @@ async function _fxFlush(){
       try{
         if(it.t==='f')await _fxT(_fxRef(it.id,it.fid).set(Object.assign({},it.doc,{subida:st()})),30000);
         else if(it.t==='a'){
-          let doc=it.doc;
-          if(it.m){const c=await _fxT(_fxRef(it.id).get(),20000),o=c.exists?(c.data()||{}):null;
-            if(o&&_gxIs(it.id)){const r=_gxMerge(o,doc,it.r);
-              for(const f of r.del)await _fxT(_fxRef(it.id,f.id).delete(),20000);
-              for(const f of r.lo){await _fxT(_fxRef(it.id,f.id).delete(),20000);_fx.pend.delete(f.id);delete _gx.full[f.id];await _fxDel('img',f.id).catch(()=>{});}
-              doc=r.doc;if(r.lo.length)_gxLostToast(it.id,r.lo.length);}
-            else if(o){const ids=new Set((doc.fotos||[]).map(f=>f.id));doc=Object.assign({},o,doc,{at:doc.at||o.at||'',km:doc.km||o.km||null,combustible:doc.combustible||o.combustible||'',lugar:doc.lugar||o.lugar||'',nota:doc.nota||o.nota||'',keep:!!(doc.keep||o.keep),fotos:(Array.isArray(o.fotos)?o.fotos.filter(f=>f&&!ids.has(f.id)):[]).concat(doc.fotos||[])});delete doc.subida;doc.kb=doc.fotos.reduce((s,f)=>s+(Number(f.kb)||0),0);}}
+          let doc=it.doc,merged=false;
+          const c=await _fxT(_fxRef(it.id).get(),20000),o=c.exists?(c.data()||{}):null; // PR 18: se lee siempre lo que hay en la nube
+          const gal=_gxIs(it.id),tracked=Array.isArray(it.b)||Array.isArray(it.z);
+          if(o&&gal&&it.m&&!tracked){const r=_gxMerge(o,doc,it.r); // índice de una versión anterior sin base: como antes
+            for(const f of r.del)await _fxT(_fxRef(it.id,f.id).delete(),20000);
+            for(const f of r.lo){await _fxT(_fxRef(it.id,f.id).delete(),20000);_fx.pend.delete(f.id);delete _gx.full[f.id];await _fxDel('img',f.id).catch(()=>{});}
+            doc=r.doc;merged=doc!==it.doc;if(r.lo.length)_gxLostToast(it.id,r.lo.length);}
+          else if(o&&!gal&&it.m&&!tracked){const ids=new Set((doc.fotos||[]).map(f=>f.id));doc=Object.assign({},o,doc,{at:doc.at||o.at||'',km:doc.km||o.km||null,combustible:doc.combustible||o.combustible||'',lugar:doc.lugar||o.lugar||'',nota:doc.nota||o.nota||'',keep:!!(doc.keep||o.keep),fotos:(Array.isArray(o.fotos)?o.fotos.filter(f=>f&&!ids.has(f.id)):[]).concat(doc.fotos||[])});delete doc.subida;doc.kb=doc.fotos.reduce((s,f)=>s+(Number(f.kb)||0),0);merged=true;}
+          else if(o){ // PR 18: siempre foto a foto con lo que hay en la nube (también si los dos dispositivos están conectados)
+            let xz=[];try{xz=(await _fxAll('q')).filter(x=>x.uid===_uid&&x.id===it.id&&x.t==='x').map(x=>x.fid);}catch(e){}
+            const r=_fxMergeCloud(it.id,o,doc,it,xz);
+            for(const f of r.del)await _fxT(_fxRef(it.id,f.id).delete(),20000);
+            for(const f of r.lo){await _fxT(_fxRef(it.id,f.id).delete(),20000);_fx.pend.delete(f.id);delete _gx.full[f.id];await _fxDel('img',f.id).catch(()=>{});}
+            if(r.lo.length)_gxLostToast(it.id,r.lo.length);
+            doc=r.doc;merged=JSON.stringify(doc.fotos)!==JSON.stringify(it.doc.fotos||[]);
+          }
           await _fxT(_fxRef(it.id).set(Object.assign({},doc,{subida:st()})),20000);
-          if(it.m){_fx.unk.delete(it.id);if(_fx.A[it.id]&&doc!==it.doc&&!(await _fxGet('q',it.k).then(r=>r&&r.ts!==it.ts))){_fx.A[it.id]=JSON.parse(JSON.stringify(doc));await _fxPut('acta',JSON.parse(JSON.stringify(doc)),it.k.replace('|a:','|'));}}
+          if(merged||it.m){_fx.unk.delete(it.id);if(_fx.A[it.id]&&doc!==it.doc&&!(await _fxGet('q',it.k).then(r=>r&&r.ts!==it.ts))){_fx.A[it.id]=JSON.parse(JSON.stringify(doc));await _fxPut('acta',JSON.parse(JSON.stringify(doc)),it.k.replace('|a:','|'));try{if(gal)_gxRepaint();else _fxRepaint();}catch(e){}}}
         }
         else if(it.t==='x')await _fxT(_fxRef(it.id,it.fid).delete(),20000);
         else if(it.t==='X'){const s=await _fxT(_fxRef(it.id).collection('fotos').get(),20000);for(const d of s.docs)await _fxT(d.ref.delete(),20000);await _fxT(_fxRef(it.id).delete(),20000);}
@@ -126,8 +180,9 @@ async function _fxSaveActa(a){
   _fx.A[id]=a;
   const doc=JSON.parse(JSON.stringify(a));delete doc.subida;
   _fxCleanDel(id);
+  const bs=await _fxBase(id,await _fxPrevDoc(id),doc); // PR 18: base y borrados, antes de pisar la copia del móvil
   await _fxPut('acta',doc,_uid+'|'+id);
-  await _fxQ('a:'+id,{t:'a',id:id,doc:doc,m:_fx.unk.has(id)?1:0});
+  await _fxQ('a:'+id,Object.assign({t:'a',id:id,doc:doc,m:_fx.unk.has(id)?1:0},bs));
 }
 // ── Compresión en el móvil: lado largo 1280 px, JPEG 0,65 (si pasa de ~280 KB, 0,5 y después 1024 px), sello de fecha y hora
 async function _fxBitmap(file){
@@ -695,7 +750,8 @@ async function _fxRestoreActas(L){
         await _fxQ('f:'+aid+'/'+f.id,{t:'f',id:aid,fid:f.id,doc:{v:1,bid:bid,fase:fase,tipo:String(f.tipo||''),at:String(f.at||''),kb:Number(f.kb)||0,img:imgs[f.id]}});
         n++;
       }
-      _fx.A[aid]=doc;await _fxPut('acta',JSON.parse(JSON.stringify(doc)),_uid+'|'+aid);await _fxQ('a:'+aid,{t:'a',id:aid,doc:JSON.parse(JSON.stringify(doc)),m:1});
+      const bs=await _fxBase(aid,await _fxPrevDoc(aid),doc); // PR 18
+      _fx.A[aid]=doc;await _fxPut('acta',JSON.parse(JSON.stringify(doc)),_uid+'|'+aid);await _fxQ('a:'+aid,Object.assign({t:'a',id:aid,doc:JSON.parse(JSON.stringify(doc)),m:1},bs));
       _fxCleanDel(aid);
     }catch(er){console.warn('[fotos]',er);skip++;}
   }
@@ -764,8 +820,9 @@ async function _gxSave(g){
   _fx.A[id]=g;_gx.ld.add(id);
   const doc=JSON.parse(JSON.stringify(g));delete doc.subida;
   const q=await _fxGet('q',_uid+'|a:'+id).catch(()=>null); // índice aún sin subir: se conservan su «m» y las fotos restauradas de una copia (#126)
+  const bs=await _fxBase(id,await _fxPrevDoc(id),doc); // PR 18
   await _fxPut('acta',doc,_uid+'|'+id);
-  await _fxQ('a:'+id,Object.assign({t:'a',id:id,doc:doc,m:_fx.unk.has(id)||(q&&q.m)?1:0},q&&q.r?{r:q.r}:{}));
+  await _fxQ('a:'+id,Object.assign({t:'a',id:id,doc:doc,m:_fx.unk.has(id)||(q&&q.m)?1:0},q&&q.r?{r:q.r}:{},bs));
 }
 // Una foto en su posición (si ya había una, la sustituye): imagen en el móvil + cola de subida. Fecha: la de la foto (galería) o ahora (cámara).
 async function _gxPut(g,pos,file){
@@ -1302,7 +1359,7 @@ async function _gxRestore(L){
       _fx.A[gid]=G;_gx.ld.add(gid);delete _gx.err[gid];if(m){_fx.unk.add(gid);off=true;}
       const doc=JSON.parse(JSON.stringify(G));
       await _fxPut('acta',doc,_uid+'|'+gid);
-      await _fxQ('a:'+gid,{t:'a',id:gid,doc:doc,m:m,r:((q&&q.r)||[]).concat(R)});
+      await _fxQ('a:'+gid,Object.assign({t:'a',id:gid,doc:doc,m:m,r:((q&&q.r)||[]).concat(R)},await _fxBase(gid,g,doc))); // PR 18 (g: índice antes de restaurar)
     }catch(er){console.warn('[galería]',er);skip++;}
   }
   await _fxPendRefresh();_gxRepaint();_fxKick(true);
