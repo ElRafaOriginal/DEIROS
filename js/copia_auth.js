@@ -341,7 +341,8 @@ function _validateBackup(data){
   if('fines' in data&&data.fines!=null){err=_listError(data.fines,'fines');if(err)return err;for(let i=0;i<data.fines.length;i++){err=_checkFine(data.fines[i],'fines nº '+(i+1));if(err)return err;}} // PR 9: copias antiguas sin «fines»: válidas
   if('ownerClosings' in data&&data.ownerClosings!=null){err=_checkClosings(data.ownerClosings);if(err)return err;} // PR 12: copias antiguas sin «ownerClosings»: válidas
   if('rateSeasons' in data&&data.rateSeasons!=null){err=_checkSeasons(data.rateSeasons);if(err)return err;} // PR 16: copias antiguas sin «rateSeasons»: válidas
-  if('settings' in data&&data.settings!=null){if(!_isPlainObject(data.settings))return '«settings» tiene que ser un objeto.';err=_expectStr(data.settings,'resenasUrl','settings · enlace de reseñas');if(err)return err;} // #139 copias antiguas sin él: válidas
+  if('settings' in data&&data.settings!=null){if(!_isPlainObject(data.settings))return '«settings» tiene que ser un objeto.';err=_expectStr(data.settings,'resenasUrl','settings · enlace de reseñas');if(err)return err;}
+  if(_isPlainObject(data.settings)&&'kmPacks' in data.settings&&data.settings.kmPacks!=null){err=_kmCfgErr(data.settings.kmPacks);if(err)return err;} // PR 21: copias sin «kmPacks»: válidas // #139 copias antiguas sin él: válidas
   if(Array.isArray(data.bizFinances)){
     for(let i=0;i<data.bizFinances.length;i++){err=_checkEntry(data.bizFinances[i],'bizFinances nº '+(i+1));if(err)return err;}
   }
@@ -611,7 +612,7 @@ function checkAlertNotifs(){
 // Firestore data/main → settings.resenasUrl (en memoria AJ; viaja y se resuelve como el resto de data/main) y copia v4 → settings.
 // Al guardar: sin espacios ni parámetros de seguimiento y con https:// si no empieza por http. Si no parece de Google, avisa pero lo guarda.
 const _RV_TRK=/^(utm_.+|fbclid|gclid|gbraid|wbraid|dclid|msclkid|yclid|mc_cid|mc_eid|igshid|igsh|_ga|_gl|g_st|g_ep|entry|ved|ei|sca_esv|sxsrf|sa|usg|si)$/i;
-function _ajNorm(s){const o=_isPlainObject(s)?s:{};return {resenasUrl:typeof o.resenasUrl==='string'?o.resenasUrl.trim():''};}
+function _ajNorm(s){const o=_isPlainObject(s)?s:{};const r={resenasUrl:typeof o.resenasUrl==='string'?o.resenasUrl.trim():''};const k=typeof _kmCfgNorm==='function'?_kmCfgNorm(o.kmPacks):null;if(k&&!_kmCfgIsDef(k))r.kmPacks=k;return r;} // PR 21: kmPacks opcional, solo si no es el de por defecto
 function _rvUrl(){return _ajNorm(AJ).resenasUrl;}
 // Migración: un dispositivo que guardó el enlace en sus datos de empresa (localStorage deiros_company.resenasUrl) lo sube si la nube no tiene;
 // tras el primer guardado correcto en la nube (o al guardar en Ajustes) esa copia local se borra, para que no vuelva a subirse.
@@ -926,12 +927,15 @@ function _toggleExtra(id,dur,isFurg){
 
 function _ctKmUpdate(){
   var base=_parseKm(document.getElementById('ctKmInc')?.value)||0;
-  var isIlim=document.getElementById('ex_exKmIlimitados')?.checked;
-  var bonus=0;
+  var bonus=0,isIlim=false;
+  if(document.getElementById('kmPackBox')&&window._kmUI){bonus=_kmUIBonus();isIlim=bonus===Infinity;} // PR 21
+  else{
+  isIlim=document.getElementById('ex_exKmIlimitados')?.checked;
   if(document.getElementById('ex_exBolsa1000')?.checked)bonus+=1000;
   if(document.getElementById('ex_exBolsa500')?.checked)bonus+=500;
   if(document.getElementById('ex_exBolsa200')?.checked)bonus+=200;
   if(document.getElementById('ex_exKmPrepago')?.checked)bonus+=_parseKm(document.getElementById('exKmPrepagoN')?.value)||0;
+  }
   var total=isIlim?'Ilimitados':(base+bonus)+' km';
   var badge=document.getElementById('ctKmTotalBadge');
   if(badge)badge.textContent=total;
@@ -1060,3 +1064,45 @@ auth.onAuthStateChanged(async user=>{
     try{if(sessionStorage.getItem('deiros_devCleared')){sessionStorage.removeItem('deiros_devCleared');_saveToast('Sesión cerrada y datos de este dispositivo borrados.','ok');}}catch(e){} // PR 19 (M3)
   }
 });
+
+// ── PR 21 · Ajustes → «Paquetes de km»: tramos y precios, exceso, paquetes rápidos, ilimitados y días mínimos ──
+function openKmPackSettings(){
+  const c=_kmCfg(),n=x=>String(x).replace('.',',');
+  const rows=c.tiers.map((t,i)=>'<div class="d-2 kms-t"><div class="d-f"><label class="q" for="kmsTo'+i+'">Hasta (km)'+(i?'':' · desde 1')+'</label><input id="kmsTo'+i+'" type="text" inputmode="numeric" value="'+t.to+'"/></div>'
+    +'<div class="d-f"><label class="q" for="kmsPr'+i+'">€/km (IVA incl.)</label><input id="kmsPr'+i+'" type="text" inputmode="decimal" value="'+n(t.price)+'"/></div></div>').join('');
+  openSheet('<div class="stitle">'+ico('odometer')+' Paquetes de km</div><div class="ssub">Ajustes · precios con IVA incluido</div>'
+    +'<div class="al-h"><h3>Tramos de km contratados por adelantado</h3></div>'
+    +'<p class="d-hint dc-mb">Todo el paquete se cobra al precio del tramo en el que cae el total. El último «hasta» es el máximo que se puede contratar; por encima se ofrecen km ilimitados.</p>'
+    +'<div id="kmsTiers" data-n="'+c.tiers.length+'">'+rows+'</div>'
+    +'<div class="d-2"><div class="d-f"><label class="q" for="kmsExc">Exceso al devolver (€/km)</label><input id="kmsExc" type="text" inputmode="decimal" value="'+n(c.excess)+'"/></div>'
+    +'<div class="d-f"><label class="q" for="kmsUnl">Km ilimitados (€ por alquiler)</label><input id="kmsUnl" type="text" inputmode="decimal" value="'+n(c.unl)+'"/></div></div>'
+    +'<div class="d-f"><label class="q" for="kmsMin">Días mínimos para km ilimitados</label><input id="kmsMin" type="text" inputmode="numeric" value="'+c.minDays+'"/></div>'
+    +'<div class="d-f"><label class="q" for="kmsQuick">Paquetes rápidos (km, separados por comas)</label><input id="kmsQuick" type="text" inputmode="text" autocomplete="off" value="'+c.quick.join(', ')+'"/></div>'
+    +'<p class="d-hint aj-h" id="kmsErr" role="alert"></p>'
+    +'<p class="d-hint aj-h">Se guarda en la nube: lo verás en todos tus dispositivos y va en la copia de seguridad. Los alquileres ya guardados conservan sus importes.</p>'
+    +'<div class="d-acts al-end"><button type="button" class="btn-pri" onclick="_kmCfgSave()">'+ico('save')+' Guardar</button>'
+    +'<button type="button" class="btn-sec" onclick="_kmCfgReset()">Restaurar valores por defecto</button>'
+    +'<button type="button" class="btn-txt" onclick="closeSheet()">Cancelar</button></div>');
+}
+function _kmCfgRead(){
+  const g=id=>String(document.getElementById(id)?.value||'').trim();
+  const dec=s=>{s=s.replace(/\s|€/g,'');if(s.indexOf(',')>=0)s=s.replace(/\./g,'').replace(',','.');return s===''?NaN:Number(s);};
+  const nT=Number(document.getElementById('kmsTiers')?.dataset.n)||0,tiers=[];
+  for(let i=0;i<nT;i++){const to=dec(g('kmsTo'+i)),pr=dec(g('kmsPr'+i));if(!Number.isInteger(to))return {err:'El «hasta» del tramo '+(i+1)+' tiene que ser un número entero de km.'};tiers.push({to,price:pr});}
+  for(let i=1;i<tiers.length;i++)if(!(tiers[i].to>tiers[i-1].to))return {err:'Cada tramo tiene que terminar en más km que el anterior.'};
+  const quick=g('kmsQuick').split(/[,;\s]+/).filter(Boolean).map(x=>Number(x.replace(/\./g,'')));
+  const c={tiers,excess:dec(g('kmsExc')),unl:dec(g('kmsUnl')),minDays:dec(g('kmsMin')),quick};
+  if(!tiers.every(t=>isFinite(t.price)&&t.price>=0))return {err:'Revisa los precios de los tramos.'};
+  if(!quick.length||!quick.every(k=>Number.isInteger(k)&&k>=1))return {err:'Escribe los paquetes rápidos en km, separados por comas (p. ej. 100, 200, 500).'};
+  if(tiers.length&&quick.some(k=>k>tiers[tiers.length-1].to))return {err:'Un paquete rápido pasa del último tramo ('+tiers[tiers.length-1].to+' km).'};
+  if(!_kmCfgNorm(c))return {err:'Revisa los valores: precios entre 0 y 100 €/km, días mínimos entre 1 y 365.'};
+  return {cfg:_kmCfgNorm(c)};
+}
+function _kmCfgSave(){
+  const r=_kmCfgRead();
+  if(r.err){const e=document.getElementById('kmsErr');if(e)e.textContent=r.err;_saveToast(r.err,'warn');return;}
+  AJ=_ajNorm(AJ);
+  if(_kmCfgIsDef(r.cfg))delete AJ.kmPacks;else AJ.kmPacks=r.cfg;
+  save();closeSheet();_saveToast('Paquetes de km guardados','ok');
+}
+function _kmCfgReset(){AJ=_ajNorm(AJ);delete AJ.kmPacks;save();closeSheet();_saveToast('Paquetes de km: valores por defecto restaurados','ok');}
