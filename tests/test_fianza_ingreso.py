@@ -165,7 +165,7 @@ def run():
     exp=J("__R2(['T','P','K','C','S','E','Q','M','G','X'].reduce((s,id)=>s+_fzRetInc(__B(id)),0))")
     chk(tot==exp and exp==200+80+100+120+60+150+200,'Los ingresos «Fianza retenida» del mes que ven Inicio y la rentabilidad por plataforma son los de los alquileres (910; C = 120 por A8)',[tot,exp])
     # ── 7b. Coche en gestión con daños (Rafael, 04/12/2026): la parte que cubre «Daño cliente»/«Franquicia» del alquiler se compensa ──
-    GEST=r"""([fz,ret,km,dmg,cat])=>{const v=V.find(v=>v.id==='v2');v.bookings=[];v.finances=[];
+    GEST=r"""async ([fz,ret,km,dmg,cat])=>{const v=V.find(v=>v.id==='v2');v.bookings=[];v.finances=[];
       const b={id:'GD',startDate:'2026-11-05',startTime:'10:00',endDate:'2026-11-08',endTime:'10:00',platform:'sinapp',amount:300,clientName:'Cliente GD',finance:[],extras:[],
         fianza:fz,delivered:true,returned:true,abonoReserva:300,cobrado:true,paid:true};
       v.bookings.push(b);proRataEntries(b.startDate,b.endDate,b.amount,b.platform,'',b.id).forEach(e=>v.finances.push(e));
@@ -174,7 +174,7 @@ def run():
       _invalidateRsCache&&_invalidateRsCache();
       const net=()=>{const f=_plFins(v,_getVehicleAllFinancesDisplay(v).filter(e=>!e._bfEntry&&String(e.date).startsWith('2026-11')));return __R2(f.reduce((s,e)=>s+(e.type==='income'?1:e.type==='expense'?-1:0)*Number(e.amount),0));};
       const N0={an:__R2(_anStats([v],['2026-11']).ben),net:net()};
-      if(ret)setBookingFianzaStatus('GD',ret>=fz?'retained':'partial',ret,'Daños',true);
+      if(ret)await setBookingFianzaStatus('GD',ret>=fz?'retained':'partial',ret,'Daños',true); // PR 20: ahora espera al diálogo propio (promesa)
       const f2=_getVehicleAllFinances(v).filter(e=>String(e.date).startsWith('2026-11')),o=_ownerSettle(v,f2,'2026-11');
       return {D:_fzRetInc(b),tI:__R2(o.tI),comm:__R2(o.commAmt),own:__R2(o.toOwner),mgr:__R2(o.mgr),biz:__R2(bizContrib(v).inc),an0:N0.an,an:__R2(_anStats([v],['2026-11']).ben),net0:N0.net,net:net(),
         twice:__R2(_ownerSettle(v,_fzCompFins(v,f2),'2026-11').tI)};}"""

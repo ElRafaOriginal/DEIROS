@@ -40,7 +40,7 @@ async function generateAnalyticsPDF(fromMonth,toMonth){
   let fm=safeMonth(fromMonth)||cur,tm=safeMonth(toMonth)||fm;
   if(tm<fm){const t=fm;fm=tm;tm=t;}
   const vs=_anVs();
-  if(!vs.length){alert('No hay vehículos con los filtros seleccionados.');return;}
+  if(!vs.length){uiAlert('No hay vehículos con los filtros seleccionados.');return;}
   const X=new Map(),R=_anRange(vs,X,fm,tm),gN=_anGen(),S=_anStatsN(vs,R.ms,X,gN); // dinero de Negocio (con generales sin filtro), como la pantalla
   const {jsPDF}=window.jspdf;
   const doc=new jsPDF({unit:'mm',format:'a4',compress:true});
@@ -262,7 +262,7 @@ async function generateAnalyticsPDF(fromMonth,toMonth){
   const filterLabel=[_analyticsOwnership==='own'?'Vehículos propios':_analyticsOwnership==='managed'?'En gestión':'Toda la flota',_analyticsVtype?((VTYPES.find(t=>t.id===_analyticsVtype)||{}).label||''):''].filter(Boolean).join(' · ');
   _pdfBrand(doc,'INFORME DE ANALÍTICAS',[up(R.q),filterLabel]);
   _savePDF(doc,_pdfName('Informe-analitica',fm===tm?[fm]:[fm,tm]));
-  }catch(e){alert('Error al generar el informe analítico:\n'+e.message+'\n'+(e.stack||'').slice(0,300));}
+  }catch(e){uiAlert('Error al generar el informe analítico:\n'+e.message+'\n'+(e.stack||'').slice(0,300));}
 }
 
 // Nombre de todos los PDF (Rafael, 29/11/2026): «Tipo_Dato_Dato_…_Fecha.pdf», el mismo al descargar y al «Enviar».
@@ -309,7 +309,7 @@ function _savePDF(doc, filename, late){
       const w=window.open('','_blank');
       if(w){w.document.write('<iframe src="'+dataUri+'" style="width:100%;height:100%;border:none"></iframe>');}
       else{const a=document.createElement('a');a.href=dataUri;a.download=filename;a.target='_blank';document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),2000);}
-    }catch(e2){alert('Error al generar el PDF: '+e2.message);}
+    }catch(e2){uiAlert('Error al generar el PDF: '+e2.message);}
   }
 }
 
@@ -345,7 +345,7 @@ async function generateReceiptPDF(bookingId){
   // ── Buscar alquiler ───────────────────────────────────────────────────────
   let _bv=null,_bb=null;
   V.forEach(v=>{(v.bookings||[]).forEach(b=>{if(b.id===bookingId){_bv=v;_bb=b;}});});
-  if(!_bv||!_bb){alert('Alquiler no encontrado');return;}
+  if(!_bv||!_bb){uiAlert('Alquiler no encontrado');return;}
   const b=_bb,v=_bv;
 
   // ── Datos empresa / arrendador ────────────────────────────────────────────
@@ -557,7 +557,7 @@ const _plCob=(!_isCanc&&_cb.plat&&_cb.st==='pen')?'LO COBRA '+_cb.plat.toUpperCa
 
   _pdfBrand(doc,_isCanc?'RECIBO DE CANCELACIÓN':'RECIBO DE RESERVA',[receiptNum,new Date().toLocaleDateString('es-ES')]);
   _savePDF(doc,_pdfName('Recibo',[_pdfMat(v.plate),b.clientName,_qtHoyMadrid()]));
-  }catch(e){alert('Error al generar el recibo:\n'+e.message);}
+  }catch(e){uiAlert('Error al generar el recibo:\n'+e.message);}
 }
 
 // ── Estado de cuenta en PDF (18/12/2026): «Ficha suiza» como el recibo. 01 Partes · 02 Pendiente (cada alquiler con coche y matrícula, fechas, importe,
@@ -565,7 +565,7 @@ const _plCob=(!_isCanc&&_cb.plat&&_cb.st==='pen')?'LO COBRA '+_cb.plat.toUpperCa
 async function generateClientStatementPDF(clId,hist){
   try{await _libNeed('jspdf');}catch(e){return;}
   try{
-  const cl=CL.find(c=>c.id===clId);if(!cl){alert('Cliente no encontrado');return;}
+  const cl=CL.find(c=>c.id===clId);if(!cl){uiAlert('Cliente no encontrado');return;}
   const D=_clDeuda(cl,!!hist),co=getCompanyData(),hoy=_qtHoyMadrid(),nR=D.rows.length,deb=D.tot>0;
   const {jsPDF}=window.jspdf;
   const doc=new jsPDF({unit:'mm',format:'a4',compress:true});
@@ -647,7 +647,7 @@ async function generateClientStatementPDF(clId,hist){
   }
   _pdfBrand(doc,'Estado de cuenta',[num,fmtDMY(hoy)]);
   _savePDF(doc,_pdfName('Estado-cuenta',[cl.name,hoy]));
-  }catch(e){alert('Error al generar el estado de cuenta:\n'+e.message);}
+  }catch(e){uiAlert('Error al generar el estado de cuenta:\n'+e.message);}
 }
 
 // ── Anexo de Ampliación PDF ───────────────────────────────────────────────
@@ -659,10 +659,10 @@ async function generateExtensionPDF(bookingId){
   const _bid=bookingId||(_last&&_last.bookingId);
   let _bv=null,_bb=null;
   V.forEach(v=>{(v.bookings||[]).forEach(b=>{if(b.id===_bid){_bv=v;_bb=b;}});});
-  if(!_bv||!_bb){alert('Alquiler no encontrado.');return;}
+  if(!_bv||!_bb){uiAlert('Alquiler no encontrado.');return;}
   const _amp=(_bb.finance||[]).filter(f=>f&&f.type==='income'&&String(f.concept||'').startsWith('Ampliaci')).pop();
   const _am=_amp&&String(_amp.concept).match(/(\d{4}-\d{2}-\d{2})\D+(\d{4}-\d{2}-\d{2})/);
-  if(!_am){alert('Confirma primero la ampliación para generar el anexo.');return;}
+  if(!_am){uiAlert('Confirma primero la ampliación para generar el anexo.');return;}
   const _an=re=>{const x=String(_amp.notes||'').match(re);return x?Number(x[1]):NaN;};
   const _ext=Number(_amp.amount)||0,_cur0=_an(/Total anterior:\s*([\d.]+)/),_new0=_an(/Nuevo total:\s*([\d.]+)/);
   const _cur=Number.isFinite(_cur0)?_cur0:Math.max(0,_bookingClientTotal(_bb)-_ext);
@@ -776,7 +776,7 @@ let y=_pdfTitle(doc,PDFS.TOP,'Anexo','AMPLIACIÓN');
 
   _pdfBrand(doc,'ANEXO DE AMPLIACIÓN',[annexNum,new Date().toLocaleDateString('es-ES')]);
   _savePDF(doc,_pdfName('Anexo-ampliacion',[_pdfMat(_bv.plate),_bb.clientName,_qtHoyMadrid()]));
-  }catch(e){alert('Error al generar el anexo:\n'+e.message);}
+  }catch(e){uiAlert('Error al generar el anexo:\n'+e.message);}
 }
 
 async function generateContractPDF(vId,bookingId){
@@ -784,11 +784,11 @@ async function generateContractPDF(vId,bookingId){
   const b=(v.bookings||[]).find(x=>x.id===bookingId);if(!b)return;
   try{await _libNeed('jspdf');}catch(e){return;}
   const g=id=>document.getElementById(id)?.value||'';
-  if(b.cancelled){alert('Este alquiler está cancelado: no se puede generar el contrato.');return;}
-  if(!g('ctClNombre').trim()||!g('ctClNif').trim()){alert('Faltan el nombre y el NIF/DNI del cliente. Complétalos en el paso 2 antes de generar el contrato.');if(typeof _ctGo==='function')_ctGo(2);return;}
-  {const _am=_ctAgeCheck(b.startDate);if(_am){alert(_am);if(typeof _ctGo==='function')_ctGo(2);return;}if(!_ctAgeAsk(b.startDate)){if(typeof _ctGo==='function')_ctGo(2);return;}} // #193
+  if(b.cancelled){uiAlert('Este alquiler está cancelado: no se puede generar el contrato.');return;}
+  if(!g('ctClNombre').trim()||!g('ctClNif').trim()){uiAlert('Faltan el nombre y el NIF/DNI del cliente. Complétalos en el paso 2 antes de generar el contrato.');if(typeof _ctGo==='function')await _ctGo(2);return;}
+  {const _am=_ctAgeCheck(b.startDate);if(_am){uiAlert(_am);if(typeof _ctGo==='function')await _ctGo(2);return;}if(!await _ctAgeAsk(b.startDate)){if(typeof _ctGo==='function')await _ctGo(2);return;}} // #193
   const _faltan=[['ctClDir','domicilio'],['ctClTel','teléfono'],['ctClNac','fecha de nacimiento'],['ctClLic','permiso de conducir'],['ctClLicExp','caducidad del permiso']].filter(x=>!g(x[0]).trim()).map(x=>x[1]);
-  if(_faltan.length&&!confirm('Faltan datos del cliente: '+_faltan.join(', ')+'.\n\nSi continúas, el contrato indicará «[dato no informado]». ¿Generarlo igualmente?')){if(typeof _ctGo==='function')_ctGo(2);return;}
+  if(_faltan.length&&!await uiConfirm('Faltan datos del cliente: '+_faltan.join(', ')+'.\n\nSi continúas, el contrato indicará «[dato no informado]». ¿Generarlo igualmente?')){if(typeof _ctGo==='function')await _ctGo(2);return;}
   const _dR=_rentDays(b.startDate,b.startTime,b.endDate,b.endTime),dur=_rentDaysU(_dR); // _dR: duración que se muestra; dur: días de los extras
   const _isFurgPDF=(v.vehicle_type||'turismo').startsWith('l');
   if((g('ctKmInc').trim()&&!_kmOrAlert(_parseKm(g('ctKmInc'))))||(g('ctVKm').trim()&&!_kmOrAlert(_parseKm(g('ctVKm'))))||(document.getElementById('ex_exKmPrepago')?.checked&&String(document.getElementById('exKmPrepagoN')?.value||'').trim()&&!_kmOrAlert(_parseKm(document.getElementById('exKmPrepagoN')?.value))))return;
@@ -828,23 +828,23 @@ async function generateContractPDF(vId,bookingId){
   // Ficha única: crea o completa la ficha con todo lo escrito (pregunta una vez si cambia algún dato) y le enlaza este alquiler
   const _pickId=document.getElementById('ctClPick')?.dataset?.clId||'';
   const _curCl=(_pickId&&CL.find(x=>x.id===_pickId))||CL.find(x=>Array.isArray(x.bookingIds)&&x.bookingIds.includes(b.id))||null;
-  const _chg=_clDniChange(_curCl?_curCl.id:_pickId,cl.nif,{bId:b.id,startDate:b.startDate}); // DNI de otra ficha: confirma, comprueba edad y enlaza (linkOnly) antes de tocar nada
+  const _chg=await _clDniChange(_curCl?_curCl.id:_pickId,cl.nif,{bId:b.id,startDate:b.startDate}); // DNI de otra ficha: confirma, comprueba edad y enlaza (linkOnly) antes de tocar nada
   let _fc;
-  if(!_chg.ok){if(typeof _ctGo==='function')_ctGo(2);return;}
+  if(!_chg.ok){if(typeof _ctGo==='function')await _ctGo(2);return;}
   if(_chg.other){
     // El DNI escrito ya es de otra ficha: nunca dos fichas con el mismo DNI
     _fc=_chg.other;
     // El documento usa los datos de la ficha elegida
     cl.nombre=_fc.name||'';cl.nif=_fc.dni||'';cl.tel=_fc.phone||'';cl.dir=_fc.address||'';cl.nac=_fc.birthdate||'';cl.nacionalidad=_fc.nationality||'';cl.lic=_fc.license||'';cl.licExp=_fc.licenseExp||'';
   }else{
-    _fc=_clUpsert({id:_pickId,name:cl.nombre,dni:cl.nif,phone:cl.tel,address:cl.dir,birthdate:cl.nac,nationality:cl.nacionalidad,license:cl.lic,licenseExp:cl.licExp},{bId:b.id});
+    _fc=await _clUpsert({id:_pickId,name:cl.nombre,dni:cl.nif,phone:cl.tel,address:cl.dir,birthdate:cl.nac,nationality:cl.nacionalidad,license:cl.lic,licenseExp:cl.licExp},{bId:b.id});
     // Si se canceló «Actualizar la ficha…» y el DNI escrito no coincide con el de la ficha, no se escribe en el alquiler
-    if(_fc&&_clKey(_fc.dni)&&_clKey(_fc.dni)!==_clKey(cl.nif)){alert('El DNI escrito no coincide con el de la ficha del cliente. Corrígelo o acepta actualizar la ficha.');if(typeof _ctGo==='function')_ctGo(2);return;}
+    if(_fc&&_clKey(_fc.dni)&&_clKey(_fc.dni)!==_clKey(cl.nif)){uiAlert('El DNI escrito no coincide con el de la ficha del cliente. Corrígelo o acepta actualizar la ficha.');if(typeof _ctGo==='function')await _ctGo(2);return;}
   }
   // El alquiler muestra el cliente del contrato (nunca se borra con vacío)
   if(cl.nombre.trim())b.clientName=cl.nombre.trim();if(cl.nif.trim())b.clientDni=cl.nif.trim().toUpperCase();if(cl.tel.trim())b.clientPhone=cl.tel.trim();
   // Conductor adicional: ficha propia, SIN enlazarle este alquiler
-  if(hasExtra&&(extra.nombre.trim()||extra.nif.trim()))_clUpsert({id:document.getElementById('ctEx2Pick')?.dataset?.clId||'',name:extra.nombre,dni:extra.nif,license:extra.lic,licenseExp:extra.licExp,birthdate:extra.nac});
+  if(hasExtra&&(extra.nombre.trim()||extra.nif.trim()))await _clUpsert({id:document.getElementById('ctEx2Pick')?.dataset?.clId||'',name:extra.nombre,dni:extra.nif,license:extra.lic,licenseExp:extra.licExp,birthdate:extra.nac});
   // Casilla de conductor adicional: se guarda en el alquiler (campos opcionales) para restaurarla al reabrir
   if(hasExtra&&(extra.nombre.trim()||extra.nif.trim())){b.hasExtraDriver=true;b.extraDriverName=extra.nombre.trim();b.extraDriverDni=extra.nif.trim().toUpperCase();b.extraDriverLicense=extra.lic.trim();b.extraDriverLicenseExp=extra.licExp;b.extraDriverBirth=extra.nac;b.extraDriverId=document.getElementById('ctEx2Pick')?.dataset?.clId||'';}
   else{b.hasExtraDriver=false;b.extraDriverName='';b.extraDriverDni='';b.extraDriverLicense='';b.extraDriverLicenseExp='';b.extraDriverBirth='';b.extraDriverId='';}
@@ -1104,7 +1104,7 @@ async function generateMgmtContractPDF(ownerId,vIdParam){
   if(veh){
     const carPct=_mgPct(veh.commission);
     if(carPct!==comision){
-      if(!confirm('Este coche liquida al '+_fmtPct(carPct)+' %. ¿Actualizar la comisión del coche a '+_fmtPct(comision)+' % y generar el contrato?')){
+      if(!await uiConfirm('Este coche liquida al '+_fmtPct(carPct)+' %. ¿Actualizar la comisión del coche a '+_fmtPct(comision)+' % y generar el contrato?')){
         const el=document.getElementById('mgComision');if(el)el.value=_fmtPct(carPct);
         return;
       }
@@ -1481,7 +1481,7 @@ function openBizReportPicker(){
     <div class="al-h"><h3>Rango personalizado</h3></div>
     <div class="d-f"><label class="q" for="bizRptFrom">Desde</label><input type="month" id="bizRptFrom" value="${esc(safeMonth(ym(y,0)))}" max="${esc(safeMonth(curM))}"/></div>
     <div class="d-f"><label class="q" for="bizRptTo">Hasta</label><input type="month" id="bizRptTo" value="${esc(safeMonth(curM))}" max="${esc(safeMonth(curM))}"/></div>
-    <div class="d-acts al-end"><button class="btn-pri" onclick="(()=>{const f=document.getElementById('bizRptFrom').value;const t=document.getElementById('bizRptTo').value;if(!f||!t){alert('Selecciona ambos meses');return;}if(f>t){alert('El mes de inicio debe ser anterior al final');return;}dlBizReport(f,t,(()=>{const[fy,fm]=f.split('-');const[ty,tm]=t.split('-');const MN2=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];return f===t?'MES: '+MN2[parseInt(fm)-1]+' '+fy:'PERÍODO: '+MN2[parseInt(fm)-1]+' '+fy+' — '+MN2[parseInt(tm)-1]+' '+ty;})();})()">Generar informe</button>
+    <div class="d-acts al-end"><button class="btn-pri" onclick="(()=>{const f=document.getElementById('bizRptFrom').value;const t=document.getElementById('bizRptTo').value;if(!f||!t){uiAlert('Selecciona ambos meses');return;}if(f>t){uiAlert('El mes de inicio debe ser anterior al final');return;}dlBizReport(f,t,(()=>{const[fy,fm]=f.split('-');const[ty,tm]=t.split('-');const MN2=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];return f===t?'MES: '+MN2[parseInt(fm)-1]+' '+fy:'PERÍODO: '+MN2[parseInt(fm)-1]+' '+fy+' — '+MN2[parseInt(tm)-1]+' '+ty;})();})()">Generar informe</button>
     <button class="btn-txt" onclick="closeSheet()">Cancelar</button></div>`);
 }
 
@@ -1883,13 +1883,13 @@ async function dlBizReport(fromMonth,toMonth,periodLabel){
   _pdfBrand(doc,'INFORME DE NEGOCIO',[periodSub,dateStr]);
 
   _savePDF(doc,_pdfName('Informe-negocio',!fromMonth&&!toMonth?['Todo',_qtHoyMadrid()]:fromMonth===toMonth?[fromMonth]:[fromMonth,toMonth]));
-  }catch(e){alert('Error al generar el informe de negocio:\n'+e.message+'\n'+(e.stack||'').slice(0,300));}
+  }catch(e){uiAlert('Error al generar el informe de negocio:\n'+e.message+'\n'+(e.stack||'').slice(0,300));}
 }
 
 function openOwnerReport(ownerId){
   const o=OW.find(o=>o.id===ownerId);if(!o)return;
   const vehicles=V.filter(v=>!v.archived&&v.ownerId===ownerId);
-  if(!vehicles.length){alert('Este propietario no tiene vehículos asignados.');return;}
+  if(!vehicles.length){uiAlert('Este propietario no tiene vehículos asignados.');return;}
   const now=new Date();
   const defMonth=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
   openSheet(`<div class="stitle">${ico('doc')} Informe de propietario</div>
@@ -1902,7 +1902,7 @@ function openOwnerReport(ownerId){
 function genOwnerReport(ownerId){
   const o=OW.find(o=>o.id===ownerId);if(!o)return;
   const month=document.getElementById('repOwnerMonth').value;
-  if(!month){alert('Selecciona un mes');return;}
+  if(!month){uiAlert('Selecciona un mes');return;}
   const vehicles=V.filter(v=>!v.archived&&v.ownerId===ownerId);
   const [yr,mo]=month.split('-');
   const mLabel=MON_ES[parseInt(mo)-1]+' '+yr;
@@ -2058,7 +2058,7 @@ async function dlOwnerReport(ownerId,month){
 }
 
 async function exportGlobalExcel(){
-  if(!_archExportOk())return;
+  if(!await _archExportOk())return;
   try{await _libNeed('xlsx');}catch(e){return;}
   const wb=XLSX.utils.book_new();
   const activeV=V.filter(v=>!v.archived);
@@ -2182,7 +2182,7 @@ function openReport(vId){
 function genReport(vId){
   const v=V.find(x=>x.id===vId);if(!v)return;
   const month=document.getElementById('repMonth').value;
-  if(!month){alert('Selecciona un mes');return;}
+  if(!month){uiAlert('Selecciona un mes');return;}
   // Usa _getVehicleAllFinancesDisplay para incluir extras de b.finance; excluye _bfEntry (ampliaciones ya proRata'd)
   const fins=_plFins(v,_getVehicleAllFinancesDisplay(v).filter(e=>!e._bfEntry&&typeof e.date==='string'&&e.date.slice(0,7)===month).sort((a,b)=>a.date.localeCompare(b.date)));
   const tI=fins.filter(e=>e.type==='income'&&!_isDepositInc(e)).reduce((s,e)=>s+(Number(e.amount)||0),0);
@@ -2452,8 +2452,8 @@ function _libNeed(name){
     const t=document.createElement('span');t.className='grow';t.textContent='Cargando…';el.appendChild(t);document.body.appendChild(el);}
   return Promise.race([ensureLib(name),new Promise(r=>{tm=setTimeout(()=>r(TO),15000);})]).then(x=>{
     clearTimeout(tm);if(el)el.remove();
-    if(x===TO){alert('La librería de '+w+' está tardando demasiado. Comprueba la conexión e inténtalo de nuevo.');throw new Error('tiempo límite');}
-  },e=>{clearTimeout(tm);if(el)el.remove();alert('No se ha podido cargar la librería de '+w+'. Comprueba la conexión e inténtalo de nuevo.');throw e;});
+    if(x===TO){uiAlert('La librería de '+w+' está tardando demasiado. Comprueba la conexión e inténtalo de nuevo.');throw new Error('tiempo límite');}
+  },e=>{clearTimeout(tm);if(el)el.remove();uiAlert('No se ha podido cargar la librería de '+w+'. Comprueba la conexión e inténtalo de nuevo.');throw e;});
 }
 // PDF listo sin el gesto del usuario (la librería acaba de llegar): no se abre ni se comparte todavía; se pide otro toque, como _actaReady (#134).
 // El nombre de «Enviar» se guarda aquí porque _pdfSend lo borra al terminar. late=1: ya hay gesto o ya se pidió el toque.
@@ -2658,8 +2658,8 @@ async function dlReport(vId,month){
 // ═══════════════════════════════════════════════════════════ EXCEL EXPORT
 async function exportExcel(vId){
   const v=V.find(x=>x.id===vId);
-  if(!v){alert('Vehículo no encontrado');return;}
-  if(!_archExportOk())return;
+  if(!v){uiAlert('Vehículo no encontrado');return;}
+  if(!await _archExportOk())return;
   try{await _libNeed('xlsx');}catch(e){return;}
   const wb=XLSX.utils.book_new();
   const _xlsFins=_getVehicleAllFinancesDisplay(v).filter(e=>!e._bfEntry).sort((a,b)=>a.date.localeCompare(b.date));
@@ -3318,7 +3318,7 @@ async function dlIvaTrimestrePDF(){
   _ivaTriNotas(T).forEach(t=>{const ls=doc.splitTextToSize('· '+t,cW-2);y=need(y,ls.length*3.6+1);doc.text(ls,mg+1,y+3);y+=ls.length*3.6+1.2;});
   _pdfBrand(doc,'RESUMEN TRIMESTRAL DE IVA',[T.etiqueta+' · '+T.rango,'IVA a declarar '+fE(T.total.iva)]);
   _savePDF(doc,_ivaTriNombre(T,'pdf'));
-  }catch(e){alert('Error al generar el resumen trimestral de IVA:\n'+e.message);}
+  }catch(e){uiAlert('Error al generar el resumen trimestral de IVA:\n'+e.message);}
 }
 async function dlIvaTrimestreExcel(){
   const c=_ivaTriCur();
@@ -3351,7 +3351,7 @@ async function dlIvaTrimestreExcel(){
   ws1['!cols']=[{wch:16},{wch:11},{wch:28},{wch:16},{wch:11},{wch:28},{wch:11},{wch:34},{wch:18},{wch:18},{wch:14},{wch:18}];
   XLSX.utils.book_append_sheet(wb,ws1,'Detalle');
   XLSX.writeFile(wb,_ivaTriNombre(T,'xlsx'));
-  }catch(e){alert('Error al generar el Excel trimestral de IVA:\n'+e.message);}
+  }catch(e){uiAlert('Error al generar el Excel trimestral de IVA:\n'+e.message);}
 }
 
 // ═══════════════════════════════════════════════════════════ PR 9: PDF «Identificación de conductor» de una multa
@@ -3396,7 +3396,7 @@ async function dlMultaIdentPDF(id){
   doc.splitTextToSize('Datos del conductor que tenía el vehículo en el momento de la infracción, según los alquileres registrados en la aplicación.',cW).forEach(l=>{doc.text(l,mg,y+3);y+=3.8;});
   _pdfBrand(doc,'IDENTIFICACIÓN DE CONDUCTOR',[D.matricula||'','Multa del '+fmtDMY(f.date)]);
   _savePDF(doc,_pdfName('Identificacion_conductor',[D.matricula,f.date]));
-  }catch(e){alert('Error al generar el PDF de identificación del conductor:\n'+e.message);}
+  }catch(e){uiAlert('Error al generar el PDF de identificación del conductor:\n'+e.message);}
 }
 
 // ── PR 10 · Firma en pantalla estampada en los PDF (contrato y actas) ──

@@ -474,12 +474,12 @@ async function _retMuniFromPlace(b){
 
 // → js/datos_clientes.js: selector de clientes en los formularios (PR 5 de la división; solo movido)
 
-function toggleDelivery(bookingId){
+async function toggleDelivery(bookingId){
   // #105: sin entregar, abre «Entregar coche» (km, combustible y fotos); quien llama cierra su hoja y repinta como siempre.
   // Deshacer «Entregado» pide confirmación (#136; si se cancela devuelve false y no cambia nada) y no borra las fotos.
   const _fxB=_fxVB(bookingId);
   if(_fxB&&!_fxB.b.delivered){closeSheet();setTimeout(function(){_fxDeliver(bookingId);},200);return;}
-  if(_fxB&&!confirm('¿Deshacer «Entregado»?\n\nEl alquiler volverá a estar sin entregar y se borrará la hora de entrega. Los km, el combustible y las fotos de la entrega se conservan.'))return false;
+  if(_fxB&&!await uiConfirm('¿Deshacer «Entregado»?\n\nEl alquiler volverá a estar sin entregar y se borrará la hora de entrega. Los km, el combustible y las fotos de la entrega se conservan.'))return false;
   if(_fxB&&_fxCount(bookingId,'entrega'))_saveToast('Las fotos de la entrega se conservan en el alquiler.','w');
   V.forEach(v=>{const b=(v.bookings||[]).find(b=>b.id===bookingId);if(b){
     b.delivered=!b.delivered;
@@ -488,12 +488,12 @@ function toggleDelivery(bookingId){
     save();renderDetail(document.getElementById('PC'));
   }});
 }
-function toggleReturn(bookingId){
+async function toggleReturn(bookingId){
   let _bv=null,_bb=null;
   V.forEach(v=>{(v.bookings||[]).forEach(b=>{if(b.id===bookingId){_bv=v;_bb=b;}});});
   if(!_bv||!_bb)return;
   if(_bb.returned){const _rc=(Array.isArray(_bb.finance)?_bb.finance:[]).filter(f=>f&&f._returnCharge&&Number(f.amount)>0); // #136: confirmar antes de deshacer; dice qué cargos se borran
-    if(!confirm('¿Deshacer «Devuelto»?\n\n'+(_rc.length?'Se borrarán los cargos de la devolución: '+_rc.map(f=>(f.concept||'Cargo')+' '+fmtF(f.amount)).join(' y ')+(_rc.length>1?' (total '+fmtF(_rc.reduce((s,f)=>s+Number(f.amount),0))+')':'')+'. Si vuelves a registrar la devolución, se calculan de nuevo.':'No hay cargos de la devolución que borrar.')+'\n\nEl alquiler volverá a estar sin devolver. Los km y el combustible anotados y las fotos se conservan.'))return;}
+    if(!await uiConfirm('¿Deshacer «Devuelto»?\n\n'+(_rc.length?'Se borrarán los cargos de la devolución: '+_rc.map(f=>(f.concept||'Cargo')+' '+fmtF(f.amount)).join(' y ')+(_rc.length>1?' (total '+fmtF(_rc.reduce((s,f)=>s+Number(f.amount),0))+')':'')+'. Si vuelves a registrar la devolución, se calculan de nuevo.':'No hay cargos de la devolución que borrar.')+'\n\nEl alquiler volverá a estar sin devolver. Los km y el combustible anotados y las fotos se conservan.'))return;}
   if(_bb.returned){_bb.returned=false;delete _bb.returnedAt;if(Array.isArray(_bb.finance))_bb.finance=_bb.finance.filter(f=>!f._returnCharge);_fzRetSync(_bb);save();closeSheet();renderDetail(document.getElementById('PC'));return;}
   closeSheet();
   setTimeout(function(){openReturnModal(bookingId);},200);
@@ -542,11 +542,11 @@ function _bb_extIds(b){return(b.financeIds||[]);}
 function repairBookingFinances(bookingId){
   let _bv=null,_bb=null;
   V.forEach(v=>{(v.bookings||[]).forEach(b=>{if(b.id===bookingId){_bv=v;_bb=b;}});});
-  if(!_bv||!_bb){alert('Alquiler no encontrado.');return;}
+  if(!_bv||!_bb){uiAlert('Alquiler no encontrado.');return;}
   _syncBookingToVFinances(_bv,_bb);
   save();
   renderDetail(document.getElementById('PC'));
-  alert('Finanzas del vehículo actualizadas correctamente.');
+  uiAlert('Finanzas del vehículo actualizadas correctamente.');
 }
 function openExtendBooking(bookingId){
   let _bv=null,_bb=null;
@@ -755,12 +755,12 @@ function _extUpdateCalc(){
 
 function _confirmExtend(){
   const bookingId=window._extBookingId;const origEnd=window._extOrigEnd;
-  if(window._extErr){alert(window._extErr);return;} // #153: fecha no posterior o importe no válido (el botón ya está desactivado)
+  if(window._extErr){uiAlert(window._extErr);return;} // #153: fecha no posterior o importe no válido (el botón ya está desactivado)
   const newEnd=document.getElementById('extNewEnd')?.value;
   const newTime=document.getElementById('extNewTime')?.value||'';
   const newTotalRaw=parseFloat(document.getElementById('extNewTotal')?.value)||0;
   const _extPay=_ivaPayOk(document.getElementById('extPay')?.value); // método de pago de la ampliación (empieza con el del alquiler)
-  if(!safeDate(newEnd)||!safeDate(origEnd)||newEnd<=origEnd){alert('La nueva fecha debe ser posterior a la fecha de fin actual.');return;}
+  if(!safeDate(newEnd)||!safeDate(origEnd)||newEnd<=origEnd){uiAlert('La nueva fecha debe ser posterior a la fecha de fin actual.');return;}
   let _bv=null,_bb=null;
   V.forEach(v=>{(v.bookings||[]).forEach(b=>{if(b.id===bookingId){_bv=v;_bb=b;}});});
   if(!_bv||!_bb)return;
@@ -769,7 +769,7 @@ function _confirmExtend(){
   const _c0=_bkCobro(_bb); // cobro antes de ampliar: si lo recibido ya incluía fianza, la diferencia queda sin cobrar (_AMP_SC)
   const extraPrice=newTotalRaw>0?Math.round((newTotalRaw-curTotal)*100)/100:0;
   if(newTotalRaw>0&&extraPrice<=0){
-    alert('El nuevo total ('+new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(newTotalRaw)+') debe ser mayor que el total actual ('+new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(curTotal)+').');
+    uiAlert('El nuevo total ('+new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(newTotalRaw)+') debe ser mayor que el total actual ('+new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(curTotal)+').');
     return;
   }
 
@@ -808,7 +808,7 @@ function _confirmExtend(){
 
   save();closeSheet();renderDetail(document.getElementById('PC'));
   const fE=n=>new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(n||0);
-  alert('Alquiler ampliado hasta '+newEnd+'.'+(extraPrice>0?'\n+'+fE(extraPrice)+' adicionales (nuevo total: '+fE(newTotalRaw)+')':''));
+  uiAlert('Alquiler ampliado hasta '+newEnd+'.'+(extraPrice>0?'\n+'+fE(extraPrice)+' adicionales (nuevo total: '+fE(newTotalRaw)+')':''));
 }
 
 // ── Combustible en la devolución: precios medios por municipio (robot diario, rama datos-carburantes) ──
@@ -1094,7 +1094,7 @@ function _parseKm(x){
   return Math.round(Number(t)); // km enteros: «12.000,5»→12001
 }
 function _kmBad(v){return typeof v==='number'&&Number.isNaN(v);}
-function _kmOrAlert(v){if(_kmBad(v)){alert('Km no válidos');return false;}return true;}
+function _kmOrAlert(v){if(_kmBad(v)){uiAlert('Km no válidos');return false;}return true;}
 function _kmFromInput(raw,stored){
   const s=String(raw==null?'':raw).trim();
   if(!s)return null;
@@ -1107,20 +1107,20 @@ function _kmFromInput(raw,stored){
   return _parseKm(s);
 }
 function _kmEndBelowStart(s,e){const a=_parseKm(s),z=_parseKm(e);return a!=null&&z!=null&&z<a;}
-function _confirmReturn(){
+async function _confirmReturn(){
   const bookingId=window._retBookingId;
   const kmEnd=_parseKm(document.getElementById('retKm')?.value);
   const retFuel=document.getElementById('retFuel')?.value||'';
   if(!_kmOrAlert(kmEnd))return;
-  if(!kmEnd){alert('Introduce los km actuales del vehículo.');return;}
+  if(!kmEnd){uiAlert('Introduce los km actuales del vehículo.');return;}
   if(!_kmOrAlert(_parseKm(document.getElementById('retKmExtra')?.value)))return;
-  if(_kmEndBelowStart(window._retKmStart||'',kmEnd)){alert('Los km de fin no pueden ser menores que los de inicio');return;}
-  if(!retFuel){alert('Selecciona el nivel de combustible.');return;}
+  if(_kmEndBelowStart(window._retKmStart||'',kmEnd)){uiAlert('Los km de fin no pueden ser menores que los de inicio');return;}
+  if(!retFuel){uiAlert('Selecciona el nivel de combustible.');return;}
   const _lD=safeDate(document.getElementById('retAtD')?.value),_lT=safeTime(document.getElementById('retAtT')?.value),_lAt=new Date(_lD+'T'+_lT+':00'); // retraso (13/12/2026): hora real de devolución
-  if(!_lD||!_lT||isNaN(_lAt.getTime())){alert('Indica la fecha y la hora de devolución.');return;}
-  if(_lAt.getTime()>Date.now()+60000){alert('La fecha y la hora de devolución no pueden ser posteriores a ahora.');return;}
+  if(!_lD||!_lT||isNaN(_lAt.getTime())){uiAlert('Indica la fecha y la hora de devolución.');return;}
+  if(_lAt.getTime()>Date.now()+60000){uiAlert('La fecha y la hora de devolución no pueden ser posteriores a ahora.');return;}
   const _fzR=_retFzCalc(); // #138 fianza: mismas comprobaciones que setBookingFianzaStatus, antes de guardar nada
-  if(_fzR&&_fzR.m==='ret'){if(!(_fzR.R>0)||_fzR.R>_fzR.fz){alert('El importe retenido debe ser mayor que 0 y no superar la fianza ('+fmtF(_fzR.fz)+')');return;}if(!_fzR.why&&!_fzSinMotivoOk()){const w=document.getElementById('retFzRsn');if(w)w.focus();return;}} // #193
+  if(_fzR&&_fzR.m==='ret'){if(!(_fzR.R>0)||_fzR.R>_fzR.fz){uiAlert('El importe retenido debe ser mayor que 0 y no superar la fianza ('+fmtF(_fzR.fz)+')');return;}if(!_fzR.why&&!await _fzSinMotivoOk()){const w=document.getElementById('retFzRsn');if(w)w.focus();return;}} // #193
   V.forEach(v=>{(v.bookings||[]).forEach(b=>{if(b.id===bookingId){
     b.returned=true;b.returnedAt=_lAt.toISOString(); // hora real (la de la hoja; por defecto, la de abrirla)
     b.kmEnd=kmEnd;b.returnedFuelLevel=retFuel;
@@ -1143,7 +1143,7 @@ function _confirmReturn(){
     _fxOnReturn(b.id,kmEnd,retFuel,b.returnedAt);
     save();closeSheet();renderDetail(document.getElementById('PC'));
   }});});
-  _retFzApply(bookingId,_fzR); // #138
+  await _retFzApply(bookingId,_fzR); // #138
 }
 // #138 «Fianza» dentro de «Registrar devolución»: fianza − cargos (km, combustible y daños u otros) = a devolver.
 // «Devolver todo», «Retener X» (importe y motivo rellenados desde los cargos, editables) y «Más tarde» (queda pendiente, como antes).
@@ -1211,13 +1211,13 @@ function _retFzUpd(){
   cb.className='rf-n'+(r.fT>0||(r.m==='ret'&&r.dnP>0)?' w':'');cb.innerHTML=h;
 }
 // Tras guardar la devolución: ajusta lo recibido (si hace falta) y cierra la fianza con la función de siempre (guarda y abre la ficha del alquiler)
-function _retFzApply(bid,r){
+async function _retFzApply(bid,r){
   if(!r||(r.m!=='dev'&&r.m!=='ret'))return;
   const vb=_fxVB(bid);if(!vb||!vb.b.returned||_fianzaStatus(vb.b)!=='pending')return;
   // A1: lo recibido lo ajusta setBookingFianzaStatus, igual que desde la ficha; nuevos=true: los cargos son de esta devolución (lo recibido de más es fianza).
   // Si se cancela su confirmación, lo recibido no cambia y la fianza se cierra igual (como antes)
-  if(r.m==='dev')setBookingFianzaStatus(bid,'returned',0,'',false,true);
-  else setBookingFianzaStatus(bid,r.R>=r.fz?'retained':'partial',r.R,r.why,true,true); // true: el motivo vacío ya se confirmó en _confirmReturn (#193)
+  if(r.m==='dev')await setBookingFianzaStatus(bid,'returned',0,'',false,true);
+  else await setBookingFianzaStatus(bid,r.R>=r.fz?'retained':'partial',r.R,r.why,true,true); // true: el motivo vacío ya se confirmó en _confirmReturn (#193)
 }
 
 
@@ -1241,7 +1241,7 @@ function _saveBookingFinance(){
   const b=(v.bookings||[]).find(b=>b.id===bookingId);if(!b)return;
   const concept=(document.getElementById('bfConcept')?.value||'').trim();
   const amt=parseFloat(document.getElementById('bfAmt')?.value)||0;
-  if(!concept||!amt){alert('Concepto e importe son obligatorios.');return;}
+  if(!concept||!amt){uiAlert('Concepto e importe son obligatorios.');return;}
   const entryDate=document.getElementById('bfDate')?.value||todayStr();
   const notes=(document.getElementById('bfNotes')?.value||'').trim();
   const entryId=editId||uid();
@@ -1640,7 +1640,7 @@ function openVehicleRecurring(vId){
         <div class="rr-vb">
         <button class="d-ib tap44" onclick="toggleRecurring('${escJs(r.id)}');openVehicleRecurring('${escJs(vId)}')" aria-label="${r.active?'Pausar':'Activar'}">${r.active?ico('pause'):ico('play')}</button>
         <button class="d-ib tap44" onclick="openAddRecurring('${escJs(r.id)}','${escJs(vId)}')" aria-label="Editar">${ico('edit')}</button>
-        <button class="d-ib tap44 ow-del" onclick="if(confirm('¿Eliminar?')){RR=RR.filter(r=>r.id!=='${escJs(r.id)}');save();openVehicleRecurring('${escJs(vId)}');}" aria-label="Eliminar">×</button>
+        <button class="d-ib tap44 ow-del" onclick="uiConfirm('¿Eliminar?').then(ok=>{if(ok){RR=RR.filter(r=>r.id!=='${escJs(r.id)}');save();openVehicleRecurring('${escJs(vId)}');}})" aria-label="Eliminar">×</button>
         </div>
       </div>`;
     }).join('')+'</div>':`<div class="d-empty rr-e">${ico('repeat')}<h3>Sin recurrentes</h3><p>Sin gastos recurrentes para este vehículo</p></div>`}
@@ -1700,13 +1700,13 @@ function submitRecurring(editId,vId){
   const plateInput=(document.getElementById('rrPlate')?.value||'').trim().toUpperCase();
   if(plateInput){
     const found=V.find(v=>!v.archived&&v.vtype!=='managed'&&v.plate.toUpperCase()===plateInput);
-    if(!found){alert('Matrícula no encontrada entre vehículos propios. Deja el campo vacío para negocio general.');return;}
+    if(!found){uiAlert('Matrícula no encontrada entre vehículos propios. Deja el campo vacío para negocio general.');return;}
     vId=found.id;
   }
   vId=vId&&vId!=='null'&&vId!==''?vId:null;
   const name=(document.getElementById('rrName')?.value||'').trim();
   const amt=parseFloat(document.getElementById('rrAmt')?.value);
-  if(!name||isNaN(amt)||amt<=0){alert('Nombre e importe son obligatorios');return;}
+  if(!name||isNaN(amt)||amt<=0){uiAlert('Nombre e importe son obligatorios');return;}
   const startDate=(document.getElementById('rrStart')?.value||todayStr().slice(0,7))+'-01';
   const data={name,category:document.getElementById('rrCat')?.value||'',freq:document.getElementById('rrFreq')?.value||'monthly',amount:amt,notes:(document.getElementById('rrNotes')?.value||'').trim(),active:true,vId,startDate};
   if(editId){
@@ -1723,7 +1723,7 @@ function submitRecurring(editId,vId){
   if(document.getElementById('PC'))renderRecurring(document.getElementById('PC'));
 }
 function toggleRecurring(id){const r=RR.find(r=>r.id===id);if(r){r.active=!r.active;save();renderRecurring(document.getElementById('PC'));}}
-function deleteRecurring(id){if(!confirm('¿Eliminar este gasto recurrente?'))return;RR=RR.filter(r=>r.id!==id);save();renderRecurring(document.getElementById('PC'));}
+async function deleteRecurring(id){if(!await uiConfirm('¿Eliminar este gasto recurrente?'))return;RR=RR.filter(r=>r.id!==id);save();renderRecurring(document.getElementById('PC'));}
 
 
 // → js/datos_clientes.js: datos de empresa (PR 5 de la división; solo movido)
@@ -1789,7 +1789,7 @@ function openContractForm(vId,bookingId){
   _clAgeOkReset(); // #193: confirmaciones de edad nuevas en cada contrato
   const v=V.find(x=>x.id===vId);if(!v)return;
   const b=(v.bookings||[]).find(x=>x.id===bookingId);if(!b)return;
-  if(b.cancelled){alert('Este alquiler está cancelado: no se puede generar el contrato. Si lo necesitas, descarga el recibo de cancelación.');return;}
+  if(b.cancelled){uiAlert('Este alquiler está cancelado: no se puede generar el contrato. Si lo necesitas, descarga el recibo de cancelación.');return;}
   const co=getCompanyData();
   const cl=_clFind({name:b.clientName,dni:b.clientDni,phone:b.clientPhone},b.id);
   const today=new Date().toLocaleDateString('es-ES');
@@ -2033,25 +2033,25 @@ function _ctFold(k){
 }
 // Bloqueos del paso 2 y del PDF: datos que faltan (titular y conductor adicional). La edad (menor de 26) no bloquea: la pregunta _ctAgeAsk (#193)
 function _ctAgeCheck(sd){const v=id=>(document.getElementById(id)?.value||'').trim();const nac=v('ctClNac');if(!nac)return 'Falta la fecha de nacimiento del cliente: es obligatoria para comprobar la edad mínima (26 años).';if(document.getElementById('ctHasExtra')?.checked){const n1=v('ctEx2Nombre'),f1=v('ctEx2Nif');if(!n1&&!f1)return 'Conductor adicional: faltan el nombre y el NIF/DNI.';if(!n1)return 'Conductor adicional: falta el nombre.';if(!f1)return _clIsAnonName(n1)?'Conductor adicional: falta el NIF/DNI (el conductor adicional fue borrado).':'Conductor adicional: falta el NIF/DNI.';const n2=v('ctEx2Birth');if(!n2)return 'Conductor adicional: falta la fecha de nacimiento (obligatoria para comprobar la edad mínima).';}return '';}
-function _ctAgeAsk(sd){const v=id=>(document.getElementById(id)?.value||'').trim();if(!_clAgeAsk(v('ctClNac'),sd,'El cliente'))return false;return !document.getElementById('ctHasExtra')?.checked||_clAgeAsk(v('ctEx2Birth'),sd,'El conductor adicional');}
-function _ctValidate(cur){
-  if(cur===2){const _am=_ctAgeCheck(document.getElementById('ctClStatus')?.dataset?.sd||'');if(_am){alert(_am);return false;}}
+async function _ctAgeAsk(sd){const v=id=>(document.getElementById(id)?.value||'').trim();if(!await _clAgeAsk(v('ctClNac'),sd,'El cliente'))return false;return !document.getElementById('ctHasExtra')?.checked||await _clAgeAsk(v('ctEx2Birth'),sd,'El conductor adicional');}
+async function _ctValidate(cur){
+  if(cur===2){const _am=_ctAgeCheck(document.getElementById('ctClStatus')?.dataset?.sd||'');if(_am){uiAlert(_am);return false;}}
   const need=cur===1?[['ctArNombre','ctFldAr','Ar'],['ctArNif','ctFldAr','Ar'],['ctArDir','ctFldAr','Ar']]
     :cur===2?[['ctClNombre'],['ctClNif']]:[];
   if(!need.length)return true;
   need.forEach(x=>_rwMark(x[0],false));
   const miss=need.filter(x=>!_ctVal(x[0]));
-  if(!miss.length)return cur!==2||_ctAgeAsk(document.getElementById('ctClStatus')?.dataset?.sd||''); // #193: datos completos → aviso de edad (menor de 26)
+  if(!miss.length)return cur!==2||await _ctAgeAsk(document.getElementById('ctClStatus')?.dataset?.sd||''); // #193: datos completos → aviso de edad (menor de 26)
   miss.forEach(x=>_rwMark(x[0],true));
   // si el grupo está plegado, lo desplegamos para que se vean los campos marcados
   miss.forEach(x=>{if(x[1]){const f=document.getElementById(x[1]);if(f&&f.style.display==='none')_ctFold(x[2]);}});
   const first=document.getElementById(miss[0][0]);if(first)first.focus();
-  alert(cur===1?'Completa nombre, NIF y domicilio del arrendador':'Completa nombre y NIF del cliente');
+  uiAlert(cur===1?'Completa nombre, NIF y domicilio del arrendador':'Completa nombre y NIF del cliente');
   return false;
 }
-function _ctGo(n){
+async function _ctGo(n){
   const _cur=(()=>{const d=[...document.querySelectorAll('#SC [data-ct]')].find(x=>x.style.display!=='none');return d?+d.getAttribute('data-ct'):1;})();
-  if(n>_cur&&!_ctValidate(_cur))return;
+  if(n>_cur&&!await _ctValidate(_cur))return;
   ['Ar','V'].forEach(k=>{const f=document.getElementById('ctFld'+k);if(f&&f.style.display!=='none')_ctFold(k);});
   document.querySelectorAll('#SC [data-ct]').forEach(d=>{d.style.display=d.getAttribute('data-ct')===String(n)?'':'none';});
   [1,2,3,4].forEach(i=>{const e=document.getElementById('ctS'+i);if(e){e.classList.toggle('active',i===n);e.classList.toggle('done',i<n);}});
@@ -2287,12 +2287,12 @@ function _navSilent(view){
   document.getElementById('FAB').style.display=(view==='vehicles'||view==='biz'||view==='owners'||view==='clients'||view==='quotes'||view==='rentals')?'flex':'none';
   render();
 }
-window.addEventListener('popstate',function(){
+window.addEventListener('popstate',async function(){
   if(_hamburgerOpen){closeHamburger();history.pushState(null,'');return;}
   const sh=document.getElementById('SH');
   // 1. Sheet open → close it and re-push so next back stays in app
   if(sh&&sh.classList.contains('open')){
-    _shTryClose(); // pregunta si hay cambios sin guardar
+    await _shTryClose(); // pregunta si hay cambios sin guardar
     history.pushState(null,'');
     return;
   }
@@ -3076,11 +3076,11 @@ function renderCal(v){
         '<div class="fl-bm">'+esc(b.clientPhone?_sxM('tel',b.clientPhone):p.label)+(b.clientPhone?' · '+esc(p.label):'')+(multiMonth?' · +2 meses':'')+(total>Number(b.amount||0)?' · '+fmtF(b.amount)+' base':'')+'</div>'+
         // Action buttons
         '<div class="g8 ck-a">'+
-          '<button class="tap44'+(b.delivered?' on ok':'')+'" onclick="event.stopPropagation();toggleDelivery(\''+escJs(bId)+'\');renderDetail(document.getElementById(\'PC\'))">'+
+          '<button class="tap44'+(b.delivered?' on ok':'')+'" onclick="event.stopPropagation();Promise.resolve(toggleDelivery(\''+escJs(bId)+'\')).then(()=>renderDetail(document.getElementById(\'PC\')))">'+
             (b.delivered?(ico('car')+' Entregado'):(ico('car')+' Entregar'))+'</button>'+
           '<button class="tap44'+(b.returned?' on ok':'')+'" onclick="event.stopPropagation();toggleReturn(\''+escJs(bId)+'\')">'+
             (b.returned?(ico('check-circle')+' Devuelto'):(ico('key')+' Devolver'))+'</button>'+
-          '<button class="tap44'+(_cb.st==='cob'?' on ok':'')+'" onclick="event.stopPropagation();togglePayStatus(\''+escJs(bId)+'\');renderDetail(document.getElementById(\'PC\'))">'+
+          '<button class="tap44'+(_cb.st==='cob'?' on ok':'')+'" onclick="event.stopPropagation();Promise.resolve(togglePayStatus(\''+escJs(bId)+'\')).then(()=>renderDetail(document.getElementById(\'PC\')))">'+
             (_cb.st==='cob'?(ico('coins')+' Cobrado'):(ico('coins')+' Cobrar'))+'</button>'+
         '</div>'+
         // Km, fianza y cobros: líneas mono finas
@@ -3214,14 +3214,14 @@ function saveMantHecho(){
   const fecha=safeDate(g('mhFecha'))||todayStr();
   const kmRaw=g('mhKm');
   const km=kmRaw?_parseKm(kmRaw):null;
-  if(kmRaw&&(!_kmOrAlert(km)||km<0)){if(km<0)alert('Km no válidos');return;}
+  if(kmRaw&&(!_kmOrAlert(km)||km<0)){if(km<0)uiAlert('Km no válidos');return;}
   const nextKmRaw=(tipo==='revision'||tipo==='otro')?g('mhNextKm'):'';
   const nextKm=nextKmRaw?_parseKm(nextKmRaw):null;
   if(nextKmRaw&&!_kmOrAlert(nextKm))return;
   const next=safeDate(g('mhNext'))||'';
   const impRaw=g('mhImp').replace(',','.');
   const imp=impRaw?parseFloat(impRaw):0;
-  if(impRaw&&(!isFinite(imp)||imp<0)){alert('Introduce un importe válido');return;}
+  if(impRaw&&(!isFinite(imp)||imp<0)){uiAlert('Introduce un importe válido');return;}
   const nota=g('mhNota');
   // Cuentakilómetros: solo sube
   if(km!=null&&km>(Number(v.km)||0))v.km=km;
@@ -3270,7 +3270,7 @@ function openBloqueoRango(){
 function _blTipo(t){const m=document.getElementById('blM'),b=document.getElementById('blB');if(m)m.setAttribute('aria-pressed',String(t==='maintenance'));if(b)b.setAttribute('aria-pressed',String(t==='blocked'));}
 function aplicarBloqueoRango(quitar){
   const v=gV();if(!v)return;
-  const msg=t=>{const m=document.getElementById('blMsg');if(m){m.textContent=t;m.classList.add('err');}else alert(t);};
+  const msg=t=>{const m=document.getElementById('blMsg');if(m){m.textContent=t;m.classList.add('err');}else uiAlert(t);};
   const a=safeDate((document.getElementById('blDesde')||{}).value||''),b=safeDate((document.getElementById('blHasta')||{}).value||'');
   if(!a||!b){msg('Elige la fecha de inicio y la de fin.');return;}
   if(b<a){msg('La fecha de fin tiene que ser igual o posterior a la de inicio.');return;}
@@ -3354,7 +3354,7 @@ function showBooking(k,_overrideId){
     </div>
     ${_pri?`<button class="btn-pri al-pri" onclick="${_pri[0]}">${ico(_pri[1])} ${_pri[2]}</button>`:''}
     <div class="al-tg" role="group" aria-label="Estado">
-      <button class="${b.delivered?'on ok':''}" onclick="if(toggleDelivery('${escJs(b.id)}')!==false){closeSheet();renderDetail(document.getElementById('PC'))}">${b.delivered?(ico('car')+' Entregado '+ico('check')):(ico('car')+' Marcar entregado')}</button>
+      <button class="${b.delivered?'on ok':''}" onclick="Promise.resolve(toggleDelivery('${escJs(b.id)}')).then(r=>{if(r!==false){closeSheet();renderDetail(document.getElementById('PC'))}})">${b.delivered?(ico('car')+' Entregado '+ico('check')):(ico('car')+' Marcar entregado')}</button>
       <button class="${b.returned?'on ok':''}" onclick="toggleReturn('${escJs(b.id)}')">${b.returned?(ico('check-circle')+' Devuelto '+ico('check')):(ico('key')+' Marcar devuelto')}</button>
     </div>
     ${(()=>{
@@ -3553,14 +3553,14 @@ function submitCancelBooking(bookingId){
   // Busca en TODOS los vehículos (igual que toggleDelivery)
   let _cv=null,_cb=null;
   V.forEach(v=>{const b=(v.bookings||[]).find(x=>x.id===bookingId);if(b){_cv=v;_cb=b;}});
-  if(!_cv||!_cb){alert('No se encontró el alquiler.');return;}
+  if(!_cv||!_cb){uiAlert('No se encontró el alquiler.');return;}
 
   const who=window._cancelBy;
-  if(!who){alert('Selecciona quién cancela el alquiler.');return;}
+  if(!who){uiAlert('Selecciona quién cancela el alquiler.');return;}
 
   const hasPenalty=window._cancelPenalty;
   const penAmt=hasPenalty?Number(document.getElementById('cancelPenaltyAmt')?.value||0):0;
-  if(hasPenalty&&!(penAmt>0)){alert('Introduce el importe de la penalización.');return;}
+  if(hasPenalty&&!(penAmt>0)){uiAlert('Introduce el importe de la penalización.');return;}
 
   const today=todayStr();
 
@@ -3594,13 +3594,13 @@ function submitCancelBooking(bookingId){
   renderDetail(document.getElementById('PC'));
 }
 
-function restoreBooking(bookingId){
+async function restoreBooking(bookingId){
   let _cv=null,_cb=null;
   V.forEach(v=>{const b=(v.bookings||[]).find(x=>x.id===bookingId);if(b){_cv=v;_cb=b;}});
   if(!_cv||!_cb)return;
   const _rc=_findBookingConflict(_cv,_cb.startDate,_cb.startTime,_cb.endDate,_cb.endTime,_cb.id); // PR 2: sin solapes al deshacer una cancelación
-  if(_rc){const o=_qtOccTxt(_rc);alert('No se ha restablecido.\n'+(_cv.name||'El vehículo')+': '+o.t+'\nPara restablecerlo, '+(_rc.calendarBlock?o.g:'elimina o cambia antes ese alquiler')+'.');return;}
-  if(!confirm('¿Restablecer el alquiler? Se eliminará el estado de cancelación y su penalización.'))return;
+  if(_rc){const o=_qtOccTxt(_rc);uiAlert('No se ha restablecido.\n'+(_cv.name||'El vehículo')+': '+o.t+'\nPara restablecerlo, '+(_rc.calendarBlock?o.g:'elimina o cambia antes ese alquiler')+'.');return;}
+  if(!await uiConfirm('¿Restablecer el alquiler? Se eliminará el estado de cancelación y su penalización.'))return;
 
   if(_cb.finance) _cb.finance=_cb.finance.filter(f=>!f._cancellation);
   if(_cv.finances) _cv.finances=_cv.finances.filter(f=>!(f._cancellation&&f.bookingId===bookingId));
@@ -3819,23 +3819,23 @@ function _conflictText(c){
   return c.startDate+' '+c.startTime+' → '+c.endDate+' '+c.endTime;
 }
 
-function submitEditBooking(id){
+async function submitEditBooking(id){
   const v=gV();if(!v)return;
   const b=(v.bookings||[]).find(b=>b.id===id);if(!b)return;
   const sd=document.getElementById('rSD').value,st=document.getElementById('rST').value;
   const ed=document.getElementById('rED').value,et=document.getElementById('rET').value;
   const amt=parseFloat(document.getElementById('rAmt').value);
-  if(!sd||!ed||!st||!et){alert('Completa las fechas y horas');return;}
+  if(!sd||!ed||!st||!et){uiAlert('Completa las fechas y horas');return;}
   const ns=new Date(sd+'T'+st),ne=new Date(ed+'T'+et);
-  if(ne<=ns){alert('La fecha/hora de fin debe ser posterior al inicio');return;}
-  if(isNaN(amt)||amt<0){alert('Introduce un importe válido');return;}
-  {const _ah=_ampHasta(b);if(_ah&&ed<_ah){alert('Este alquiler tiene una ampliación hasta el '+fmtDMY(_ah)+'. Para terminarlo antes, borra primero esa ampliación en «Ingresos y gastos» del alquiler.');return;}} // fix2b
+  if(ne<=ns){uiAlert('La fecha/hora de fin debe ser posterior al inicio');return;}
+  if(isNaN(amt)||amt<0){uiAlert('Introduce un importe válido');return;}
+  {const _ah=_ampHasta(b);if(_ah&&ed<_ah){uiAlert('Este alquiler tiene una ampliación hasta el '+fmtDMY(_ah)+'. Para terminarlo antes, borra primero esa ampliación en «Ingresos y gastos» del alquiler.');return;}} // fix2b
   const _clD=_clFormVals('rClientPicker');_clD.dni=(_clD.dni||'').toUpperCase();
   const _pkE=document.getElementById('rClientPicker')?.dataset?.clId||'';
   const _curE=(_pkE&&CL.find(x=>x.id===_pkE))||CL.find(x=>Array.isArray(x.bookingIds)&&x.bookingIds.includes(id))||null;
   // #193: menor de 26 (titular o conductor adicional guardado) = aviso con confirmación; sin fecha deja guardar, como antes
-  {if(!_clAgeAsk(String(_clD.birthdate||'').trim()||(_curE&&_curE.birthdate)||'',sd,'El cliente'))return;
-   if(b.hasExtraDriver||b.extraDriverName){const _xf=b.extraDriverId&&CL.find(x=>x.id===b.extraDriverId);if(!_clAgeAsk(b.extraDriverBirth||(_xf&&_xf.birthdate)||'',sd,'El conductor adicional'))return;}}
+  {if(!await _clAgeAsk(String(_clD.birthdate||'').trim()||(_curE&&_curE.birthdate)||'',sd,'El cliente'))return;
+   if(b.hasExtraDriver||b.extraDriverName){const _xf=b.extraDriverId&&CL.find(x=>x.id===b.extraDriverId);if(!await _clAgeAsk(b.extraDriverBirth||(_xf&&_xf.birthdate)||'',sd,'El conductor adicional'))return;}}
 
   const newVehicleId=document.getElementById('rNewVehicle')?.value||v.id;
   const targetV=V.find(x=>x.id===newVehicleId)||v;
@@ -3843,7 +3843,7 @@ function submitEditBooking(id){
 
   // Check overlap in the target vehicle (excluding this booking)
   const conflict=_findBookingConflict(targetV,sd,st,ed,et,id);
-  if(conflict){alert('Conflicto en '+targetV.name+':\n'+_conflictText(conflict));return;}
+  if(conflict){uiAlert('Conflicto en '+targetV.name+':\n'+_conflictText(conflict));return;}
 
   const kmStart=_kmFromInput(document.getElementById('rKmStart')?.value,b.kmStart);
   const kmEnd=_kmFromInput(document.getElementById('rKmEnd')?.value,b.kmEnd);
@@ -3851,10 +3851,10 @@ function submitEditBooking(id){
   {const _n=document.getElementById('exKmPrepagoN'),_c=document.getElementById('ex_exKmPrepago');
     if(_c&&_c.checked&&_n&&String(_n.value||'').trim()&&!_kmOrAlert(_parseKm(_n.value)))return;}
   // Km de fin < inicio: se bloquea solo si el par ha cambiado (un alquiler antiguo con el par ya guardado puede seguir editándose)
-  if(_kmEndBelowStart(kmStart,kmEnd)&&!(kmStart===(b.kmStart==null?null:_parseKm(b.kmStart))&&kmEnd===(b.kmEnd==null?null:_parseKm(b.kmEnd)))){alert('Los km de fin no pueden ser menores que los de inicio');return;}
+  if(_kmEndBelowStart(kmStart,kmEnd)&&!(kmStart===(b.kmStart==null?null:_parseKm(b.kmStart))&&kmEnd===(b.kmEnd==null?null:_parseKm(b.kmEnd)))){uiAlert('Los km de fin no pueden ser menores que los de inicio');return;}
 
   // DNI escrito: si es de otra ficha, se decide ANTES de tocar el alquiler (cancelar = no cambia nada)
-  const _chgE=_clDniChange(_curE?_curE.id:_pkE,_clD.dni,{bId:id,startDate:sd,requireBirth:false});
+  const _chgE=await _clDniChange(_curE?_curE.id:_pkE,_clD.dni,{bId:id,startDate:sd,requireBirth:false});
   if(!_chgE.ok)return;
 
   // Update booking fields
@@ -3865,10 +3865,10 @@ function submitEditBooking(id){
     b.clientName=_chgE.other.name||'';b.clientPhone=_chgE.other.phone||'';b.clientDni=(_chgE.other.dni||'').toUpperCase();
   }else{
     b.clientName=_clD.name||'';b.clientPhone=_clD.phone||'';b.clientDni=_clD.dni;
-    const _fcE=_clUpsert(Object.assign({},_clD,{id:_pkE}),{bId:id});
+    const _fcE=await _clUpsert(Object.assign({},_clD,{id:_pkE}),{bId:id});
     if(!_fcE)CL.forEach(c=>{if(Array.isArray(c.bookingIds))c.bookingIds=c.bookingIds.filter(x=>x!==id);});
     // Si se canceló «Actualizar la ficha…», el alquiler conserva el DNI de su ficha
-    else if(_clKey(_fcE.dni)&&_clKey(_fcE.dni)!==_clKey(b.clientDni)){b.clientDni=(_fcE.dni||'').toUpperCase();alert('El DNI se queda como el de la ficha del cliente (no se actualizó la ficha).');}
+    else if(_clKey(_fcE.dni)&&_clKey(_fcE.dni)!==_clKey(b.clientDni)){b.clientDni=(_fcE.dni||'').toUpperCase();uiAlert('El DNI se queda como el de la ficha del cliente (no se actualizó la ficha).');}
   }
   b.notes=(document.getElementById('rNotes')?.value||'').trim();
   b.deliveryPlace=(document.getElementById('rDelP')?.value||'').trim();b.returnPlace=(document.getElementById('rRetP')?.value||'').trim()||b.deliveryPlace;
@@ -3937,8 +3937,8 @@ async function deleteBooking(id,btn){
   if(btn){if(!document.body.contains(btn)||!document.getElementById('SH').classList.contains('open'))return; // ficha cerrada mientras se comprobaba: no se borra
     btn.disabled=false;btn.innerHTML=ico('trash')+' Eliminar';}
   const _fxN=Math.max(_fx0.n,_fxCount(id));
-  if(_fxN&&!confirm('Se borrarán también las '+_fxN+' fotos de entrega y devolución.\n\n¿Eliminar el alquiler?'))return;
-  if(!_fxN&&!_fx0.ok&&_b0&&(_b0.delivered||_b0.returned)&&!confirm('No se ha podido comprobar si tiene fotos de entrega o devolución (sin conexión o la nube no responde). Si las tiene, se borrarán también.\n\n¿Eliminar el alquiler?'))return;
+  if(_fxN&&!await uiConfirm('Se borrarán también las '+_fxN+' fotos de entrega y devolución.\n\n¿Eliminar el alquiler?'))return;
+  if(!_fxN&&!_fx0.ok&&_b0&&(_b0.delivered||_b0.returned)&&!await uiConfirm('No se ha podido comprobar si tiene fotos de entrega o devolución (sin conexión o la nube no responde). Si las tiene, se borrarán también.\n\n¿Eliminar el alquiler?'))return;
   if(btn)closeSheet();
   const b=(v.bookings||[]).find(b=>b.id===id);
   if(b){
@@ -4000,11 +4000,11 @@ function _newRentalFor(id,clId){closeSheet();_fabLabel('Nuevo');_nrFromRentals=f
 // Registrar: envuelve submitRental() sin modificarlo; vuelve solo si se creó el alquiler
 (function(){
   const _submitOrig=submitRental;
-  submitRental=function(){
+  submitRental=async function(){
     const keep=_nrFromRentals;
     const v=gV();const n0=v?(v.bookings||[]).length:0;
     _nrFromRentals=false; // el closeSheet() interno de submitRental no debe disparar goBack
-    _submitOrig.apply(this,arguments);
+    await _submitOrig.apply(this,arguments);
     if(!keep)return;
     const v2=gV();
     if(v2&&(v2.bookings||[]).length>n0)goBack();
@@ -4113,10 +4113,10 @@ function _rwValidate1(){
   const g=id=>document.getElementById(id)?.value;
   ['rSD','rST','rED','rET','rAmt'].forEach(id=>_rwMark(id,false));
   const miss=['rSD','rST','rED','rET'].filter(id=>!g(id));
-  if(miss.length){miss.forEach(id=>_rwMark(id,true));alert('Completa las fechas y horas');return false;}
-  if(new Date(g('rED')+'T'+g('rET'))<=new Date(g('rSD')+'T'+g('rST'))){['rED','rET'].forEach(id=>_rwMark(id,true));alert('La fecha/hora de fin debe ser posterior al inicio');return false;}
+  if(miss.length){miss.forEach(id=>_rwMark(id,true));uiAlert('Completa las fechas y horas');return false;}
+  if(new Date(g('rED')+'T'+g('rET'))<=new Date(g('rSD')+'T'+g('rST'))){['rED','rET'].forEach(id=>_rwMark(id,true));uiAlert('La fecha/hora de fin debe ser posterior al inicio');return false;}
   const amt=parseFloat(g('rAmt'));
-  if(isNaN(amt)||amt<0){_rwMark('rAmt',true);alert('Introduce un importe válido');return false;}
+  if(isNaN(amt)||amt<0){_rwMark('rAmt',true);uiAlert('Introduce un importe válido');return false;}
   return true;
 }
 function _rwGo(n){
@@ -4217,7 +4217,7 @@ function _updatePlatFromCustom(val){
   PLAT_QUICK.forEach(p=>{const el=document.getElementById('po_'+p);if(el)el.classList.toggle('sel',false);});
   _rTarUpd(); // #tarifa
 }
-function submitRental(){
+async function submitRental(){
   const v=gV();if(!v)return;
   const sd=document.getElementById('rSD').value,st=document.getElementById('rST').value;
   const ed=document.getElementById('rED').value,et=document.getElementById('rET').value;
@@ -4229,28 +4229,28 @@ function submitRental(){
   const deliveryPlace=(document.getElementById('rDelP')?.value||'').trim(),returnPlace=(document.getElementById('rRetP')?.value||'').trim()||deliveryPlace;
   const kmStart=_parseKm(document.getElementById('rKmStart')?.value);
   const kmEnd=_parseKm(document.getElementById('rKmEnd')?.value);
-  if(!sd||!ed||!st||!et){alert('Completa las fechas y horas');return;}
+  if(!sd||!ed||!st||!et){uiAlert('Completa las fechas y horas');return;}
   if(!_kmOrAlert(kmStart)||!_kmOrAlert(kmEnd))return;
   {const _n=document.getElementById('exKmPrepagoN'),_c=document.getElementById('ex_exKmPrepago');
     if(_c&&_c.checked&&_n&&String(_n.value||'').trim()&&!_kmOrAlert(_parseKm(_n.value)))return;}
-  if(_kmEndBelowStart(kmStart,kmEnd)){alert('Los km de fin no pueden ser menores que los de inicio');return;}
+  if(_kmEndBelowStart(kmStart,kmEnd)){uiAlert('Los km de fin no pueden ser menores que los de inicio');return;}
   const ns=new Date(sd+'T'+st),ne=new Date(ed+'T'+et);
-  if(ne<=ns){alert('La fecha/hora de fin debe ser posterior al inicio');return;}
-  if(isNaN(amt)||amt<0){alert('Introduce un importe válido');return;}
+  if(ne<=ns){uiAlert('La fecha/hora de fin debe ser posterior al inicio');return;}
+  if(isNaN(amt)||amt<0){uiAlert('Introduce un importe válido');return;}
   const conflict=_findBookingConflict(v,sd,st,ed,et);
-  if(conflict){alert('Conflicto:\n'+_conflictText(conflict));return;}
-  {if(_clAge(_clD.birthdate,sd)==null){alert(_clAgeGate(_clD.birthdate,sd,false)+' La fecha está en el paso 1, dentro de «Más datos (para el contrato)».');return;}if(!_clAgeAsk(_clD.birthdate,sd,'El cliente'))return;} // #193: sin fecha bloquea; menor de 26 avisa
+  if(conflict){uiAlert('Conflicto:\n'+_conflictText(conflict));return;}
+  {if(_clAge(_clD.birthdate,sd)==null){uiAlert(_clAgeGate(_clD.birthdate,sd,false)+' La fecha está en el paso 1, dentro de «Más datos (para el contrato)».');return;}if(!await _clAgeAsk(_clD.birthdate,sd,'El cliente'))return;} // #193: sin fecha bloquea; menor de 26 avisa
   const bId=uid();
   // Ficha única (antes de crear nada): DNI de otra ficha → confirma y enlaza; si se cancela algo, no se crea el alquiler
   {
     const _pkR=document.getElementById('rClientPicker')?.dataset?.clId||'';
     const _unlinkR=()=>CL.forEach(c=>{if(Array.isArray(c.bookingIds))c.bookingIds=c.bookingIds.filter(x=>x!==bId);});
-    const _chgR=_clDniChange(_pkR,clientDni,{bId,startDate:sd});
+    const _chgR=await _clDniChange(_pkR,clientDni,{bId,startDate:sd});
     if(!_chgR.ok)return;
     if(_chgR.other){clientName=_chgR.other.name||'';clientPhone=_chgR.other.phone||'';clientDni=(_chgR.other.dni||'').toUpperCase();}
     else{
-      const _fcR=_clUpsert(Object.assign({},_clD,{id:_pkR,dni:clientDni}),{bId});
-      if(_fcR&&_clKey(_fcR.dni)&&_clKey(_fcR.dni)!==_clKey(clientDni)){_unlinkR();alert('El DNI escrito no coincide con el de la ficha del cliente. Corrígelo o acepta actualizar la ficha.');return;}
+      const _fcR=await _clUpsert(Object.assign({},_clD,{id:_pkR,dni:clientDni}),{bId});
+      if(_fcR&&_clKey(_fcR.dni)&&_clKey(_fcR.dni)!==_clKey(clientDni)){_unlinkR();uiAlert('El DNI escrito no coincide con el de la ficha del cliente. Corrígelo o acepta actualizar la ficha.');return;}
     }
   }
   if(!v.finances)v.finances=[];
@@ -4559,7 +4559,7 @@ function swET(t){
 function submitEntry(){
   const v=gV();if(!v)return;
   const amt=parseFloat(document.getElementById('eAmt').value);
-  if(!amt||isNaN(amt)){alert('Introduce un importe válido');return;}
+  if(!amt||isNaN(amt)){uiAlert('Introduce un importe válido');return;}
   if(!v.finances)v.finances=[];
   const cat=document.getElementById('eCat').value;
   const entry={id:uid(),type:_etype,date:document.getElementById('eDate').value,category:cat,amount:amt,description:document.getElementById('eDesc').value.trim()};
@@ -4823,9 +4823,9 @@ function submitEditV(){
   const v=V.find(v=>v.id===id);if(!v)return;
   const name=(document.getElementById('evN')?.value||'').trim();
   const plate=(document.getElementById('evP')?.value||'').trim();
-  if(!name||!plate){alert('Nombre y matrícula son obligatorios');return;}
+  if(!name||!plate){uiAlert('Nombre y matrícula son obligatorios');return;}
   const newVtype=window._editVtype||v.vtype;
-  if(newVtype==='managed'&&!OW.some(o=>o.id===(document.getElementById('evOwner')?.value||v.ownerId))){alert('Un coche en gestión siempre tiene propietario: elígelo en «Propietario» antes de guardar (si aún no existe, créalo en Propietarios).');return;}
+  if(newVtype==='managed'&&!OW.some(o=>o.id===(document.getElementById('evOwner')?.value||v.ownerId))){uiAlert('Un coche en gestión siempre tiene propietario: elígelo en «Propietario» antes de guardar (si aún no existe, créalo en Propietarios).');return;}
   const _evKm=_kmFromInput(document.getElementById('evKm')?.value,v.km);
   if(!_kmOrAlert(_evKm))return;
   v.name=name;
@@ -4918,10 +4918,10 @@ function runComparison(){
 function saveMaintKm(id,val){const v=V.find(v=>v.id===id);if(!v)return;const k=_kmFromInput(val,v.maint_km);if(!_kmOrAlert(k)){renderDetail(document.getElementById('PC'));return;}v.maint_km=k!=null&&k!==''?String(k):'';save();renderDetail(document.getElementById('PC'));}
 function assignOwner(vId,ownerId){
   const v=V.find(v=>v.id===vId);if(!v)return;
-  if(v.vtype==='managed'&&!OW.some(o=>o.id===ownerId)){alert('Un coche en gestión siempre tiene propietario: elígelo en «Propietario» antes de guardar (si aún no existe, créalo en Propietarios).');renderDetail(document.getElementById('PC'));return;}
+  if(v.vtype==='managed'&&!OW.some(o=>o.id===ownerId)){uiAlert('Un coche en gestión siempre tiene propietario: elígelo en «Propietario» antes de guardar (si aún no existe, créalo en Propietarios).');renderDetail(document.getElementById('PC'));return;}
   v.ownerId=ownerId||null;save();renderDetail(document.getElementById('PC'));
 }
-function saveComm(id){const val=_commParse(document.getElementById('commInput').value);if(!Number.isFinite(val)||val<0||val>100){alert('El porcentaje debe estar entre 0 y 100 (se admiten decimales, p. ej. 27,5).');return;}const v=V.find(v=>v.id===id);if(!v)return;v.commission=val;save();renderDetail(document.getElementById('PC'));}
+function saveComm(id){const val=_commParse(document.getElementById('commInput').value);if(!Number.isFinite(val)||val<0||val>100){uiAlert('El porcentaje debe estar entre 0 y 100 (se admiten decimales, p. ej. 27,5).');return;}const v=V.find(v=>v.id===id);if(!v)return;v.commission=val;save();renderDetail(document.getElementById('PC'));}
 
 
 // ═══════════════════════════════════════════════════════════ OWNERS
@@ -5150,7 +5150,7 @@ function openAddOwner(){
 
 function submitOwner(){
   const name=(document.getElementById('owN')?.value||'').trim();
-  if(!name){alert('El nombre es obligatorio');return;}
+  if(!name){uiAlert('El nombre es obligatorio');return;}
   const dni=(document.getElementById('owDNI')?.value||'').trim();
   OW.push({id:uid(),name,dni,phone:(document.getElementById('owP')?.value||'').trim(),email:(document.getElementById('owE')?.value||'').trim(),address:(document.getElementById('owAddr')?.value||'').trim(),notes:(document.getElementById('owNo')?.value||'').trim()});
   save();closeSheet();renderOwners(document.getElementById('PC'));
@@ -5175,7 +5175,7 @@ function editOwner(id){
 function submitEditOwner(id){
   const o=OW.find(o=>o.id===id);if(!o)return;
   const name=(document.getElementById('owN')?.value||'').trim();
-  if(!name){alert('El nombre es obligatorio');return;}
+  if(!name){uiAlert('El nombre es obligatorio');return;}
   o.name=name;o.dni=(document.getElementById('owDNI')?.value||'').trim();o.phone=(document.getElementById('owP')?.value||'').trim();o.email=(document.getElementById('owE')?.value||'').trim();o.address=(document.getElementById('owAddr')?.value||'').trim();o.notes=(document.getElementById('owNo')?.value||'').trim();o.iban=(document.getElementById('owIBAN')?.value||'').trim().toUpperCase();
   save();closeSheet();renderOwners(document.getElementById('PC'));
 }
@@ -5183,7 +5183,7 @@ function submitEditOwner(id){
 function deleteOwner(id){
   const o=OW.find(o=>o.id===id);if(!o)return;
   const linked=V.filter(v=>v.ownerId===id).length;
-  const _mg=V.filter(v=>v.ownerId===id&&v.vtype==='managed');if(_mg.length){alert('No se puede eliminar a '+o.name+': tiene en gestión '+_mg.map(v=>v.name+' ('+v.plate+')').join(', ')+'. Un coche en gestión siempre tiene propietario: asigna antes esos coches a otro propietario o pásalos a propios.');return;}
+  const _mg=V.filter(v=>v.ownerId===id&&v.vtype==='managed');if(_mg.length){uiAlert('No se puede eliminar a '+o.name+': tiene en gestión '+_mg.map(v=>v.name+' ('+v.plate+')').join(', ')+'. Un coche en gestión siempre tiene propietario: asigna antes esos coches a otro propietario o pásalos a propios.');return;}
   openSheet(`<div class="stitle">Eliminar propietario</div>
     <p class="ssub">¿Eliminar a <b>${esc(o.name)}</b>?${linked?` Tiene <b>${linked} vehículo${linked!==1?'s':''}</b> asignado${linked!==1?'s':''} — quedarán sin propietario.`:''}</p>
     <div class="d-acts al-end"><button class="btn-dang" onclick="confirmDeleteOwner('${escJs(id)}')">${ico('trash')} Eliminar</button>
@@ -5211,7 +5211,7 @@ function offerSaveLiquidacion(ownerId,month,amount){
       <div style="font-family:var(--mono);font-size:28px;font-weight:800;color:var(--green)">${fmt(amount)}</div>
       <div style="font-size:12px;color:var(--text3);margin-top:4px">${esc(safeMonth(month))}</div>
     </div>
-    <button class="btn-pri" onclick="saveLiquidacion('${escJs(ownerId)}','${escJs(month)}',${Number(amount)||0});closeSheet();alert('Liquidación guardada en el historial')">${ico('check-circle')} Marcar como pagada</button>
+    <button class="btn-pri" onclick="saveLiquidacion('${escJs(ownerId)}','${escJs(month)}',${Number(amount)||0});closeSheet();uiAlert('Liquidación guardada en el historial')">${ico('check-circle')} Marcar como pagada</button>
     <div style="height:10px"></div>
     <button class="btn-sec" onclick="closeSheet()" style="width:100%">Cerrar sin registrar</button>`);
 }
@@ -6081,7 +6081,7 @@ function swBiz(t){
 }
 function submitBiz(){
   const amt=parseFloat(document.getElementById('bAmt').value);
-  if(!amt||isNaN(amt)){alert('Introduce un importe válido');return;}
+  if(!amt||isNaN(amt)){uiAlert('Introduce un importe válido');return;}
   BF.push({id:uid(),type:_bizEtype,date:document.getElementById('bDate').value,category:document.getElementById('bCat').value,amount:amt,description:document.getElementById('bDesc').value.trim()});
   saveBiz();closeSheet();renderBiz(document.getElementById('PC'));
 }
@@ -6262,8 +6262,8 @@ function selVtype(t){
 function submitV(){
   const name=(document.getElementById('vN')?.value||'').trim();
   const plate=(document.getElementById('vP')?.value||'').trim();
-  if(!name||!plate){alert('Nombre y matrícula son obligatorios');return;}
-  if(_vtype==='managed'&&!OW.some(o=>o.id===document.getElementById('vOwner')?.value)){alert('Un coche en gestión siempre tiene propietario: elígelo en «Propietario» antes de guardar (si aún no existe, créalo en Propietarios).');return;}
+  if(!name||!plate){uiAlert('Nombre y matrícula son obligatorios');return;}
+  if(_vtype==='managed'&&!OW.some(o=>o.id===document.getElementById('vOwner')?.value)){uiAlert('Un coche en gestión siempre tiene propietario: elígelo en «Propietario» antes de guardar (si aún no existe, créalo en Propietarios).');return;}
   const _vKm=_parseKm(document.getElementById('vKm')?.value);
   if(!_kmOrAlert(_vKm))return;
   // Use photo captured via pickNewVPhoto()
@@ -6472,11 +6472,11 @@ function openSheet(html){
       const dy=Math.max(0,e.touches[0].clientY-sy);
       sh.style.transform=`translateY(${dy}px)`;
     },{passive:true});
-    handle.addEventListener('touchend',e=>{
+    handle.addEventListener('touchend',async e=>{
       dragging=false;
       sh.classList.remove('no-transition');
       const dy=e.changedTouches[0].clientY-sy;
-      if(!(dy>80&&_shTryClose()))sh.style.transform=''; // al deslizar también pregunta si hay cambios sin guardar
+      if(!(dy>80&&await _shTryClose()))sh.style.transform=''; // al deslizar también pregunta si hay cambios sin guardar
     });
   }
 }
@@ -6485,7 +6485,7 @@ function closeSheet(){window._depOpen=null;_shG=false;_shDirty=false;const sh=do
 //    solo en las hojas de formulario de la lista y solo si Rafael ha escrito o elegido algo (input/change del usuario).
 //    Los botones Guardar/Cancelar llaman a closeSheet() como siempre: cierran sin preguntar.
 var _shSeq=0,_shG=false,_shDirty=false;
-function _shTryClose(){if(_shG&&_shDirty&&!confirm('¿Descartar cambios?\n\nLo que has escrito en este formulario no se ha guardado.'))return false;closeSheet();return true;}
+async function _shTryClose(){if(_shG&&_shDirty&&!await uiConfirm('¿Descartar cambios?\n\nLo que has escrito en este formulario no se ha guardado.'))return false;closeSheet();return true;}
 ['input','change'].forEach(t=>document.getElementById('SC').addEventListener(t,e=>{if(e.isTrusted)_shDirty=true;}));
 ['openNewRental','editBooking','_openQuoteForm','openReturnModal','openContractForm','openMgmtContractForm','openAddEntry','openAddBiz','openBookingFinance','openAddV','openEditV','openAddClient','openEditClient','openAddOwner','editOwner','openExtendBooking','openAddRecurring'].forEach(n=>{
   const f=window[n];if(typeof f!=='function')return;
@@ -6811,9 +6811,9 @@ function _qwValidate1(){
   const g=id=>document.getElementById(id)?.value;
   ['qVehicle','qStart','qEnd'].forEach(id=>_rwMark(id,false));
   const miss=['qVehicle','qStart','qEnd'].filter(id=>!g(id));
-  if(miss.length){miss.forEach(id=>_rwMark(id,true));alert('Selecciona vehículo y fechas.');return false;}
+  if(miss.length){miss.forEach(id=>_rwMark(id,true));uiAlert('Selecciona vehículo y fechas.');return false;}
   const st=g('qStartT')||'09:00',et=g('qEndT')||'09:00';
-  if(new Date(g('qEnd')+'T'+et)<=new Date(g('qStart')+'T'+st)){['qEnd','qEndT'].forEach(id=>_rwMark(id,true));alert('La fecha/hora de fin debe ser posterior al inicio');return false;}
+  if(new Date(g('qEnd')+'T'+et)<=new Date(g('qStart')+'T'+st)){['qEnd','qEndT'].forEach(id=>_rwMark(id,true));uiAlert('La fecha/hora de fin debe ser posterior al inicio');return false;}
   return true;
 }
 function _qwGo(n){
@@ -7068,12 +7068,12 @@ function _saveQuote(){
   const vId=document.getElementById('qVehicle')?.value;
   const start=document.getElementById('qStart')?.value;
   const end=document.getElementById('qEnd')?.value;
-  if(!vId||!start||!end){alert('Selecciona vehículo y fechas.');return;}
-  if([...document.querySelectorAll('[id^="qkm_"]')].some(el=>String(el.value||'').trim()&&_kmBad(_parseKm(el.value)))){alert('Km no válidos');return;}
+  if(!vId||!start||!end){uiAlert('Selecciona vehículo y fechas.');return;}
+  if([...document.querySelectorAll('[id^="qkm_"]')].some(el=>String(el.value||'').trim()&&_kmBad(_parseKm(el.value)))){uiAlert('Km no válidos');return;}
   const existing=_quoteEditId?QT.find(q=>q.id===_quoteEditId):null;
   {
     const _qSt=document.getElementById('qStartT')?.value||'09:00',_qEt=document.getElementById('qEndT')?.value||'09:00';
-    if(new Date(end+'T'+_qEt)<=new Date(start+'T'+_qSt)){alert('La fecha/hora de fin debe ser posterior al inicio');return;}
+    if(new Date(end+'T'+_qEt)<=new Date(start+'T'+_qSt)){uiAlert('La fecha/hora de fin debe ser posterior al inicio');return;}
     // Coche ocupado (p. ej. una reserva de Amovens o Getaround que se piensa cancelar): ya no bloquea; lo avisan el formulario y la ficha (_qtOcc). Convertir sí exige el coche libre
   }
   _calcQuoteTotal();
@@ -7119,7 +7119,7 @@ function _saveQuote(){
   const _tx=document.createElement('span');_tx.className='grow';_tx.textContent=existing?'Presupuesto actualizado':'Presupuesto guardado ('+q.num+')';toast.appendChild(_tx);
   document.body.appendChild(toast);setTimeout(()=>toast.remove(),3000);
   showQuoteDetail(document.getElementById('PC'));
-  }catch(err){alert('Error al guardar presupuesto:\n'+err.message);console.error(err);}
+  }catch(err){uiAlert('Error al guardar presupuesto:\n'+err.message);console.error(err);}
 }
 
 function openQuoteStatusMenu(id){
@@ -7138,8 +7138,8 @@ function setQuoteStatus(id,status){
   showQuoteDetail(document.getElementById('PC'));
 }
 
-function deleteQuote(id){
-  if(!confirm('¿Eliminar este presupuesto?'))return;
+async function deleteQuote(id){
+  if(!await uiConfirm('¿Eliminar este presupuesto?'))return;
   QT=QT.filter(q=>q.id!==id);
   save();_quoteEditId=null;renderQuotes(document.getElementById('PC'));
 }
@@ -7178,10 +7178,10 @@ function _qtVehWarnUpd(){
   el.hidden=!o;el.innerHTML=o?ico('alert')+'<span><b>'+esc(o.t)+'</b>Puedes hacer el presupuesto; para convertirlo en alquiler '+esc(o.f)+'.</span>':'';
 }
 // Al convertir: si choca con una reserva, ofrece abrirla (para cancelarla) en vez de solo avisar; un día bloqueado o en mantenimiento, solo el aviso
-function _qtOccGo(v,c){
+async function _qtOccGo(v,c){
   const m=_qtOccMsg(v,c);
-  if(c.calendarBlock||!c.id){alert(m);return;}
-  if(!confirm(m+'\n\nAceptar: abrir esa reserva. Cancelar: seguir en el presupuesto.'))return;
+  if(c.calendarBlock||!c.id){uiAlert(m);return;}
+  if(!await uiConfirm(m+'\n\nAceptar: abrir esa reserva. Cancelar: seguir en el presupuesto.'))return;
   closeSheet();AV=v.id;CV='vehicles';renderDetail(document.getElementById('PC'));setTimeout(()=>showBooking(c.id),400);
 }
 // ── PR 2 (Rafael, 17/12/2026): convertir un presupuesto con el coche reservado en Amovens cancela esa reserva y apunta lo que Amovens cobra a Rafael ──
@@ -7227,7 +7227,7 @@ function _qtAmvAsk(id,v,L){
   document.body.appendChild(d);
   d.addEventListener('click',function(e){if(e.target===d)_qtConvClose();});
   d.querySelector('#qtAmvNo').onclick=function(){_qtConvClose();};
-  d.querySelector('#qtAmvYes').onclick=function(){_qtConvClose();_qtAmvOk={id:id,ids:L.map(b=>b.id).join(','),now:now};_qtConvNext(id,true);};
+  d.querySelector('#qtAmvYes').onclick=async function(){_qtConvClose();_qtAmvOk={id:id,ids:L.map(b=>b.id).join(','),now:now};await _qtConvNext(id,true);};
 }
 // Cancela una reserva de Amovens igual que submitCancelBooking («Cancelado por DEIROS» + penalización como gasto) con el importe de la tabla
 function _amvCancel(v,b,p,q){
@@ -7298,11 +7298,11 @@ function _qtConvAsk(id,q,cl,miss){
   document.body.appendChild(d);
   d.addEventListener('click',function(e){if(e.target===d)_qtConvClose();});
   d.querySelector('#qtConvCancel').onclick=function(){_qtConvClose();};
-  d.querySelector('#qtConvOk').onclick=function(){_qtConvApply(id);};
+  d.querySelector('#qtConvOk').onclick=async function(){await _qtConvApply(id);};
   const first=d.querySelector('#qtConvDlg input');
   if(first)setTimeout(function(){first.focus();},50);
 }
-function _qtConvApply(id){
+async function _qtConvApply(id){
   const q=QT.find(x=>x.id===id);if(!q){_qtConvClose();return;}
   const err=document.getElementById('qtConvErr');
   const show=t=>{if(err){err.hidden=false;err.textContent=t;}};
@@ -7316,54 +7316,54 @@ function _qtConvApply(id){
   if(!dni){show('El DNI/NIE es obligatorio.');return;}
   const name=val('name')||(found.cl&&found.cl.name)||q.clientName||'';
   if(!name){show('Indica el nombre del cliente.');return;}
-  if(!_clAgeAsk(nac,q.startDate,'El cliente','Aceptar: convertir el presupuesto en un alquiler. Cancelar: volver al diálogo.'))return; // #193: menor de 26 = aviso
+  if(!await _clAgeAsk(nac,q.startDate,'El cliente','Aceptar: convertir el presupuesto en un alquiler. Cancelar: volver al diálogo.'))return; // #193: menor de 26 = aviso
   const d={id:found.cl?found.cl.id:'',name:name,birthdate:nac,dni:dni};
   ['phone','address','license','licenseExp'].forEach(k=>{const n=val(k);if(n)d[k]=n;});
-  const cl=_clUpsert(d);
+  const cl=await _clUpsert(d);
   if(!cl){show('No se ha podido guardar la ficha del cliente.');return;}
   if(!String(q.clientName||'').trim()&&cl.name)q.clientName=cl.name;
   _qtConvClose();
-  _convertQuoteToBookingDo(id);
+  await _convertQuoteToBookingDo(id);
 }
-function convertQuoteToBooking(id){
+async function convertQuoteToBooking(id){
   _clAgeOkReset(); // #193: confirmaciones de edad nuevas en cada conversión
   _qtAmvOk=null; // PR 2: la cancelación de Amovens se confirma en cada conversión
   const q=QT.find(q=>q.id===id);if(!q)return;
-  if(_qtBooking(q)){alert('Este presupuesto ya está convertido en alquiler: no se crea otro.');return;}
+  if(_qtBooking(q)){uiAlert('Este presupuesto ya está convertido en alquiler: no se crea otro.');return;}
   const v=V.find(v=>v.id===q.vehicleId);if(!v)return;
   const _cc=_findBookingConflict(v,q.startDate,q.startTime||'09:00',q.endDate,q.endTime||'09:00',q.bookingId);
   const _A=_cc?_qtAmvList(v,q):null;
-  if(_cc&&!(_A&&_A.ok)){_qtOccGo(v,_A?_A.c:_cc);return;} // Sin app, otra plataforma, entregada, mantenimiento o bloqueo: el aviso de la PR 1
+  if(_cc&&!(_A&&_A.ok)){await _qtOccGo(v,_A?_A.c:_cc);return;} // Sin app, otra plataforma, entregada, mantenimiento o bloqueo: el aviso de la PR 1
   const found=_qtConvClient(q);
   if(found.many&&!found.cl){_qtConvMsg('Hay varios clientes con el nombre «'+(q.clientName||'')+'». Ábrelo en su ficha o enlázalo en el presupuesto y vuelve a convertir.');return;}
   if(_A){_qtAmvAsk(id,v,_A.L);return;} // solo reservas de Amovens: diálogo de cancelación (sustituye al «¿Convertir…?»)
-  _qtConvNext(id,false);
+  await _qtConvNext(id,false);
 }
 // Resto de la conversión: datos que faltan, edad y «¿Convertir…?» (amv: la cancelación de Amovens ya está confirmada y no se vuelve a preguntar)
-function _qtConvNext(id,amv){
+async function _qtConvNext(id,amv){
   const q=QT.find(q=>q.id===id);if(!q)return;
   const found=_qtConvClient(q);
   const miss=_qtConvMissing(found.cl,q);
   if(miss.need.length){_qtConvAsk(id,q,found.cl,miss);return;}
   const age=_clAge(found.cl&&found.cl.birthdate,q.startDate);
-  if(age!=null&&age<26){if(!_clAgeAsk(found.cl.birthdate,q.startDate,'La ficha elegida («'+(found.cl.name||'sin nombre')+'»)','Aceptar: convertir el presupuesto en un alquiler. Cancelar: no se crea.'))return;} // #193: este aviso sustituye al «¿Convertir…?»
-  else if(!amv&&!confirm('¿Convertir este presupuesto en un alquiler?\nSe creará el alquiler con los datos del presupuesto.'))return;
-  _convertQuoteToBookingDo(id);
+  if(age!=null&&age<26){if(!await _clAgeAsk(found.cl.birthdate,q.startDate,'La ficha elegida («'+(found.cl.name||'sin nombre')+'»)','Aceptar: convertir el presupuesto en un alquiler. Cancelar: no se crea.'))return;} // #193: este aviso sustituye al «¿Convertir…?»
+  else if(!amv&&!await uiConfirm('¿Convertir este presupuesto en un alquiler?\nSe creará el alquiler con los datos del presupuesto.'))return;
+  await _convertQuoteToBookingDo(id);
 }
-function _convertQuoteToBookingDo(id){
+async function _convertQuoteToBookingDo(id){
   const q=QT.find(q=>q.id===id);if(!q)return;
-  if(_qtBooking(q)){alert('Este presupuesto ya está convertido en alquiler: no se crea otro.');return;}
+  if(_qtBooking(q)){uiAlert('Este presupuesto ya está convertido en alquiler: no se crea otro.');return;}
   const v=V.find(v=>v.id===q.vehicleId);if(!v)return;
   const _cc=_findBookingConflict(v,q.startDate,q.startTime||'09:00',q.endDate,q.endTime||'09:00',q.bookingId);
   const _A=_cc?_qtAmvList(v,q):null,_T=_qtAmvOk; // PR 2: reservas de Amovens confirmadas en _qtAmvAsk para este presupuesto
-  if(_cc&&!(_A&&_A.ok&&_T&&_T.id===id&&_A.L.map(x=>x.id).join(',')===_T.ids)){alert(_qtOccMsg(v,_cc));return;}
+  if(_cc&&!(_A&&_A.ok&&_T&&_T.id===id&&_A.L.map(x=>x.id).join(',')===_T.ids)){uiAlert(_qtOccMsg(v,_cc));return;}
   if(!v.bookings)v.bookings=[];
   const bId=uid();
   const _qCl=q.clientId?(CL.find(c=>c.id===q.clientId)||null):null; // presupuestos antiguos (sin clientId): por nombre
   const _fq=_qCl||_clFind({id:'',name:q.clientName||'',dni:'',phone:''},null);
   if(!_fq){_qtConvMsg('No se ha creado el alquiler: hace falta la fecha de nacimiento del cliente para comprobar la edad mínima (26 años). Crea el cliente con esa fecha y vuelve a convertir.');return;}
   if(_clAge(_fq.birthdate,q.startDate)==null){_qtConvMsg('No se ha creado el alquiler: falta la fecha de nacimiento del cliente (obligatoria para comprobar la edad mínima de 26 años). Complétala en la ficha del cliente y vuelve a convertir.');return;}
-  if(!_clAgeAsk(_fq.birthdate,q.startDate,'La ficha elegida («'+(_fq.name||'sin nombre')+'»)','Aceptar: convertir el presupuesto en un alquiler. Cancelar: no se crea.'))return; // #193 (si ya se aceptó en esta conversión, no pregunta)
+  if(!await _clAgeAsk(_fq.birthdate,q.startDate,'La ficha elegida («'+(_fq.name||'sin nombre')+'»)','Aceptar: convertir el presupuesto en un alquiler. Cancelar: no se crea.'))return; // #193 (si ya se aceptó en esta conversión, no pregunta)
   const b={
     id:bId,
     startDate:q.startDate,endDate:q.endDate,
@@ -7379,7 +7379,7 @@ function _convertQuoteToBookingDo(id){
     kmStart:Number(v.km)||0,
     finance:[],financeIds:[],financeId:null,
   };
-  const _chgQ=_clDniChange(_fq.id,b.clientDni,{bId,startDate:b.startDate});
+  const _chgQ=await _clDniChange(_fq.id,b.clientDni,{bId,startDate:b.startDate});
   if(!_chgQ.ok)return;
   if(_chgQ.other){b.clientName=_chgQ.other.name||'';b.clientPhone=_chgQ.other.phone||'';b.clientDni=(_chgQ.other.dni||'').toUpperCase();}
   // ProRata entries for vehicle finances
@@ -7396,7 +7396,7 @@ function _convertQuoteToBookingDo(id){
   if(_A){_A.L.forEach(x=>_amvCancel(v,x,_amvPen(x,_T.now),q));_qtAmvOk=null;} // PR 2: cancela y apunta la penalización en el mismo guardado
   v.bookings.push(b);
   // Ficha única: con ficha elegida se enlaza a ella; sin ella, por nombre solo si no hay homónimos (si no, ficha nueva)
-  if(!_chgQ.other)_clUpsert({id:_fq.id,name:b.clientName,phone:b.clientPhone,dni:b.clientDni},{bId});
+  if(!_chgQ.other)await _clUpsert({id:_fq.id,name:b.clientName,phone:b.clientPhone,dni:b.clientDni},{bId});
   q.status='convertido';
   q.bookingId=bId;
   save();
@@ -7568,10 +7568,10 @@ function _muCandsRender(){
 }
 function _muSave(){
   const d=_muDraft;if(!d)return;_muDraftRead();
-  if(!d.vehicleId){alert('Elige el coche de la multa.');return;}
-  if(!safeDate(d.date)||safeDate(d.date)!==d.date){alert('Escribe la fecha de la infracción.');return;}
+  if(!d.vehicleId){uiAlert('Elige el coche de la multa.');return;}
+  if(!safeDate(d.date)||safeDate(d.date)!==d.date){uiAlert('Escribe la fecha de la infracción.');return;}
   const amt=Math.round((Number(String(d.amount).replace(',','.'))||0)*100)/100;
-  if(!(amt>0)){alert('El importe de la multa debe ser mayor que 0.');return;}
+  if(!(amt>0)){uiAlert('El importe de la multa debe ser mayor que 0.');return;}
   const v=_muVeh(d.vehicleId),x=_muFindBk(d.bookingId),now=new Date().toISOString();
   const link={bookingId:x?x.b.id:'',bookingArch:x&&x.arch?String(x.arch):'',clientName:x?String(x.b.clientName||''):''};
   let f=_muEdit?_muGet(_muEdit):null,aviso='';
@@ -7655,23 +7655,23 @@ function _muSetEstado(id,st){
   const sc=document.getElementById('SC');if(sc&&sc.querySelector('.mu-det'))openSheet(_muDetHtml(f));
   _muRefresh();
 }
-function _muDelete(id){
+async function _muDelete(id){
   const f=_muGet(id);if(!f)return;
-  if(!confirm('¿Eliminar esta multa ('+_muRef(f)+')?'+(f.dep?'\n\nSe descontó de la fianza del alquiler. La fianza no cambia: si hay que devolverla, hazlo desde la ficha del alquiler.':'')))return;
+  if(!await uiConfirm('¿Eliminar esta multa ('+_muRef(f)+')?'+(f.dep?'\n\nSe descontó de la fianza del alquiler. La fianza no cambia: si hay que devolverla, hazlo desde la ficha del alquiler.':'')))return;
   FN=FN.filter(x=>x!==f);save();closeSheet();_muRefresh();_saveToast('Multa eliminada.','ok');
 }
 
 // ── Descuento de la fianza ──
-function _muDescontarFianza(id){
+async function _muDescontarFianza(id){
   const f=_muGet(id);if(!f)return;
   const c=_muDepCheck(f);
-  if(!c.ok){alert(c.motivo);openSheet(_muDetHtml(f));return;}
+  if(!c.ok){uiAlert(c.motivo);openSheet(_muDetHtml(f));return;}
   const b=c.x.b,e=c.e,r2=x=>Math.round(x*100)/100,imp=r2(c.importe),nuevo=r2(e.ret+imp);
   const st=nuevo>=e.fz-0.004?'retained':'partial';
   const ref=_muRef(f),motivo=(b.fianzaRetainedReason?String(b.fianzaRetainedReason)+' · ':'')+ref+' descontada de la fianza';
-  if(!confirm('¿Descontar '+fmtF(imp)+' de la fianza de '+(b.clientName||'este alquiler')+'?\n\n'+ref+'\nLa fianza quedará '+(st==='retained'?'retenida entera':'retenida en parte')+' ('+fmtF(Math.min(nuevo,e.fz))+' de '+fmtF(e.fz)+').'))return;
+  if(!await uiConfirm('¿Descontar '+fmtF(imp)+' de la fianza de '+(b.clientName||'este alquiler')+'?\n\n'+ref+'\nLa fianza quedará '+(st==='retained'?'retenida entera':'retenida en parte')+' ('+fmtF(Math.min(nuevo,e.fz))+' de '+fmtF(e.fz)+').'))return;
   const pl=_fzCambio(b,st,Math.min(nuevo,e.fz),false);
-  if(pl.rec!=null&&!_bkSetRec(b.id,pl.rec))return;
+  if(pl.rec!=null&&!await _bkSetRec(b.id,pl.rec))return;
   b.fianzaStatus=st;b.fianzaRetainedAmount=Math.min(nuevo,e.fz);b.fianzaRetainedReason=motivo.slice(0,300);
   if(!b.fianzaReturnedAt)b.fianzaReturnedAt=new Date().toISOString();
   _fzRetSync(b,'',pl.cc);
@@ -7679,17 +7679,17 @@ function _muDescontarFianza(id){
   f.dep={amount:imp,at:todayStr(),prevRet:e.ret,prevSt:e.st||'pending'};f.updatedAt=new Date().toISOString();
   save();_muRefresh();openSheet(_muDetHtml(f));_saveToast('Multa descontada de la fianza: '+fmtF(imp)+'.','ok');
 }
-function _muDeshacerFianza(id){
+async function _muDeshacerFianza(id){
   const f=_muGet(id);if(!f||!f.dep)return;
   const x=_muFindBk(f.bookingId);
-  if(!x||x.arch||_ARCH.b.has(f.bookingId)){alert('El alquiler vinculado no está disponible para cambiar su fianza (archivado o no encontrado). Se quita solo la marca de la multa.');f.dep=null;save();openSheet(_muDetHtml(f));_muRefresh();return;}
+  if(!x||x.arch||_ARCH.b.has(f.bookingId)){uiAlert('El alquiler vinculado no está disponible para cambiar su fianza (archivado o no encontrado). Se quita solo la marca de la multa.');f.dep=null;save();openSheet(_muDetHtml(f));_muRefresh();return;}
   const b=x.b,e=_muFzEstado(b),r2=v=>Math.round(v*100)/100;
-  if(!confirm('¿Deshacer el descuento de '+fmtF(f.dep.amount)+' de la fianza?\n\nLo retenido de la fianza bajará en ese importe.'))return;
+  if(!await uiConfirm('¿Deshacer el descuento de '+fmtF(f.dep.amount)+' de la fianza?\n\nLo retenido de la fianza bajará en ese importe.'))return;
   if(e.st==='retained'||e.st==='partial'){
     const nuevo=r2(Math.max(0,e.ret-f.dep.amount));
     const st=nuevo>0?'partial':'pending';
     const pl=_fzCambio(b,st,nuevo,false);
-    if(pl.rec!=null&&!_bkSetRec(b.id,pl.rec))return;
+    if(pl.rec!=null&&!await _bkSetRec(b.id,pl.rec))return;
     b.fianzaStatus=st;
     if(st==='partial'){b.fianzaRetainedAmount=nuevo;}else{delete b.fianzaRetainedAmount;delete b.fianzaReturnedAt;}
     if(typeof b.fianzaRetainedReason==='string'){const r=b.fianzaRetainedReason.split(' · ').filter(s=>!s.includes(_muRef(f)+' descontada de la fianza')).join(' · ');if(st==='pending')delete b.fianzaRetainedReason;else b.fianzaRetainedReason=r;}
@@ -7755,7 +7755,7 @@ async function _muCopiar(id){
   }
   if(ok){if(ta)ta.hidden=true;_saveToast('Datos del conductor copiados.','ok');}
   else if(ta){ta.hidden=false;ta.value=t;try{ta.focus();ta.select();}catch(e){}_saveToast('No se ha podido copiar solo: mantén pulsado el texto y elige «Copiar».','w');}
-  else{prompt('Copia estos datos:',t);}
+  else{await uiPrompt('Copia estos datos:',t);}
 }
 // ── PR 10 · Firma en pantalla del contrato y del acta: sección «Firmas» de la ficha del alquiler y lienzo de firma ──
 const FI_NOM={contrato:'Contrato',entrega:'Acta de entrega',devolucion:'Acta de devolución'};
@@ -7782,13 +7782,13 @@ function _fiFichaHtml(b){
 }
 function _fiVB(bid){return typeof _fxVB==='function'?_fxVB(bid):null;}
 // Abre el lienzo para firmar (otra = volver a firmar: pide confirmación antes de sustituir la firma guardada)
-function _fiFirmar(bid,tipo,otra){
+async function _fiFirmar(bid,tipo,otra){
   const vb=_fiVB(bid);if(!vb||!FI_TIPOS.includes(tipo))return;
   const b=vb.b;
-  if(_fiArch(b)){alert('Este alquiler está en el historial archivado, que es solo de lectura: no se puede firmar.');return;}
-  if(b.cancelled){alert('Este alquiler está cancelado: no se puede firmar.');return;}
+  if(_fiArch(b)){uiAlert('Este alquiler está en el historial archivado, que es solo de lectura: no se puede firmar.');return;}
+  if(b.cancelled){uiAlert('Este alquiler está cancelado: no se puede firmar.');return;}
   const f=_fiGet(b,tipo);
-  if(f&&!confirm('El '+FI_NOM[tipo].toLowerCase()+' ya está firmado ('+_fiCuando(f.at)+').\n\n¿Volver a firmar? La firma guardada se sustituirá por la nueva.'))return;
+  if(f&&!await uiConfirm('El '+FI_NOM[tipo].toLowerCase()+' ya está firmado ('+_fiCuando(f.at)+').\n\n¿Volver a firmar? La firma guardada se sustituirá por la nueva.'))return;
   _fiOpen(bid,tipo,false);
 }
 function _fiVer(bid,tipo){const vb=_fiVB(bid);if(!vb||!_fiGet(vb.b,tipo))return;_fiOpen(bid,tipo,true);}
@@ -7832,7 +7832,7 @@ function _fiClose(){
   _fiS=null;
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.getElementById('fiOv')){e.stopPropagation();_fiClose();}},true);
-function _fiOtra(){if(!_fiS)return;const s=_fiS;_fiClose();_fiFirmar(s.bid,s.tipo,1);}
+async function _fiOtra(){if(!_fiS)return;const s=_fiS;_fiClose();await _fiFirmar(s.bid,s.tipo,1);}
 // Tamaño del lienzo según su hueco (nítido en pantallas de alta densidad) y redibujado
 function _fiResize(){
   const cv=document.getElementById('fiCv');if(!cv||!_fiS)return;
@@ -7936,7 +7936,7 @@ function _fiGuardar(){
   if(!_fiTieneTinta(_fiS.trazos)){_fiAviso('No hay ninguna firma: firma dentro del recuadro antes de guardar.');return;}
   const vb=_fiVB(_fiS.bid);if(!vb){_fiClose();return;}
   const b=vb.b;
-  if(_fiArch(b)||b.cancelled){alert('Este alquiler no se puede firmar (archivado o cancelado).');_fiClose();return;}
+  if(_fiArch(b)||b.cancelled){uiAlert('Este alquiler no se puede firmar (archivado o cancelado).');_fiClose();return;}
   const f=_fiCompact(_fiS.trazos,_fiS.w,_fiS.h,new Date().toISOString());
   if(!_fiOk(f)){_fiAviso('La firma es demasiado larga para guardarla. Pulsa «Limpiar» y firma otra vez, más sencilla.');return;}
   if(!b.firmas||typeof b.firmas!=='object'||Array.isArray(b.firmas))b.firmas={};
@@ -8298,9 +8298,9 @@ function _rsSave(id){
   RS=_rsNorm(RS);save();openRateSeasons();
   if(typeof _saveToast==='function')_saveToast(i>=0?'Temporada guardada.':'Temporada añadida.','ok');
 }
-function _rsDel(id){
+async function _rsDel(id){
   const s=_rsList().find(x=>x.id===id);if(!s)return;
-  if(!confirm('¿Eliminar la temporada «'+s.name+'»? Los alquileres ya guardados no cambian.'))return;
+  if(!await uiConfirm('¿Eliminar la temporada «'+s.name+'»? Los alquileres ya guardados no cambian.'))return;
   RS=(RS||[]).filter(x=>!(x&&x.id===id));save();openRateSeasons();
 }
 // Tarifa propia del coche (ficha → Info)
@@ -8336,9 +8336,9 @@ function _vtSave(vid){
   v.tariff={pd:pd.map(x=>Math.round(x*100)/100),mes:Math.round(mes*100)/100};
   save();closeSheet();if(AV===vid)renderDetail(document.getElementById('PC'));
 }
-function _vtClear(vid){
+async function _vtClear(vid){
   const v=(V||[]).find(x=>x.id===vid);if(!v)return;
-  if(!confirm('¿Quitar la tarifa propia de «'+v.name+'»? Volverá a usar la tarifa general.'))return;
+  if(!await uiConfirm('¿Quitar la tarifa propia de «'+v.name+'»? Volverá a usar la tarifa general.'))return;
   delete v.tariff;save();closeSheet();if(AV===vid)renderDetail(document.getElementById('PC'));
 }
 // PR 16: precio estimado con la tarifa (del coche o general) y temporadas en «Coches libres» (solo fechas: días de calendario)

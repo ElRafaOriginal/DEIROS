@@ -418,8 +418,8 @@ function _replacePhotos(photos){
   }catch(e){skipped++;}
   return skipped;
 }
-function exportData(silent){
-  if(!silent&&!_archExportOk())return;
+async function exportData(silent){
+  if(!silent&&!await _archExportOk())return;
   _downloadBackup(_backupObject(),'DEIROS_backup_'+todayStr()+'.json');
   try{localStorage.setItem('deiros_lastBackupAt',new Date().toISOString());}catch(e){}
   const _bn=document.getElementById('backupReminder');if(_bn)_bn.remove();
@@ -478,7 +478,7 @@ function checkBackupReminder(){
   const row=document.createElement('div');
   row.className='acts';
   const mk=(t,fn,c)=>{const b=document.createElement('button');b.textContent=t;b.className='bkp-btn '+c;b.onclick=fn;return b;};
-  row.appendChild(mk('Hacer copia',()=>{el.remove();exportData();},'btn-pri'));
+  row.appendChild(mk('Hacer copia',async ()=>{el.remove();await exportData();},'btn-pri'));
   row.appendChild(mk('Más tarde',()=>el.remove(),'btn-sec'));
   el.appendChild(txt);el.appendChild(row);
   document.body.appendChild(el);
@@ -492,15 +492,15 @@ function importData(event){
     try{
       const data=JSON.parse(e.target.result);
       const err=_validateBackup(data);
-      if(err){alert('Fichero inválido: '+err);return;}
+      if(err){uiAlert('Fichero inválido: '+err);return;}
       const full=_isFullBackup(data);
       const msg=full
         ?'Esto reemplazará vehículos, finanzas, propietarios, clientes, gastos recurrentes, presupuestos, datos de empresa y fotos. Antes se descargará una copia del estado actual. ¿Continuar?'
         :'Este fichero es una copia antigua (solo vehículos y finanzas). Se sustituirán solo esos datos y NO se borrarán propietarios, clientes, recurrentes, presupuestos, empresa ni fotos. Antes se descargará una copia del estado actual. ¿Continuar?';
       const nA=full&&Array.isArray(data.fotosActas)?data.fotosActas.length:0,nG=full&&Array.isArray(data.fotosGaleria)?data.fotosGaleria.length:0;
-      if(!confirm(msg+(nA||nG?' También se restaurarán las fotos '+(nA?'de entrega y devolución':'')+(nA&&nG?' y ':'')+(nG?'de la galería de los coches, sin sustituir las que ya haya en la nube':'')+' (se subirán a la nube en segundo plano).':'')))return;
-      if(full&&_archState!=='ok'&&!confirm('No se ha podido cargar el historial archivado: lo archivado en la nube podría volver a aparecer después de importar. ¿Importar de todos modos?'))return; // A5b
-      exportData(1);
+      if(!await uiConfirm(msg+(nA||nG?' También se restaurarán las fotos '+(nA?'de entrega y devolución':'')+(nA&&nG?' y ':'')+(nG?'de la galería de los coches, sin sustituir las que ya haya en la nube':'')+' (se subirán a la nube en segundo plano).':'')))return;
+      if(full&&_archState!=='ok'&&!await uiConfirm('No se ha podido cargar el historial archivado: lo archivado en la nube podría volver a aparecer después de importar. ¿Importar de todos modos?'))return; // A5b
+      await exportData(1);
       const _ak=_archImportKeep(data); // A5b F3
       if(full){
         _ARCH={b:new Map(),f:new Map(),bf:new Map(),q:new Map()};_archOrph={}; // A5b: la copia (si trae lo archivado) lo sustituye todo
@@ -514,12 +514,12 @@ function importData(event){
         RS=_rsNorm(data.rateSeasons); // PR 16: sin «rateSeasons» (copia antigua) no hay temporadas
         if(_isPlainObject(data.photos)){
           const skipped=_replacePhotos(data.photos);
-          if(skipped)alert('Algunas fotos no cabían en este navegador y no se han restaurado.');
+          if(skipped)uiAlert('Algunas fotos no cabían en este navegador y no se han restaurado.');
         }
       }else{
         V=data.vehicles;
         if(Array.isArray(data.bizFinances))BF=data.bizFinances;
-        alert('Copia antigua: solo se han restaurado vehículos'+(Array.isArray(data.bizFinances)?' y finanzas del negocio':'')+'. El resto de datos se mantiene.');
+        uiAlert('Copia antigua: solo se han restaurado vehículos'+(Array.isArray(data.bizFinances)?' y finanzas del negocio':'')+'. El resto de datos se mantiene.');
       }
       _absorbVehiclePhotos(V);
       V=_mergePhotos(V);
@@ -540,7 +540,7 @@ function importData(event){
         }catch(e){console.warn('[fotos]',e);}
       }
       closeSheet();nav('dashboard');
-    }catch(err){alert('Error al leer el fichero.');}
+    }catch(err){uiAlert('Error al leer el fichero.');}
   };
   reader.readAsText(file);
 }
@@ -693,7 +693,7 @@ async function _notifAsk(){
   try{p=await Notification.requestPermission();}catch(e){}
   closeSheet();
   if(p==='granted')showNotif('DEIROS Fleet','Notificaciones activadas');
-  else if(p==='denied')alert('Permiso denegado. Actívalas desde los ajustes del navegador.');
+  else if(p==='denied')uiAlert('Permiso denegado. Actívalas desde los ajustes del navegador.');
   openNotifSettings(); // vuelve a mostrar el estado actualizado
 }
 function openNotifSettings(){
@@ -713,7 +713,7 @@ function openNotifSettings(){
         <span class="chip ${a.expired?'chip-err':'chip-warn'}">${esc(_alChip(a))}</span>
       </div>`).join('')+'</div>').join('')+'</div>':('<div class="d-empty aj-e">'+ico('sparkle')+'<h3>Todo en orden</h3><p>Sin alertas próximas</p></div>')}
     <div class="d-acts al-end">
-    ${perm==='granted'?`<button onclick="localStorage.removeItem('wg_lastNotifCheck');checkAlertNotifs();closeSheet();alert('Notificación enviada (si hay alertas activas)');" class="btn-sec">${ico('repeat')} Forzar comprobación ahora</button>`:''}
+    ${perm==='granted'?`<button onclick="localStorage.removeItem('wg_lastNotifCheck');checkAlertNotifs();closeSheet();uiAlert('Notificación enviada (si hay alertas activas)');" class="btn-sec">${ico('repeat')} Forzar comprobación ahora</button>`:''}
     <button class="btn-txt" onclick="closeSheet()">Cerrar</button></div>`);
 }
 
@@ -732,7 +732,7 @@ function recalcAllBookings(){
     });
   });
   save();
-  alert('Recalculados '+count+' alquileres con prorrateo mensual correcto (con sus ampliaciones; los cancelados no se tocan).');
+  uiAlert('Recalculados '+count+' alquileres con prorrateo mensual correcto (con sus ampliaciones; los cancelados no se tocan).');
   render();
 }
 
@@ -802,8 +802,8 @@ function _logoutNoUpload(){
     <button id="loDrop" class="btn-dang" onclick="_logoutDrop()" style="margin-bottom:10px">Borrar copia y cerrar</button>
     <button class="btn-sec" onclick="doLogout()" style="width:100%">Volver</button>`);
 }
-function _logoutDrop(){
-  if(!confirm('¿Borrar de este móvil los cambios sin subir? Se perderán para siempre y no se podrán recuperar.'))return;
+async function _logoutDrop(){
+  if(!await uiConfirm('¿Borrar de este móvil los cambios sin subir? Se perderán para siempre y no se podrán recuperar.'))return;
   _doSignOut(true);
   try{if(_uid)[_pendKey(_uid),_pendAnt(_uid)].forEach(k=>localStorage.removeItem(k));}catch(e){}
 }
