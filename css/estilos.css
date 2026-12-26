@@ -2188,3 +2188,17 @@ html.fi-lock,html.fi-lock body{overflow:hidden;}
 .sheet .dn-box{padding-bottom:150px;}
 .dn-tt{flex:1;min-width:0;font-size:20px;font-weight:700;letter-spacing:-.02em;line-height:1.1;color:var(--text);}
 .dn-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 8px;}
+
+/* PR 20: diálogos propios (confirmación y dato) y aviso propio, en lugar de confirm/prompt/alert del navegador */
+.d-dlg.ui-dlg{z-index:10050;padding:16px;}
+.d-dlg.ui-dlg>div{max-width:420px;max-height:calc(100dvh - 32px);overflow-y:auto;gap:12px;padding:20px;}
+.d-dlg.ui-dlg h3{font-size:18px;line-height:1.25;}
+.d-dlg.ui-dlg .ui-dlg-txt{white-space:pre-line;font-size:14px;line-height:1.5;color:var(--text);margin:0;overflow-wrap:anywhere;}
+.d-dlg.ui-dlg .ui-dlg-in{width:100%;box-sizing:border-box;min-height:48px;font-size:16px;}
+.d-dlg.ui-dlg .ui-dlg-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px;}
+.d-dlg.ui-dlg .ui-dlg-acts>button{width:auto;min-height:48px;font-size:15px;}
+.d-dlg.ui-dlg .ui-dlg-acts>button.btn-dang{background:var(--err-s,transparent);border-color:var(--red);color:var(--danger-text);font-weight:700;}
+.d-toast.ui-alert{z-index:10060;align-items:flex-start;}
+.d-toast.ui-alert>.grow{white-space:pre-line;overflow-wrap:anywhere;font-size:14px;}
+.d-toast.ui-alert .acts>button{min-height:44px;font-size:14px;}
+@media(max-width:380px){.d-dlg.ui-dlg .ui-dlg-acts{grid-template-columns:1fr;}}

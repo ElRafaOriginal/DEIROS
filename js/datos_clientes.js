@@ -360,7 +360,7 @@ function _clFind(d,bId){
 const _CL_F=[['name','Nombre'],['dni','DNI/NIE'],['phone','Teléfono'],['email','Email'],['address','Domicilio'],['birthdate','Nacimiento'],['nationality','Nacionalidad'],['license','Nº permiso'],['licenseExp','Caducidad permiso']];
 // Crea la ficha si no existe (con nombre o DNI) o la completa: huecos sin preguntar; datos distintos, UNA pregunta con la lista
 // de cambios (si dice que no, la ficha no se toca). Nunca borra con vacío. opt.bId: enlaza ese alquiler solo a esta ficha.
-function _clUpsert(d,opt){
+async function _clUpsert(d,opt){
   d=d||{};opt=opt||{};
   const nv=k=>{const s=String(d[k]==null?'':d[k]).trim();return (k==='dni'||k==='license')?s.toUpperCase():s;};
   if(!d.id&&!nv('name')&&!nv('dni')&&!nv('phone'))return null; // sin cliente escrito: nada que buscar ni enlazar
@@ -378,7 +378,7 @@ function _clUpsert(d,opt){
   });
   if(dif.length){
     const f=(k,s)=>(k==='birthdate'||k==='licenseExp')?String(s).slice(0,10).split('-').reverse().join('/'):s;
-    if(confirm('Actualizar la ficha de '+(cl.name||'este cliente')+':\n\n'+dif.map(x=>x[1]+': '+f(x[0],x[2])+' → '+f(x[0],x[3])).join('\n')+'\n\nAceptar: guardar estos cambios en la ficha.\nCancelar: la ficha no cambia (el alquiler y el documento usan lo escrito).'))
+    if(await uiConfirm('Actualizar la ficha de '+(cl.name||'este cliente')+':\n\n'+dif.map(x=>x[1]+': '+f(x[0],x[2])+' → '+f(x[0],x[3])).join('\n')+'\n\nAceptar: guardar estos cambios en la ficha.\nCancelar: la ficha no cambia (el alquiler y el documento usan lo escrito).'))
       dif.forEach(x=>{cl[x[0]]=x[3];});
   }
   if(opt.bId){
@@ -394,18 +394,18 @@ function _clOtherByDni(dni,exceptId){
   const k=_clKey(dni);if(!k)return null;
   return CL.find(x=>x.id!==exceptId&&_clKey(x.dni)===k)||null;
 }
-function _clDniChange(curId,nuevoDni,opt){
+async function _clDniChange(curId,nuevoDni,opt){
   opt=opt||{};
   const other=_clOtherByDni(nuevoDni,curId);
   if(!other)return {ok:true,other:null};
   const msg='Ese DNI ya es de la ficha «'+(other.name||'sin nombre')+'». Aceptar: usar esa ficha'+(opt.bId?' y enlazar este alquiler a ella (no se cambiarán su nombre ni su teléfono)':' (no se guardará ese DNI en esta ficha)')+'. Cancelar: corrige el DNI.';
-  if(!confirm(msg))return {ok:false};
+  if(!await uiConfirm(msg))return {ok:false};
   if(opt.startDate){
     const e=_clAge(other.birthdate,opt.startDate);
-    if(e==null&&opt.requireBirth!==false){alert('La ficha elegida no tiene fecha de nacimiento: es obligatoria para comprobar la edad mínima (26 años). Complétala en la ficha del cliente.');return {ok:false};}
-    if(!_clAgeAsk(other.birthdate,opt.startDate,'La ficha elegida («'+(other.name||'sin nombre')+'»)'))return {ok:false}; // #193: menor de 26 = aviso con confirmación
+    if(e==null&&opt.requireBirth!==false){uiAlert('La ficha elegida no tiene fecha de nacimiento: es obligatoria para comprobar la edad mínima (26 años). Complétala en la ficha del cliente.');return {ok:false};}
+    if(!await _clAgeAsk(other.birthdate,opt.startDate,'La ficha elegida («'+(other.name||'sin nombre')+'»)'))return {ok:false}; // #193: menor de 26 = aviso con confirmación
   }
-  if(opt.bId)_clUpsert({id:other.id},{bId:opt.bId,linkOnly:true});
+  if(opt.bId)await _clUpsert({id:other.id},{bId:opt.bId,linkOnly:true});
   return {ok:true,other};
 }
 // Avisos (no bloquean): 26 años cumplidos el día de inicio; carnet en vigor hasta la devolución
@@ -415,10 +415,10 @@ function _clAgeGate(nac,sd,extra){const e=_clAge(nac,sd);if(e==null)return extra
 // Lo confirmado vale solo en memoria hasta que se abre otro formulario (_clAgeOkReset): no se pregunta dos veces en el mismo flujo y no se guarda nada.
 const _clAgeOk=new Set();
 function _clAgeOkReset(){_clAgeOk.clear();}
-function _clAgeAsk(nac,sd,quien,acc){
+async function _clAgeAsk(nac,sd,quien,acc){
   const e=_clAge(nac,sd);if(e==null||e>=26)return true;
   const k=String(nac).slice(0,10)+'|'+String(sd).slice(0,10);if(_clAgeOk.has(k))return true;
-  if(!confirm((quien||'El conductor')+' tiene '+e+' años en la fecha de inicio (menos de 26).\n\n¿Continuar igualmente?\n\n'+(acc||'Aceptar: continuar. Cancelar: volver.')))return false;
+  if(!await uiConfirm((quien||'El conductor')+' tiene '+e+' años en la fecha de inicio (menos de 26).\n\n¿Continuar igualmente?\n\n'+(acc||'Aceptar: continuar. Cancelar: volver.')))return false;
   _clAgeOk.add(k);return true;
 }
 function _clAge(nac,dia){const a=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(nac||'')),b=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(dia||''));if(!a||!b)return null;let e=+b[1]-+a[1];if(b[2]+b[3]<a[2]+a[3])e--;return e;}
@@ -657,9 +657,9 @@ function openAddClient(){
 
 function submitAddClient(){
   const name=(document.getElementById('clN')?.value||'').trim();
-  if(!name){alert('El nombre es obligatorio');return;}
+  if(!name){uiAlert('El nombre es obligatorio');return;}
   const _g=id=>(document.getElementById(id)?.value||'').trim();
-  {const _o=_clOtherByDni(_g('clDni'),'');if(_o){alert('Ese DNI ya es de la ficha «'+(_o.name||'sin nombre')+'». Corrige el DNI.');return;}}
+  {const _o=_clOtherByDni(_g('clDni'),'');if(_o){uiAlert('Ese DNI ya es de la ficha «'+(_o.name||'sin nombre')+'». Corrige el DNI.');return;}}
   CL.push({id:uid(),name,dni:_g('clDni').toUpperCase(),phone:_g('clPhone'),email:_g('clEmail'),notes:_g('clNotes'),rating:0,bookingIds:[],address:_g('nclAddr'),birthdate:_g('nclBirth'),nationality:_g('nclNat'),license:_g('nclLic').toUpperCase(),licenseExp:_g('nclLicExp')});
   save();closeSheet();renderClientsBody();
 }
@@ -691,7 +691,7 @@ function openEditClient(id){
 
 function submitEditClient(id){
   const cl=CL.find(c=>c.id===id);if(!cl)return;
-  {const _dn=(document.getElementById('eclDni')?.value||'').trim();const _o=_clOtherByDni(_dn,id);if(_o){alert('Ese DNI ya es de la ficha «'+(_o.name||'sin nombre')+'». Corrige el DNI.');return;}}
+  {const _dn=(document.getElementById('eclDni')?.value||'').trim();const _o=_clOtherByDni(_dn,id);if(_o){uiAlert('Ese DNI ya es de la ficha «'+(_o.name||'sin nombre')+'». Corrige el DNI.');return;}}
   cl.name=(document.getElementById('eclN')?.value||cl.name).trim();
   cl.dni=(document.getElementById('eclDni')?.value||'').trim();
   cl.nationality=(document.getElementById('eclNationality')?.value||'').trim();
@@ -779,9 +779,9 @@ async function _clAnonActas(bids,A){
   if(n){_fxKick(true);_fxRepaint();}
   if(fail)_saveToast('No se han podido revisar todas las actas de entrega y devolución de ese cliente (sin conexión). Las que faltan conservan su lugar y su nota.','w');
 }
-function deleteClient(id){
+async function deleteClient(id){
   const off=navigator.onLine===false;
-  if(!confirm('¿Eliminar este cliente? Sus alquileres y cifras no se borrarán. Se anonimizarán sus datos personales (nombre, DNI, teléfono, email, domicilio y, si corresponde, el conductor adicional) en esos alquileres y presupuestos, también en las notas, los lugares de entrega y devolución y las actas de entrega y devolución, y la ficha no reaparecerá.'+(off?'\n\nSin conexión: las actas de entrega y devolución que no se puedan leer de la nube no se anonimizarán y conservarán su lugar y su nota.':'')))return;
+  if(!await uiConfirm('¿Eliminar este cliente? Sus alquileres y cifras no se borrarán. Se anonimizarán sus datos personales (nombre, DNI, teléfono, email, domicilio y, si corresponde, el conductor adicional) en esos alquileres y presupuestos, también en las notas, los lugares de entrega y devolución y las actas de entrega y devolución, y la ficha no reaparecerá.'+(off?'\n\nSin conexión: las actas de entrega y devolución que no se puedan leer de la nube no se anonimizarán y conservarán su lugar y su nota.':'')))return;
   const cl=CL.find(c=>c.id===id);if(!cl)return;
   const bids=_clAnonData({vehicles:V,quotes:QT,bizFinances:BF,clients:CL},cl);
   CL=CL.filter(c=>c.id!==id);
@@ -946,27 +946,27 @@ function _cbFill(bookingId,mode){
   const fx=inp.closest('#fxPreCb');(fx||inp.closest('.al-s')||inp).scrollIntoView({block:fx?'center':'start'});
 }
 // × de un cobro (i = posición en la lista; -1 = la fila sin detalle): lo recibido baja ese importe, con una sola confirmación
-function _cbDel(bookingId,i){
+async function _cbDel(bookingId,i){
   const pb=_fxVB(bookingId);if(!pb)return;const b=pb.b,R=_cbRows(b),x=i>=0?R.L[i]:null,a=x?x.a:(i<0?R.D:0);
   if(!(a>0))return;
   const n=Math.max(0,Math.round((R.rec-a)*100)/100);
-  if(!confirm('¿Borrar el cobro de '+fmtF(a)+'?\n\nLo recibido pasará de '+fmtF(R.rec)+' a '+fmtF(n)+'.'))return;
+  if(!await uiConfirm('¿Borrar el cobro de '+fmtF(a)+'?\n\nLo recibido pasará de '+fmtF(R.rec)+' a '+fmtF(n)+'.'))return;
   if(x){R.L.splice(i,1);if(R.L.length)b.cobros=R.L;else delete b.cobros;}
-  _bkSetRec(bookingId,n,{ok:true});_bkRepaint(bookingId);
+  await _bkSetRec(bookingId,n,{ok:true});_bkRepaint(bookingId);
 }
 // Única escritura del cobro: la cantidad recibida, con cobrado y paid (campo antiguo) coherentes (cobrado = lo recibido cubre el alquiler) para todo lo que ya los lee.
 // Quitar «Cobrado» o poner a 0 lo recibido pide confirmación (como #136); si se cancela devuelve false y no cambia nada.
 // cb (cobros sueltos): {m, d} = si lo recibido sube, la diferencia se apunta como un cobro con esa forma y esa fecha (hoy si no vale);
 // {ok:true} = ya confirmado (× de la lista). Lo recibido a 0 borra la lista.
-function _bkSetRec(bookingId,amt,cb){
+async function _bkSetRec(bookingId,amt,cb){
   const _pb=_fxVB(bookingId);if(!_pb)return false;
   const b=_pb.b;amt=Math.round(Number(amt)*100)/100;
-  if(!isFinite(amt)||amt<0){alert('Importe no válido');return false;}
+  if(!isFinite(amt)||amt<0){uiAlert('Importe no válido');return false;}
   const c=_bkCobro(b),cob=amt>=c.alq;
   if(!(cb&&cb.ok)&&((c.st==='cob'&&!cob)||(amt===0&&c.rec>0))){
     const msg=amt===0?('¿Quitar el cobro?\n\n'+(c.rec>0?'La cantidad recibida ('+fmtF(c.rec)+') pasará a 0 € y el alquiler':'El alquiler')+' volverá a «Por cobrar».')
       :('¿Quitar «Cobrado»?\n\nLo recibido pasará de '+(c.rec>0?fmtF(c.rec):'«Cobrado» sin cantidad')+' a '+fmtF(amt)+' y faltarán '+fmtF(c.alq-amt)+' del alquiler.');
-    if(!confirm(msg))return false;
+    if(!await uiConfirm(msg))return false;
   }
   b.abonoReserva=amt;b.cobrado=cob;b.paid=cob;
   if(amt===0)delete b.cobros;
@@ -976,21 +976,21 @@ function _bkSetRec(bookingId,amt,cb){
 }
 // Botón «Cobrar / Cobrado» de la lista de alquileres del coche. «Cobrar» (#218): abre la ficha del alquiler en «Cobros y fianza» con lo que falta del alquiler
 // en el importe (se elige la forma y se pulsa Guardar). «Cobrado»: quitar el cobro, con confirmación (como siempre).
-function togglePayStatus(bookingId){
+async function togglePayStatus(bookingId){
   const _pb=_fxVB(bookingId);if(!_pb)return false;
   const c=_bkCobro(_pb.b);
-  if(c.st==='cob')return _bkSetRec(bookingId,0);
+  if(c.st==='cob')return await _bkSetRec(bookingId,0);
   showBookingById(bookingId);_cbFill(bookingId,'alq');return false;
 }
 // Ficha del alquiler: «Todo» (alquiler + fianza), «Solo alquiler» y «Quitar cobro» guardan al momento y la ficha sigue abierta
-function _bkCobrar(bookingId,mode){
+async function _bkCobrar(bookingId,mode){
   const _pb=_fxVB(bookingId);if(!_pb)return;
   const c=_bkCobro(_pb.b);
-  _bkSetRec(bookingId,mode==='todo'?c.alq+c.fz:mode==='alq'?c.alq:0);
+  await _bkSetRec(bookingId,mode==='todo'?c.alq+c.fz:mode==='alq'?c.alq:0);
   _bkRepaint(bookingId);
 }
 // Guardar (cobros sueltos, #218): SUMA un cobro (importe + forma + fecha) a lo recibido; se repinta con el campo vacío. pre: desde «Antes de entregar»
-function setBookingAbono(bookingId,pre){
+async function setBookingAbono(bookingId,pre){
   const inp=document.getElementById('abonoInput_'+bookingId);
   if(!inp)return;
   const amt=Math.round((parseFloat(inp.value||'0')||0)*100)/100;
@@ -999,7 +999,7 @@ function setBookingAbono(bookingId,pre){
   const m=_ivaPayOk(document.getElementById('cbM_'+bookingId)?.value);
   if(!m){er('Elige la forma de pago.');return;}
   const pb=_fxVB(bookingId);if(!pb)return;
-  const ok=_bkSetRec(bookingId,_bkCobro(pb.b).rec+amt,{m:m,d:document.getElementById('cbD_'+bookingId)?.value});
+  const ok=await _bkSetRec(bookingId,_bkCobro(pb.b).rec+amt,{m:m,d:document.getElementById('cbD_'+bookingId)?.value});
   if(pre){if(ok)_fxPreDone(bookingId);}else _bkRepaint(bookingId);
 }
 // Repinta lo que hay detrás (ficha del coche o Inicio) y vuelve a abrir la ficha del alquiler
@@ -1109,8 +1109,8 @@ function _fzCompFins(v,fins){
   });
   return out;
 }
-function _fzSinMotivoOk(){return confirm('No has escrito el motivo de la retención. ¿Continuar sin motivo?\n\nAceptar: guardar sin motivo (el recibo, el WhatsApp y el acta no dirán por qué se retiene). Cancelar: volver para escribirlo.');}
-function setBookingFianzaStatus(bookingId,status,amount,reason,sinMotivoOk,nuevos){ // nuevos: desde «Registrar devolución» (_retFzApply)
+async function _fzSinMotivoOk(){return await uiConfirm('No has escrito el motivo de la retención. ¿Continuar sin motivo?\n\nAceptar: guardar sin motivo (el recibo, el WhatsApp y el acta no dirán por qué se retiene). Cancelar: volver para escribirlo.');}
+async function setBookingFianzaStatus(bookingId,status,amount,reason,sinMotivoOk,nuevos){ // nuevos: desde «Registrar devolución» (_retFzApply)
   let _bb=null;
   V.forEach(v=>{(v.bookings||[]).forEach(b=>{if(b.id===bookingId)_bb=b;});});
   if(!_bb)return;
@@ -1121,12 +1121,12 @@ function setBookingFianzaStatus(bookingId,status,amount,reason,sinMotivoOk,nuevo
   if(status==='retained')amount=fz;
   if(status==='partial'){
     amount=Number(amount);
-    if(!(amount>0)||amount>fz){alert('El importe retenido debe ser mayor que 0 y no superar la fianza ('+fmtF(fz)+')');return;}
+    if(!(amount>0)||amount>fz){uiAlert('El importe retenido debe ser mayor que 0 y no superar la fianza ('+fmtF(fz)+')');return;}
   }
-  if((status==='retained'||status==='partial')&&!reason&&!sinMotivoOk&&!_fzSinMotivoOk())return; // #193: aviso, no bloqueo
+  if((status==='retained'||status==='partial')&&!reason&&!sinMotivoOk&&!await _fzSinMotivoOk())return; // #193: aviso, no bloqueo
   // A1: lo recibido se ajusta igual que en «Registrar devolución» (_fzCambio), con la confirmación de siempre (_bkSetRec); desde la ficha, si se cancela, la fianza no cambia
   const _pl=_fzCambio(_bb,status,amount,nuevos);
-  if(_pl.rec!=null&&!_bkSetRec(bookingId,_pl.rec)&&!nuevos)return;
+  if(_pl.rec!=null&&!await _bkSetRec(bookingId,_pl.rec)&&!nuevos)return;
   _bb.fianzaStatus=status;
   if(status==='retained'||status==='partial'){_bb.fianzaRetainedAmount=amount;_bb.fianzaRetainedReason=reason;}
   else{delete _bb.fianzaRetainedAmount;delete _bb.fianzaRetainedReason;}
@@ -1137,15 +1137,15 @@ function setBookingFianzaStatus(bookingId,status,amount,reason,sinMotivoOk,nuevo
   if(_pl.rec!=null){const _pc=document.getElementById('PC');if(_pc&&_pc.querySelector('.fl-tabs'))renderDetail(_pc);}
   save();showBookingById(bookingId);
 }
-function retainFianzaFull(bookingId){
-  const r=prompt('Motivo de la retención de la fianza:');
+async function retainFianzaFull(bookingId){
+  const r=await uiPrompt('Motivo de la retención de la fianza:');
   if(r===null)return;
-  setBookingFianzaStatus(bookingId,'retained',null,r);
+  await setBookingFianzaStatus(bookingId,'retained',null,r);
 }
-function retainFianzaPart(bookingId){
+async function retainFianzaPart(bookingId){
   const a=document.getElementById('fzAmt_'+bookingId),r=document.getElementById('fzRsn_'+bookingId);
   if(!a||!r)return;
-  setBookingFianzaStatus(bookingId,'partial',parseFloat(a.value),r.value);
+  await setBookingFianzaStatus(bookingId,'partial',parseFloat(a.value),r.value);
 }
 function _coRaw(){try{const o=JSON.parse(localStorage.getItem('deiros_company')||'{}');return (o&&typeof o==='object'&&!Array.isArray(o))?o:{};}catch(e){return{};}}
 function _coRawIfMine(){const o=_coRaw();if(!o||(o._coUid&&o._coUid!==_uid))return{};return o;}
@@ -1686,7 +1686,7 @@ function _archInline(payload,docs){
   });
   return o;
 }
-function _archExportOk(){return _archState==='ok'||confirm('No se ha podido cargar el historial archivado: esta exportación no lo incluye. ¿Exportar de todos modos?');}
+async function _archExportOk(){return _archState==='ok'||await uiConfirm('No se ha podido cargar el historial archivado: esta exportación no lo incluye. ¿Exportar de todos modos?');}
 function _archMainBytes(){return _jsonBytes(_cloudPayload((_loadedRev||0)+1));}
 // Qué se movería: lo cerrado con más de 12 meses y, si main sigue en 600 KB o más, meses enteros (del más antiguo) sin tocar los últimos 6 meses.
 // Alquileres devueltos o cancelados (con sus movimientos ligados), movimientos sueltos y del negocio, presupuestos no pendientes.
@@ -1803,7 +1803,7 @@ function _showCloudConflict(){
     +'</div>';
   document.body.appendChild(d);
   d.querySelector('#cfReload').onclick=function(){location.reload();};
-  d.querySelector('#cfDownload').onclick=function(){exportData();};
+  d.querySelector('#cfDownload').onclick=async function(){await exportData();};
   _setSaveStatus('error','Hay cambios en otro dispositivo');
 }
 async function _saveToCloud(opts){
@@ -1837,7 +1837,7 @@ async function _saveToCloudBody(opts){
       const parts=[];
       if(wipedV)parts.push('vehículos (había '+_cloudCounts.vehicles+', ahora 0)');
       if(wipedM)parts.push('movimientos (había '+_cloudCounts.movements+', ahora 0)');
-      const ok=confirm('El estado a guardar deja a cero: '+parts.join(' y ')+'. Eso puede borrar datos en la nube. ¿Guardar de todos modos?');
+      const ok=await uiConfirm('El estado a guardar deja a cero: '+parts.join(' y ')+'. Eso puede borrar datos en la nube. ¿Guardar de todos modos?');
       if(!ok){if(_saveFailed){_saveFailed=false;_setSaveStatus('hide');}return;}
       _dropOk=true; // los reintentos automáticos no lo vuelven a preguntar
     }
@@ -2086,8 +2086,8 @@ function _pendSheet(o){
     +'<button id="pdDis" class="btn-dang" onclick="_pendDiscard()">Descartar</button>');
 }
 function _pendDownload(){const p=_pendCur||_pendRead();if(p)_downloadBackup(_archInline(p.payload,Object.assign({},_archDocs,p.arch||{})),'deiros_cambios_sin_subir_'+String(p.at||'').slice(0,10)+'.json');} // A5b: con lo archivado recolocado
-function _pendDiscard(){
-  if(!confirm('¿Descartar los cambios sin subir? No se podrán recuperar.'))return;
+async function _pendDiscard(){
+  if(!await uiConfirm('¿Descartar los cambios sin subir? No se podrán recuperar.'))return;
   const p=_pendCur;
   try{ // se borra solo la copia que enseñó la hoja (la otra, si hay, se queda y se ofrece después)
     [_pendAnt(_uid),_pendKey(_uid)].forEach(function(k){const o=_pendParse(localStorage.getItem(k),_uid);if(!p||(o&&o.at===p.at))localStorage.removeItem(k);});
@@ -3157,3 +3157,86 @@ function _docHintScan(root){
 }
 document.addEventListener('input',e=>{try{_docHint(e.target);}catch(x){}},true);
 document.addEventListener('change',e=>{try{_docHint(e.target);}catch(x){}},true);
+// ═══════════════════════════════════════════════════════════ PR 20 · Diálogos propios (sustituyen a alert/confirm/prompt del navegador)
+// uiAlert(texto): aviso propio (toast con botón «Entendido»). uiConfirm(texto, opciones) → Promise<boolean>. uiPrompt(texto, valor, opciones) → Promise<string|null>.
+// opciones: {titulo, ok, cancelar, peligro}. Los textos con saltos de línea (\n) se respetan igual que en los avisos nativos.
+// En las pruebas automáticas (navegador controlado, navigator.webdriver) se usan los avisos nativos, que cada prueba sustituye o que Playwright cierra,
+// salvo que la prueba active window.__uiDialogsReal para probar los diálogos propios.
+var _uiNative={alert:window.alert,confirm:window.confirm,prompt:window.prompt};
+function _uiTestNative(){return !!navigator.webdriver&&!window.__uiDialogsReal;}
+function uiAlert(msg){
+  msg=msg==null?'':String(msg);
+  if(_uiTestNative())return window.alert(msg);
+  const prev=document.getElementById('uiAlertToast');if(prev)prev.remove();
+  const el=document.createElement('div');el.id='uiAlertToast';el.className='d-toast d-fl warn ui-alert';el.setAttribute('role','alert');
+  try{el.innerHTML=ico('alert','20');}catch(e){}
+  const tx=document.createElement('span');tx.className='grow';tx.textContent=msg;el.appendChild(tx);
+  const acts=document.createElement('div');acts.className='acts';
+  const b=document.createElement('button');b.type='button';b.className='btn-sec';b.textContent='Entendido';b.onclick=function(){el.remove();};
+  acts.appendChild(b);el.appendChild(acts);
+  document.body.appendChild(el);
+  clearTimeout(el._t);el._t=setTimeout(()=>{if(el.parentNode)el.remove();},Math.min(20000,Math.max(8000,msg.length*70)));
+}
+var _uiDlgQ=[],_uiDlgOpen=null,_uiDlgSeq=0;
+function uiConfirm(msg,opts){
+  msg=msg==null?'':String(msg);
+  if(_uiTestNative())return Promise.resolve(!!window.confirm(msg));
+  return new Promise(res=>_uiDlgPush({kind:'confirm',text:msg,opts:opts||{},res:res}));
+}
+function uiPrompt(msg,def,opts){
+  msg=msg==null?'':String(msg);
+  if(_uiTestNative())return Promise.resolve(window.prompt(msg,def==null?'':String(def)));
+  return new Promise(res=>_uiDlgPush({kind:'prompt',text:msg,def:def==null?'':String(def),opts:opts||{},res:res}));
+}
+function _uiDlgPush(it){_uiDlgQ.push(it);if(!_uiDlgOpen)_uiDlgNext();}
+function _uiDanger(it){
+  if(it.opts.peligro!=null)return !!it.opts.peligro;
+  return /borra|elimin|descart|perder|deshacer|quitar/i.test(it.text);
+}
+function _uiDlgNext(){
+  const it=_uiDlgQ.shift();if(!it){_uiDlgOpen=null;return;}
+  _uiDlgOpen=it;
+  const prev=document.activeElement;
+  const id='uiDlg'+(_uiDlgSeq++);
+  const danger=it.kind==='confirm'&&_uiDanger(it);
+  const ov=document.createElement('div');ov.className='d-dlg ui-dlg';ov.id='uiDlg';
+  const box=document.createElement('div');
+  box.setAttribute('role',it.kind==='confirm'?'alertdialog':'dialog');box.setAttribute('aria-modal','true');box.setAttribute('aria-labelledby',id+'T');box.setAttribute('aria-describedby',id+'D');
+  const h=document.createElement('h3');h.id=id+'T';h.textContent=it.opts.titulo||(it.kind==='prompt'?'Escribe el dato':'Confirmar');
+  const p=document.createElement('p');p.id=id+'D';p.className='ui-dlg-txt';p.textContent=it.text;
+  box.appendChild(h);box.appendChild(p);
+  let inp=null;
+  if(it.kind==='prompt'){inp=document.createElement('input');inp.type='text';inp.className='ui-dlg-in';inp.value=it.def;inp.setAttribute('aria-labelledby',id+'T');box.appendChild(inp);}
+  const acts=document.createElement('div');acts.className='ui-dlg-acts';
+  const bc=document.createElement('button');bc.type='button';bc.className='btn-sec';bc.textContent=it.opts.cancelar||'Cancelar';
+  const bo=document.createElement('button');bo.type='button';bo.className=danger?'btn-dang':'btn-pri';bo.textContent=it.opts.ok||'Aceptar';
+  if(danger)bo.setAttribute('data-peligro','1');
+  acts.appendChild(bc);acts.appendChild(bo);box.appendChild(acts);ov.appendChild(box);
+  let done=false;
+  const fin=ok=>{
+    if(done)return;done=true;
+    document.removeEventListener('keydown',onKey,true);
+    ov.remove();
+    try{if(prev&&prev!==document.body&&document.contains(prev)&&typeof prev.focus==='function')prev.focus({preventScroll:true});}catch(e){}
+    it.res(it.kind==='prompt'?(ok?inp.value:null):!!ok);
+    _uiDlgOpen=null;_uiDlgNext();
+  };
+  const focables=()=>[...(inp?[inp]:[]),bc,bo];
+  function onKey(e){
+    if(!_uiDlgOpen||_uiDlgOpen!==it)return;
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();fin(false);return;}
+    if(e.key==='Tab'){
+      const f=focables(),i=f.indexOf(document.activeElement);
+      e.preventDefault();e.stopPropagation();
+      const n=e.shiftKey?(i<=0?f.length-1:i-1):(i<0||i===f.length-1?0:i+1);
+      f[n].focus();return;
+    }
+    if(e.key==='Enter'&&inp&&document.activeElement===inp){e.preventDefault();fin(true);return;}
+  }
+  bc.onclick=()=>fin(false);bo.onclick=()=>fin(true);
+  ov.addEventListener('mousedown',e=>{if(e.target===ov)e.preventDefault();}); // pulsar fuera no cierra (como el confirm nativo) ni quita el foco
+  document.addEventListener('keydown',onKey,true);
+  document.addEventListener('focusin',function fi(e){if(!ov.isConnected){document.removeEventListener('focusin',fi,true);return;}if(!ov.contains(e.target)){(danger?bc:(inp||bo)).focus();}},true);
+  document.body.appendChild(ov);
+  setTimeout(()=>{try{if(inp){inp.focus();inp.select();}else (danger?bc:bo).focus();}catch(e){}},0);
+}

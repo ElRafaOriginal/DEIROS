@@ -227,6 +227,25 @@ def _goto_http(Page):
         if isinstance(expression,str) and not re.match(r'\s*(async\s+)?(function\b|\([^()]*\)\s*=>|\w+\s*=>)',expression):expression='()=>(\n'+expression+'\n)'
         return w(self,expression,**k)
     Page.wait_for_function=wff
+    # PR 20: las confirmaciones ahora son diálogos propios (promesas). En las pruebas uiConfirm/uiPrompt responden al momento
+    # (delegan en el confirm/prompt nativo que sustituye cada prueba), pero la continuación llega en una microtarea: tras cada evaluate
+    # se espera una vuelta del bucle de tareas para que las pruebas que llaman y leen el estado en la misma llamada sigan viendo el resultado.
+    if not getattr(Page,'_deiros_flush',0):
+        _ev=Page.evaluate
+        def _evaluate(self,expression,arg=None):
+            r=_ev(self,expression,arg)
+            try:_ev(self,"()=>new Promise(r=>setTimeout(r,0))")
+            except Exception:pass
+            return r
+        Page.evaluate=_evaluate
+        _eh=Page.evaluate_handle
+        def _evaluate_handle(self,expression,arg=None):
+            r=_eh(self,expression,arg)
+            try:_ev(self,"()=>new Promise(r=>setTimeout(r,0))")
+            except Exception:pass
+            return r
+        Page.evaluate_handle=_evaluate_handle
+        Page._deiros_flush=1
 def new_context(br,fecha=FECHA,tz=TZ,stub=None,routes=True,errs=None,**kw):
     """Contexto de navegador de 390×844 con la fecha fija, la zona horaria de Madrid y la red simulada."""
     o=dict(viewport={'width':390,'height':844},device_scale_factor=1,timezone_id=tz,locale='es-ES');o.update(kw)

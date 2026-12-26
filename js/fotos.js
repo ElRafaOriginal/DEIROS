@@ -427,7 +427,7 @@ function _fxConfirmDelivery(){
   if(!_kmOrAlert(km))return;
   const kmN=km||0;
   // Misma regla B5 que el alquiler (antes de tocar nada): solo bloquea si ambos están rellenos y el inicio ha cambiado; un par antiguo sin tocar se puede confirmar
-  if(kmN>0&&_kmEndBelowStart(kmN,b.kmEnd)&&kmN!==_parseKm(b.kmStart)){alert('Los km de fin no pueden ser menores que los de inicio');return;}
+  if(kmN>0&&_kmEndBelowStart(kmN,b.kmEnd)&&kmN!==_parseKm(b.kmStart)){uiAlert('Los km de fin no pueden ser menores que los de inicio');return;}
   const pl=(document.getElementById('fxPlace')?.value||'').trim(),nota=(document.getElementById('fxNota')?.value||'').trim().slice(0,300);
   b.delivered=true;if(!b.deliveredAt)b.deliveredAt=new Date().toISOString();
   if(kmN>0)b.kmStart=kmN;
@@ -514,7 +514,7 @@ async function _fxSetNota(aid,fid,val){const a=_fx.A[aid],f=a&&a.fotos.find(x=>x
 function _fxQuick(aid,fid,q){const i=document.getElementById('fxVNota');if(!i)return;i.value=q+(i.value.trim()?' · '+i.value.trim():'');_fxSetNota(aid,fid,i.value);i.focus();}
 async function _fxSetNuevo(aid,fid,on){const a=_fx.A[aid],f=a&&a.fotos.find(x=>x.id===fid);if(!f)return;const n=document.getElementById('fxVNota');if(n)f.nota=String(n.value||'').trim().slice(0,200);f.nuevo=!!on;await _fxSaveActa(a);_fxView();_fxRepaint();_fxKick(true);}
 async function _fxRemove(aid,fid){
-  if(!confirm('¿Borrar esta foto?'))return;
+  if(!await uiConfirm('¿Borrar esta foto?'))return;
   const a=_fx.A[aid];if(!a)return;a.fotos=a.fotos.filter(x=>x.id!==fid);
   await _fxDropFoto(aid,fid);await _fxSaveActa(a);_fxVClose();_fxRepaint();_fxStat();_fxKick(true);
 }
@@ -858,7 +858,7 @@ async function _gxAdd(L){
   finally{_gx.busy=false;if(document.getElementById('gxV'))_gxV();_gxRepaint();_fxStat();_fxKick(true);}
 }
 async function _gxRemove(vid,pos){
-  if(!confirm(pos===1?'¿Borrar la portada?':'¿Borrar esta foto?'))return;
+  if(!await uiConfirm(pos===1?'¿Borrar la portada?':'¿Borrar esta foto?'))return;
   const gid=_gxId(vid),g=_fx.A[gid],f=g&&g.fotos.find(x=>x.pos===pos);if(!f)return;
   g.fotos=g.fotos.filter(x=>x.id!==f.id);delete _gx.full[f.id];
   await _fxDropFoto(gid,f.id);await _gxSave(g);

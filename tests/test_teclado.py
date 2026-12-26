@@ -58,12 +58,13 @@ def run_case(pg,mode,name,js,sel):
     vis=gm['top']>=gm['vvT'] and gm['bottom']<=gm['vvT']+gm['vvH'] and gm['shBottom']<=gm['vvT']+gm['vvH']+1
     return vis,gm
 def drag(pg,dy):
-    return pg.evaluate("""dy=>{const sh=document.getElementById('SH'),h=sh.querySelector('.sh');const r=h.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+2;
+    return pg.evaluate("""async dy=>{const sh=document.getElementById('SH'),h=sh.querySelector('.sh');const r=h.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+2;
      const T=yy=>new Touch({identifier:1,target:h,clientX:x,clientY:yy});
      h.dispatchEvent(new TouchEvent('touchstart',{touches:[T(y)],changedTouches:[T(y)],bubbles:true}));
      h.dispatchEvent(new TouchEvent('touchmove',{touches:[T(y+dy)],changedTouches:[T(y+dy)],bubbles:true}));
      const mid=sh.style.transform;
      h.dispatchEvent(new TouchEvent('touchend',{touches:[],changedTouches:[T(y+dy)],bubbles:true}));
+     await new Promise(r=>setTimeout(r,50)); // PR 20: el aviso de descartar es un diálogo propio (promesa)
      return {mid,open:sh.classList.contains('open'),tr:sh.style.transform,cf:window.__CF.length};}""",dy)
 with sync_playwright() as p:
     b=H.launch(p)
