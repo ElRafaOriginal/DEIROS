@@ -2573,11 +2573,11 @@ function renderDash(el){
       const _fz=(k===2&&_fianzaStatus(b)==='pending')?`<div class="s fz">${ico('lock')} Fianza pendiente · ${fmtF(b.fianza)}</div>`:'';
       const _act=k===0?(b.delivered?'<span class="chip chip-ok">Entregado</span>':_hoyBtn('toggleDelivery',b,v,'car','Entregar'))
         :(b.returned?'<span class="chip chip-ok">Devuelto</span>':_hoyBtn('toggleReturn',b,v,'key','Devolver'));
-      return `<div class="dh-row" onclick="openV('${escJs(v.id)}');setTimeout(()=>showBookingById('${escJs(b.id)}'),200)">
+      return `<button type="button" class="as-btn dh-row" onclick="openV('${escJs(v.id)}');setTimeout(()=>showBookingById('${escJs(b.id)}'),200)">
         <i class="dh-dot"${v.color?' style="background:'+safeColor(v.color)+'"':''}></i>
         <div style="min-width:0"><div class="t ell">${esc(v.name)}${b.clientName?' · '+esc(b.clientName):''}</div><div class="s">${_chip}${_when?'<span>'+_when+'</span>':''}</div>${_fz}</div>
         <div class="r">${_act}${_waBtns(_waPhB(b),'b',b.id,1)}</div>
-      </div>`;}).join('')}</div>`:'<p class="hoy-e">Nada para hoy: sin entregas ni devoluciones pendientes.</p>'}
+      </button>`;}).join('')}</div>`:'<p class="hoy-e">Nada para hoy: sin entregas ni devoluciones pendientes.</p>'}
   </section>`;
 
   if(!activeV.length){
@@ -2622,7 +2622,7 @@ function renderDash(el){
     if(activeRentals.length){
       h+=`<div style="background:var(--bg2);border:1px solid var(--acc-b);border-radius:14px;padding:20px;margin-bottom:16px">
         <div class="sec" style="color:var(--amber);margin-bottom:14px">${ico('key')} EN ALQUILER AHORA (${activeRentals.length})</div>
-        ${activeRentals.map(b=>`<div onclick="openV('${escJs(b.vid)}')" style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--border);cursor:pointer">
+        ${activeRentals.map(b=>`<button type="button" onclick="openV('${escJs(b.vid)}')" style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--border);cursor:pointer" class="as-btn">
           <div>
             <div style="font-size:13px;font-weight:600">${esc(b.vname)}</div>
             <div style="font-size:12px;color:var(--text3);margin-top:2px">${b.clientName?(ico('user')+' ')+esc(b.clientName):''}</div>
@@ -2631,17 +2631,17 @@ function renderDash(el){
             <div style="font-family:var(--mono);font-size:12px;font-weight:700;color:var(--green)">${fmt(b.amount)}</div>
             <div style="font-size:12px;color:var(--amber)">hasta ${esc(fmtDMY(b.endDate))}</div>
           </div>
-        </div>`).join('')}
+        </button>`).join('')}
       </div>`;
     }
     if(alerts.length){
       h+=`<div style="background:var(--bg2);border:1px solid var(--err-b);border-radius:14px;padding:20px;margin-bottom:16px">
         <div class="sec" style="color:var(--text);margin-bottom:14px">${ico('bell')} ALERTAS (${alerts.length})</div>
-        ${_alGrupos(alerts.slice(0,8)).map(g=>`<div class="al-g" data-vid="${esc(g.vid)}"><div class="al-gh" onclick="openV('${escJs(g.vid)}')">${ico('car')} ${esc(g.vname)}<span class="q">${g.items.length} alerta${g.items.length>1?'s':''}</span></div>`+g.items.map(a=>`<div class="al-gi" style="padding:9px 0;border-bottom:1px solid var(--border)">
-          <div onclick="openV('${escJs(a.vid)}')" style="display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer">
+        ${_alGrupos(alerts.slice(0,8)).map(g=>`<div class="al-g" data-vid="${esc(g.vid)}"><button type="button" class="as-btn al-gh" onclick="openV('${escJs(g.vid)}')">${ico('car')} ${esc(g.vname)}<span class="q">${g.items.length} alerta${g.items.length>1?'s':''}</span></button>`+g.items.map(a=>`<div class="al-gi" style="padding:9px 0;border-bottom:1px solid var(--border)">
+          <button type="button" onclick="openV('${escJs(a.vid)}')" style="display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer" class="as-btn">
             <div style="font-size:12px;color:var(--text2);min-width:0">${a.ico?ico(a.ico)+' ':''}${esc(a.label)}</div>
             <span style="font-family:var(--mono);font-size:12px;font-weight:700;padding:3px 8px;border-radius:6px;white-space:nowrap;background:${a.expired?'var(--err-s)':'var(--warn-s)'};color:${a.expired?'var(--red)':'var(--color-warn)'}">${esc(_alChip(a))}</span>
-          </div>
+          </button>
           ${_alActs(a)}
         </div>`).join('')+`</div>`).join('')}
       </div>`;
@@ -2663,7 +2663,7 @@ function renderDash(el){
           const p=PLATS[b.platform];
           const daysUntil=Math.ceil((new Date(b.startDate)-new Date(nowStr))/864e5);
           const dur=_rentDaysTxt(_rentDays(b.startDate,b.startTime,b.endDate,b.endTime),'c');
-          return '<div onclick="openV(\''+escJs(b.vid)+'\');setTimeout(()=>showBooking(\''+escJs(b.startDate)+'\'),200)" style="display:flex;align-items:center;gap:12px;padding:11px 14px;cursor:pointer;border-bottom:'+(i<upcoming2.slice(0,8).length-1?'1px solid var(--border)':'none')+'" onmouseover="this.style.background=\'var(--bg3)\'" onmouseout="this.style.background=\'\'">'
+          return '<button type="button" onclick="openV(\''+escJs(b.vid)+'\');setTimeout(()=>showBooking(\''+escJs(b.startDate)+'\'),200)" style="display:flex;align-items:center;gap:12px;padding:11px 14px;cursor:pointer;border-bottom:'+(i<upcoming2.slice(0,8).length-1?'1px solid var(--border)':'none')+'" onmouseover="this.style.background=\'var(--bg3)\'" onmouseout="this.style.background=\'\'" class="as-btn">'
             +'<div style="width:4px;height:36px;border-radius:2px;background:'+safeColor(b.vcolor)+';flex-shrink:0"></div>'
             +'<div style="flex:1;min-width:0">'
             +'<div style="font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(b.vname)+(b.clientName?' · '+esc(b.clientName):'')+'</div>'
@@ -2673,7 +2673,7 @@ function renderDash(el){
             +'<div style="font-family:var(--mono);font-size:13px;font-weight:700;color:var(--green)">'+fmtF(b.amount)+'</div>'
             +'<div style="font-size:12px;color:'+(daysUntil<=3?'var(--amber)':'var(--text3)')+';margin-top:2px">En '+daysUntil+'d</div>'
             +'</div>'
-            +'</div>';
+            +'</button>';
         }).join('')}
       </div>`;
     }
@@ -2689,12 +2689,12 @@ function renderDash(el){
       if(_alSig&&_alSig!==_alS)_alO=true;
       h+=`<details class="dh-yr dh-al"${_alO?' open':''} data-sig="${esc(_alSig)}" ontoggle="try{localStorage.setItem('deiros_dashAlOpen',this.open?'1':'0');localStorage.setItem('deiros_dashAlSeen',this.dataset.sig)}catch(e){}">
         <summary><span class="q${_alV.length?' err':''}">Alertas${_alV.length?' · '+_alV.length+' vencida'+(_alV.length>1?'s':''):''}</span><span class="dh-nn"><span class="q ${_alV.length?'err':'ac c-warn'}">${_n2(alerts.length)}</span>${_PLUS}</span></summary>
-        <div class="dh-list">${(()=>{let _ai=0;return _alGrupos(alerts.slice(0,5)).map(g=>`<div class="al-g" data-vid="${esc(g.vid)}"><div class="al-gh" onclick="openV('${escJs(g.vid)}')">${ico('car')} ${esc(g.vname)}<span class="q">${g.items.length} alerta${g.items.length>1?'s':''}</span></div>`+g.items.map(a=>{_ai++;return `<div class="dh-row al-gi" onclick="openV('${escJs(a.vid)}')">
+        <div class="dh-list">${(()=>{let _ai=0;return _alGrupos(alerts.slice(0,5)).map(g=>`<div class="al-g" data-vid="${esc(g.vid)}"><button type="button" class="as-btn al-gh" onclick="openV('${escJs(g.vid)}')">${ico('car')} ${esc(g.vname)}<span class="q">${g.items.length} alerta${g.items.length>1?'s':''}</span></button>`+g.items.map(a=>{_ai++;return `<button type="button" class="as-btn dh-row al-gi" onclick="openV('${escJs(a.vid)}')">
           <span class="q">${_n2(_ai)}</span>
           <div style="min-width:0"><div class="s">${a.ico?ico(a.ico)+' ':''}${esc(a.label)}</div></div>
           <span class="chip ${a.expired?'chip-err':'chip-warn'}">${esc(_alChip(a))}</span>
           ${_alActs(a)}
-        </div>`;}).join('')+`</div>`).join('');})()}</div>
+        </button>`;}).join('')+`</div>`).join('');})()}</div>
       </details>`;
     }
     h+=_hoyH; // y lo del día: entregas y devoluciones de hoy y atrasadas
@@ -2703,11 +2703,11 @@ function renderDash(el){
       let _ro=true;try{_ro=localStorage.getItem('deiros_dashRentOpen')!=='0';}catch(e){}
       h+=`<details class="dh-yr dh-now"${_ro?' open':''} ontoggle="try{localStorage.setItem('deiros_dashRentOpen',this.open?'1':'0')}catch(e){}">
         <summary><span class="q">En alquiler ahora</span><span class="dh-nn"><span class="q ac">${_n2(activeRentals.length)}</span>${_PLUS}</span></summary>
-        <div class="dh-list">${activeRentals.map(b=>{const _d=Math.max(0,Math.ceil((new Date(b.endDate)-new Date(hoy))/864e5));return `<div class="dh-row" onclick="openV('${escJs(b.vid)}')">
+        <div class="dh-list">${activeRentals.map(b=>{const _d=Math.max(0,Math.ceil((new Date(b.endDate)-new Date(hoy))/864e5));return `<button type="button" class="as-btn dh-row" onclick="openV('${escJs(b.vid)}')">
           <i class="dh-dot"${b.vcolor?' style="background:'+safeColor(b.vcolor)+'"':''}></i>
           <div style="min-width:0"><div class="t ell">${esc(b.vname)}</div><div class="s">${b.clientName?`<span>${esc(b.clientName)}</span>`:''}<span>${b.clientName?'· ':''}hasta ${esc(fmtDMY(b.endDate).slice(0,5))}</span></div></div>
           <div class="r"><b>${fmt(b.amount)}</b><span class="chip ${_d<=2?'chip-warn':'chip-gray'}" title="Termina en ${_d} días">${_d}D</span></div>
-        </div>`;}).join('')}</div>
+        </button>`;}).join('')}</div>
       </details>`;
     }
     // ── PRÓXIMOS ALQUILERES ───────────────────────────────────────────────
@@ -2722,14 +2722,14 @@ function renderDash(el){
           const p=PLATS[b.platform];
           const daysUntil=Math.ceil((new Date(b.startDate)-new Date(nowStr))/864e5);
           const dur=_rentDaysTxt(_rentDays(b.startDate,b.startTime,b.endDate,b.endTime),'c');
-          return '<div class="dh-row" onclick="openV(\''+escJs(b.vid)+'\');setTimeout(()=>showBooking(\''+escJs(b.startDate)+'\'),200)">'
+          return '<button type="button" class="as-btn dh-row" onclick="openV(\''+escJs(b.vid)+'\');setTimeout(()=>showBooking(\''+escJs(b.startDate)+'\'),200)">'
             +'<i class="dh-dot"'+(b.vcolor?' style="background:'+safeColor(b.vcolor)+'"':'')+'></i>'
             +'<div style="min-width:0">'
             +'<div class="t ell">'+esc(b.vname)+(b.clientName?' · '+esc(b.clientName):'')+'</div>'
             +'<div class="s">'+esc(fmtDMY(b.startDate))+' → '+esc(fmtDMY(b.endDate))+' · '+dur+(p?' · '+esc(p.label):'')+'</div>'
             +'</div>'
             +'<div class="r"><b>'+fmtF(b.amount)+'</b><span class="chip '+(daysUntil<=3?'chip-amber':'chip-gray')+'">En '+daysUntil+'d</span></div>'
-            +'</div>';
+            +'</button>';
         }).join('')}
       </div></section>`;
     }
@@ -2771,7 +2771,7 @@ function vcardH(v){
   // Balance en Doto: entero sin separador de miles + céntimos en mono (mismo importe que antes: vP)
   const _bS=fmtF(vP).split(','),_bE=(vP>=0?'+':'')+_bS[0].replace(/\./g,''),_bD=_bS.length>1?','+_bS.slice(1).join(','):'';
   const _cv=_gxCover(v); // portada de la galería (#123) o, si no hay, la foto antigua
-  return `<div class="vcard vk fl-k${_cv?' cv':''}" onclick="openV('${escJs(v.id)}')">${_cv?'<img class="fl-cv" src="'+esc(_cv)+'" alt="">':''}
+  return `<button type="button" class="as-btn vcard vk fl-k${_cv?' cv':''}" onclick="openV('${escJs(v.id)}')">${_cv?'<img class="fl-cv" src="'+esc(_cv)+'" alt="">':''}
     <div class="d-ch"><span class="dh-cl"><i class="dh-dot"${v.color?' style="background:'+safeColor(v.color)+'"':''}></i><span class="q">${vtypeLabel(v.vehicle_type||'turismo')}</span></span>${isM?'<span class="chip">'+ico('handshake')+' Gestión</span>':''}</div>
     <div class="d-ct fl-n">${esc(v.name)}</div>
     <div class="d-meta fl-p">${esc(v.plate)}${v.model?' · '+esc(v.model):''}${v.year?' · '+esc(v.year):''}</div>
@@ -2783,7 +2783,7 @@ function vcardH(v){
     </div>
     <div class="vk-bar"><i style="width:${Number(iPct)}%"></i><i style="width:${Number(ePct)}%"></i></div>
     ${isM?`<div class="vk-ln"><span class="q">Comisión Deiros · ${_fmtPct(comm)}%</span><b style="color:${share>0?'var(--color-ok)':share<0?'var(--red)':'var(--text)'}">${fmtF(share)}</b></div>`:''}
-  </div>`;
+  </button>`;
 }
 
 // ═══════════════════════════════════════════════════════════ FLEET LIST
@@ -2840,11 +2840,11 @@ function renderListBody(){
         h+=_sh(t,list.length)+`<div class="vg-g">`;
         list.forEach(v=>{
           const vI=tInc(v),vE=tExp(v),vP=vI-vE;
-          h+=`<div class="vg" onclick="openV('${escJs(v.id)}')">${(c=>c?'<img class="vg-cv" src="'+esc(c)+'" alt="">':'')(_gxCover(v))}
+          h+=`<button type="button" class="as-btn vg" onclick="openV('${escJs(v.id)}')">${(c=>c?'<img class="vg-cv" src="'+esc(c)+'" alt="">':'')(_gxCover(v))}
             <div class="vg-n">${_dot(v)}<span>${esc(v.name)}</span></div>
             <div class="vk-p">${esc(v.plate)}${v.model?' · '+esc(v.model):''}</div>
             <div class="spec"><div class="w2">INGRESOS<b>${fmt(vI)}</b></div><div class="w2">BALANCE<b style="color:${vP>0?'var(--color-ok)':vP<0?'var(--red)':'var(--text)'}">${fmt(vP)}</b></div></div>
-          </div>`;
+          </button>`;
         });
         h+=`</div>`;
       };
@@ -2867,11 +2867,11 @@ function renderListBody(){
           h+=_sh(t,list.length)+`<div class="d-list vr-l">`;
           list.forEach(v=>{
             const vI=tInc(v),vP=vI-tExp(v);
-            h+=`<div class="d-row dh-row fl-r" onclick="openV('${escJs(v.id)}')">
+            h+=`<button type="button" class="as-btn d-row dh-row fl-r" onclick="openV('${escJs(v.id)}')">
               ${_dot(v)}
               <div style="min-width:0"><div class="t ell fl-n">${esc(v.name)}</div><div class="s ell">${esc(v.plate)}${v.model?' · '+esc(v.model):''}</div><div class="vr-c">${getVStatus(v).row}</div></div>
               <div class="r"><b>${fmt(vI)}</b><span class="vr-b" style="color:${vP>0?'var(--color-ok)':vP<0?'var(--red)':'var(--text2)'}">${vP>=0?'+':''}${fmt(vP)}</span></div>
-            </div>`;
+            </button>`;
           });
           h+=`</div>`;
           return;
@@ -2890,7 +2890,7 @@ function renderListBody(){
         list.forEach((v,i)=>{
           const vI=tInc(v),vP=vI-tExp(v);
           const {chip}=getVStatus(v);
-          h+=`<tr class="ftr" onclick="openV('${escJs(v.id)}')">
+          h+=`<tr class="ftr" onclick="openV('${escJs(v.id)}')" role="button" tabindex="0">
             <td>
               <div style="display:flex;align-items:center;gap:10px">
                 ${_dot(v)}
@@ -2937,14 +2937,14 @@ function renderList(el){
   <div id="flotaFilterPanel" class="fx-fp" style="display:${_flotaFiltersOpen?'block':'none'}">
     <div class="q">Propiedad</div>
     <div class="pills">
-      <div class="pill" id="vtp-own-all" onclick="setFlotaOwnership('')" aria-pressed="${!_filterOwnership}">Todos</div>
-      <div class="pill" id="vtp-own-own" onclick="setFlotaOwnership('own')" aria-pressed="${_filterOwnership==='own'}">${ico('car')} Propio</div>
-      <div class="pill" id="vtp-own-managed" onclick="setFlotaOwnership('managed')" aria-pressed="${_filterOwnership==='managed'}">${ico('handshake')} Gestión</div>
+      <button type="button" class="as-btn pill" id="vtp-own-all" onclick="setFlotaOwnership('')" aria-pressed="${!_filterOwnership}">Todos</button>
+      <button type="button" class="as-btn pill" id="vtp-own-own" onclick="setFlotaOwnership('own')" aria-pressed="${_filterOwnership==='own'}">${ico('car')} Propio</button>
+      <button type="button" class="as-btn pill" id="vtp-own-managed" onclick="setFlotaOwnership('managed')" aria-pressed="${_filterOwnership==='managed'}">${ico('handshake')} Gestión</button>
     </div>
     <div class="q">Tipo de vehículo</div>
     <div class="pills">
-      <div class="pill" id="vtp-all" onclick="setFlotaVtype('')" aria-pressed="${!_filterVtype}">Todos</div>
-      ${VTYPES.map(t=>`<div class="pill" id="vtp-${t.id}" onclick="setFlotaVtype('${escJs(t.id)}')" aria-pressed="${_filterVtype===t.id}">${ico(t.icon)} ${t.label}</div>`).join('')}
+      <button type="button" class="as-btn pill" id="vtp-all" onclick="setFlotaVtype('')" aria-pressed="${!_filterVtype}">Todos</button>
+      ${VTYPES.map(t=>`<button type="button" class="as-btn pill" id="vtp-${t.id}" onclick="setFlotaVtype('${escJs(t.id)}')" aria-pressed="${_filterVtype===t.id}">${ico(t.icon)} ${t.label}</button>`).join('')}
     </div>
   </div>
   <div id="flota-results"></div></div>${_isDesk()?'</div><div id="flota-right-panel">'+buildFlotaRightPanel()+'</div></div>':''}`;
@@ -2957,7 +2957,7 @@ function renderDetail(el){
   const v=gV();if(!v){nav('vehicles');return;}
   const isM=v.vtype==='managed';
   // Cabecera del coche en una línea (el nombre y la matrícula ya están en la barra, D1): punto + tipo · modelo · año · chip GESTIÓN (solo en gestión); pestañas en selector segmentado
-  let h=`<div class="anim"><div class="back fl-back" onclick="goBack()"><span style="font-size:18px">${ico('arrow-left')}</span>Volver</div>
+  let h=`<div class="anim"><button type="button" class="as-btn back fl-back" onclick="goBack()"><span style="font-size:18px">${ico('arrow-left')}</span>Volver</button>
   <div class="fl-hd"><span class="dh-cl"><i class="dh-dot"${v.color?' style="background:'+safeColor(v.color)+'"':''}></i><span class="q">${vtypeLabel(v.vehicle_type||'turismo')}</span></span><span class="d-meta">${[v.model,v.year].filter(Boolean).map(x=>esc(x)).join(' · ')}</span>${isM?'<span class="chip">'+ico('handshake')+' Gestión</span>':''}</div>
   <div class="d-seg fl-tabs" role="group" aria-label="Ficha del vehículo">
     <button type="button" aria-pressed="${AT==='calendar'}" onclick="switchTab('calendar')">${ico('calendar')} Alquileres</button>
@@ -3024,10 +3024,10 @@ function renderCal(v){
           const top=50-(bars.length-1)*3+i*6;
           return `<div style="position:absolute;top:calc(${top}% - 2px);left:${lp}%;right:${rp}%;height:3px;background:${safeColor(b.col)};border-radius:${rL} ${rR} ${rR} ${rL}"></div>`;
         }).join('');
-        return `<div class="tap44 calcell${isT?' t':''}${sc}" onclick="${fn}" style="border-color:${isT?'var(--amber)':bd}">
+        return `<button type="button" class="as-btn tap44 calcell${isT?' t':''}${sc}" onclick="${fn}" style="border-color:${isT?'var(--amber)':bd}">
           <span class="cal-d">${d}</span>
           ${lineHtml}
-        </div>`;
+        </button>`;
       }).join('')}
     </div>
     <div class="cal-lg" aria-label="Colores por plataforma">
@@ -3078,7 +3078,7 @@ function renderCal(v){
       const multiMonth=b.startDate.slice(0,7)!==b.endDate.slice(0,7);
       const bId=b.id, bSd=b.startDate;
       listHtml+=
-        '<div class="fl-bk" onclick="showBookingById(\''+escJs(bId)+'\')">'+
+        '<div class="fl-bk" onclick="showBookingById(\''+escJs(bId)+'\')" role="button" tabindex="0">'+
         // Fila fina: cliente e importe · fechas y horas con la duración, estado (chip con icono) · teléfono o plataforma
         '<div class="fl-bh"><span class="t">'+esc(b.clientName||'Sin nombre')+'</span><b>'+fmtF(total)+'</b></div>'+
         '<div class="fl-bs"><span>'+esc(fmtDMY(b.startDate).slice(0,5))+(b.startTime?' '+esc(b.startTime):'')+' → '+esc(fmtDMY(b.endDate).slice(0,5))+(b.endTime?' '+esc(b.endTime):'')+' · '+dur+'</span><span class="chip" style="color:'+safeColor(col)+'">'+lbl+'</span></div>'+
@@ -3435,7 +3435,7 @@ function showBooking(k,_overrideId){
       const tI=fI.reduce((s,f)=>s+Number(f.amount),0);const tE=fE.reduce((s,f)=>s+Number(f.amount),0);
       const fmt2=n=>new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(n);
       let h='<section class="al-s"><div class="al-h"><h3>Ingresos y gastos</h3>'
-        +'<span onclick="repairBookingFinances(\''+escJs(b.id)+('\')" title="Sincronizar finanzas del vehículo" class="bk-sync">'+ico('repeat')+'</span></div>')
+        +'<button type="button" onclick="repairBookingFinances(\''+escJs(b.id)+('\')" title="Sincronizar finanzas del vehículo" class="as-btn as-btn-in bk-sync">'+ico('repeat')+'</button></div>')
         +'<div class="al-l">'
         +'<div class="al-li"><span>Base alquiler</span><b>+'+fmt2(b.amount)+'</b></div>'
         +(()=>{
@@ -3444,8 +3444,8 @@ function showBooking(k,_overrideId){
           const _extTotal=_autoExtraSum>0?_autoExtraSum:_extrasArrSum;
           return _extTotal>0?'<div class="al-li"><span>Extras contrato</span><b>+'+fmt2(_extTotal)+'</b></div>':'';
         })();
-      if(fI.length){h+='<span class="q ok al-q">Ingresos adicionales</span>';fI.forEach(f=>{h+='<div class="al-mv"><div class="t">'+esc(f.concept)+'<span>'+esc(fmtDMY(f.date))+(f.notes?' · '+esc(f.notes):'')+'</span></div><b class="ok">+'+fmt2(f.amount)+'</b><span onclick="delBookingFinance(\''+escJs(b.id)+'\',\''+escJs(f.id)+'\')" role="button" aria-label="Borrar movimiento" class="al-x">×</span></div>';});h+='<div class="al-st ok">Total: +'+fmt2(tI)+'</div>';}
-      if(fE.length){h+='<span class="q err al-q">Gastos</span>';fE.forEach(f=>{h+='<div class="al-mv"><div class="t">'+esc(f.concept)+'<span>'+esc(fmtDMY(f.date))+(f.notes?' · '+esc(f.notes):'')+'</span></div><b class="err">-'+fmt2(f.amount)+'</b><span onclick="delBookingFinance(\''+escJs(b.id)+'\',\''+escJs(f.id)+'\')" role="button" aria-label="Borrar movimiento" class="al-x">×</span></div>';});h+='<div class="al-st err">Total: -'+fmt2(tE)+'</div>';}
+      if(fI.length){h+='<span class="q ok al-q">Ingresos adicionales</span>';fI.forEach(f=>{h+='<div class="al-mv"><div class="t">'+esc(f.concept)+'<span>'+esc(fmtDMY(f.date))+(f.notes?' · '+esc(f.notes):'')+'</span></div><b class="ok">+'+fmt2(f.amount)+'</b><button type="button" onclick="delBookingFinance(\''+escJs(b.id)+'\',\''+escJs(f.id)+'\')" role="button" aria-label="Borrar movimiento" class="as-btn as-btn-in al-x">×</button></div>';});h+='<div class="al-st ok">Total: +'+fmt2(tI)+'</div>';}
+      if(fE.length){h+='<span class="q err al-q">Gastos</span>';fE.forEach(f=>{h+='<div class="al-mv"><div class="t">'+esc(f.concept)+'<span>'+esc(fmtDMY(f.date))+(f.notes?' · '+esc(f.notes):'')+'</span></div><b class="err">-'+fmt2(f.amount)+'</b><button type="button" onclick="delBookingFinance(\''+escJs(b.id)+'\',\''+escJs(f.id)+'\')" role="button" aria-label="Borrar movimiento" class="as-btn as-btn-in al-x">×</button></div>';});h+='<div class="al-st err">Total: -'+fmt2(tE)+'</div>';}
       h+='</div><div class="d-tot al-res">'
         +'<span class="q">Resultado del alquiler</span>'
         +(()=>{
@@ -3980,7 +3980,7 @@ function openNewRentalPicker(clId){ // #139 clId: ficha ya elegida (botón «Nue
   info.forEach(({v,activeB,nextB})=>{
     const statusTxt=activeB?`<span class="chip chip-amber">${ico('key')}<span>En alquiler · ${esc(activeB.clientName||'cliente')}</span></span>`:nextB?`<span class="chip chip-blue"><span>Libre hoy · próx. ${esc(fmtDMY(nextB.startDate))}</span></span>`:`<span class="chip chip-green">${ico('check')}<span>Libre</span></span>`;
     const q=((v.name||'')+' '+(v.plate||'')).toLowerCase();
-    h+=`<div class="nr-pick pk" data-q="${esc(q)}" onclick="_newRentalFor('${escJs(v.id)}','${escJs(clId)}')">
+    h+=`<button type="button" class="as-btn nr-pick pk" data-q="${esc(q)}" onclick="_newRentalFor('${escJs(v.id)}','${escJs(clId)}')">
       <i class="dh-dot"${v.color?' style="background:'+safeColor(v.color)+'"':''}></i>
       <div class="pk-b">
         <div class="pk-n">${esc(v.name)}</div>
@@ -3988,7 +3988,7 @@ function openNewRentalPicker(clId){ // #139 clId: ficha ya elegida (botón «Nue
         <div class="pk-s">${statusTxt}</div>
       </div>
       <span class="pk-ar" aria-hidden="true">›</span>
-    </div>`;
+    </button>`;
   });
   h+=`</div>`;
   openSheet(h);
@@ -4492,7 +4492,7 @@ function renderFin(v){
         <i class="dt ${isIn?'dt-ok':'dt-err'}"></i>
         <div class="t"><span class="c">${isA?ico('car')+' ':''}${esc(e.category)}${esc(_depNoSuma(e))}</span><span class="s">${esc(fmtDMY(e.date))}${e.description?' · '+esc(e.description):''}</span>${e.maint?`<span class="s">${ico('wrench')} ${esc(e.maint.work||'')}${e.maint.km?' · '+esc(Number(e.maint.km).toLocaleString('es-ES'))+'km':''}${e.maint.shop?' · '+esc(e.maint.shop):''}</span>`:''}</div>
         <b class="${isIn?'ok':'err'}">${isIn?'+':'-'}${fmt(e.amount)}</b>
-        ${!isA?`<span class="al-x" role="button" aria-label="Borrar movimiento" onclick="delEntry('${escJs(e.id)}')">×</span>`:'<span></span>'}
+        ${!isA?`<button type="button" class="as-btn as-btn-in al-x" role="button" aria-label="Borrar movimiento" onclick="delEntry('${escJs(e.id)}')">×</button>`:'<span></span>'}
       </div>`;
     });
     h+='</div>';
@@ -4948,11 +4948,11 @@ function renderOwnersBody(){
       const totalP=totalI-vehicles.reduce((s,v)=>s+tExp(v),0);
       const avgComm=vehicles.length?Math.round(vehicles.reduce((s,v)=>s+((v.commission==null||v.commission===''?30:Number(v.commission))),0)/vehicles.length*100)/100:0;
       const toOwner=vehicles.reduce((s,v)=>s+_settleTotals(v,_getVehicleAllFinances(v)).toOwner,0);
-      h+=`<div class="d-card s cl-gc" onclick="openOwnerProfile('${escJs(owner.id)}')">
+      h+=`<div class="d-card s cl-gc" onclick="openOwnerProfile('${escJs(owner.id)}')" role="button" tabindex="0">
         <div><div class="cl-gn">${esc(owner.name)}</div>${owner.dni?`<div class="d-meta cl-gm">${esc(_sxM('dni',owner.dni))}</div>`:''}</div>
         <div class="spec cl-gs"><div>Ingresos<b class="cl-in">${fmt(totalI)}</b></div><div>Al prop.<b class="${toOwner<0?'ow-neg':''}">${fmt(toOwner)}</b></div></div>
         <div class="ow-chs">
-          ${vehicles.map(v=>`<span class="chip no-dot ow-vc" onclick="event.stopPropagation();openV('${escJs(v.id)}')">${_vdot(v)}${esc(v.name)}</span>`).join('')}
+          ${vehicles.map(v=>`<button type="button" class="as-btn as-btn-in chip no-dot ow-vc" onclick="event.stopPropagation();openV('${escJs(v.id)}')">${_vdot(v)}${esc(v.name)}</button>`).join('')}
           ${!vehicles.length?'<span class="mono2">Sin vehículos</span>':''}
         </div>
       </div>`;
@@ -4986,7 +4986,7 @@ function renderOwnersBody(){
       const totalP=totalI-totalE;
       const avgComm=vehicles.length?Math.round(vehicles.reduce((s,v)=>s+((v.commission==null||v.commission===''?30:Number(v.commission))),0)/vehicles.length*100)/100:0;
       const toOwner=vehicles.reduce((s,v)=>s+_settleTotals(v,_getVehicleAllFinances(v)).toOwner,0);
-      h+=`<div class="d-card ow-c" onclick="openOwnerProfile('${escJs(owner.id)}')">
+      h+=`<div class="d-card ow-c" onclick="openOwnerProfile('${escJs(owner.id)}')" role="button" tabindex="0">
         <div class="d-ch"><span class="q ac">Propietario</span>
           <div class="ow-ia">
             <button class="d-ib tap44" onclick="event.stopPropagation();openOwnerReport('${escJs(owner.id)}')" aria-label="Informe">${ico('doc')}</button>
@@ -5001,11 +5001,11 @@ function renderOwnersBody(){
           <div>Al propiet.<b class="${toOwner<0?'ow-neg':''}">${fmt(toOwner)}</b></div>
         </div>
         ${vehicles.length?`<div class="d-list ow-vl">
-          ${vehicles.map(v=>`<div class="d-row ow-vr" onclick="openV('${escJs(v.id)}')">
+          ${vehicles.map(v=>`<button type="button" class="as-btn d-row ow-vr" onclick="openV('${escJs(v.id)}')">
             ${_vdot(v)}
             <div class="al-b"><div class="t ell">${esc(v.name)}</div><div class="s">${esc(v.plate)}</div></div>
             <span class="ow-ch">${ico('chevron')}</span>
-          </div>`).join('')}
+          </button>`).join('')}
         </div>`:`<p class="d-hint">Sin vehículos asignados</p>`}
       </div>`;
     });
@@ -5043,7 +5043,7 @@ function buildOwnersStats(){
     </div>
     <div style="background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:20px">
       <div class="sec" style="margin-bottom:14px">LIQUIDACIONES PENDIENTES</div>
-      ${OW.map(o=>{const vs=V.filter(v=>!v.archived&&v.ownerId===o.id);const tot=vs.reduce((s,v)=>s+_settleTotals(v,_getVehicleAllFinances(v)).toOwner,0);return `<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);cursor:pointer" onclick="openOwnerReport('${escJs(o.id)}')"><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700">${esc(o.name)}</div><div style="font-size:12px;color:var(--text3);margin-top:2px">${vs.length} vehículo${vs.length!==1?'s':''}</div></div><div style="text-align:right;flex-shrink:0"><div style="font-family:var(--mono);font-size:14px;font-weight:700;color:var(--amber)">${fmt(tot)}</div><div style="font-size:12px;color:var(--text3);margin-top:2px">Total acum.</div></div></div>`;}).join('')||'<div style="font-size:13px;color:var(--text3);padding:10px 0">Sin propietarios registrados</div>'}
+      ${OW.map(o=>{const vs=V.filter(v=>!v.archived&&v.ownerId===o.id);const tot=vs.reduce((s,v)=>s+_settleTotals(v,_getVehicleAllFinances(v)).toOwner,0);return `<button type="button" style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);cursor:pointer" onclick="openOwnerReport('${escJs(o.id)}')" class="as-btn"><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700">${esc(o.name)}</div><div style="font-size:12px;color:var(--text3);margin-top:2px">${vs.length} vehículo${vs.length!==1?'s':''}</div></div><div style="text-align:right;flex-shrink:0"><div style="font-family:var(--mono);font-size:14px;font-weight:700;color:var(--amber)">${fmt(tot)}</div><div style="font-size:12px;color:var(--text3);margin-top:2px">Total acum.</div></div></button>`;}).join('')||'<div style="font-size:13px;color:var(--text3);padding:10px 0">Sin propietarios registrados</div>'}
     </div>
   </div>`;
 }
@@ -5084,7 +5084,7 @@ function renderOwnerProfile(el){
 
   // Ficha del propietario: tarjeta con rótulo, nombre, ficha técnica (contacto e IBAN) y total al propietario en Doto tras línea discontinua
   let h=`<div class="anim ow-det">
-  <div class="back" onclick="nav('owners')"><span style="font-size:18px">${ico('arrow-left')}</span>Volver a propietarios</div>
+  <button type="button" class="as-btn back" onclick="nav('owners')"><span style="font-size:18px">${ico('arrow-left')}</span>Volver a propietarios</button>
 
   <div class="d-card xl ow-hc">
     <div class="d-ch"><span class="q ac">Propietario</span><span class="sx-r"><span class="q">${String(vehicles.length).padStart(2,'0')} vehículo${vehicles.length!==1?'s':''}</span>${_sxEye(owner.dni||owner.phone||owner.email||owner.iban||owner.address)}</span></div>
@@ -5113,10 +5113,10 @@ function renderOwnerProfile(el){
   ${isD?'<div class="desk-fleet-grid">':''}
   ${vData.map(d=>`
   <div class="d-card ow-vc2">
-    <div class="ow-vh" onclick="openV('${escJs(d.v.id)}')">
+    <button type="button" class="as-btn ow-vh" onclick="openV('${escJs(d.v.id)}')">
       <div class="d-ch"><span class="dh-cl"><i class="dh-dot"${d.v.color?' style="background:'+safeColor(d.v.color)+'"':''}></i><span class="d-ct ow-vn">${esc(d.v.name)}</span></span><span class="chip no-dot">Com. ${_fmtPct(d.comm)}%</span></div>
       <div class="d-meta al-mt6">${esc(d.v.plate)}${esc(d.v.model?' · '+d.v.model:'')}${d.v.km?' · '+Number(d.v.km).toLocaleString('es-ES')+' km':''}</div>
-    </div>
+    </button>
     <div class="spec ow-vs">
       <div>Ingresos<b class="cl-in">${fmt(d.vI)}</b></div>
       <div>Gastos<b class="ow-neg">${fmt(d.vE)}</b></div>
@@ -5124,7 +5124,7 @@ function renderOwnerProfile(el){
       <div>Mes act.<b>${d.mI>0?fmt(d.mI):'—'}</b></div>
     </div>
     ${d.recentBk.length?`<div><span class="q">Últimos alquileres</span>
-    <div class="al-l ow-bl">${d.recentBk.map(b=>{const p=PLATS[b.platform];return '<div class="al-li ow-bk" onclick="showBookingById(\''+escJs(b.id)+'\')"><span><span class="ow-bt">'+esc(fmtDMY(b.startDate))+(b.endDate&&b.endDate!==b.startDate?' → '+esc(fmtDMY(b.endDate)):'')+(b.clientName?' · '+esc(b.clientName):'')+'</span><small>'+esc(p?p.label:b.platform||'—')+'</small></span><b class="cl-in">'+fmtF(b.amount)+'</b></div>';}).join('')}</div></div>`:''}
+    <div class="al-l ow-bl">${d.recentBk.map(b=>{const p=PLATS[b.platform];return '<button type="button" class="as-btn al-li ow-bk" onclick="showBookingById(\''+escJs(b.id)+'\')"><span><span class="ow-bt">'+esc(fmtDMY(b.startDate))+(b.endDate&&b.endDate!==b.startDate?' → '+esc(fmtDMY(b.endDate)):'')+(b.clientName?' · '+esc(b.clientName):'')+'</span><small>'+esc(p?p.label:b.platform||'—')+'</small></span><b class="cl-in">'+fmtF(b.amount)+'</b></button>';}).join('')}</div></div>`:''}
   </div>`).join('')}
   ${isD?'</div>':''}
   </div>`;
@@ -5282,7 +5282,7 @@ function buildFlotaRightPanel(){
     </div>
     <div style="background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:20px">
       <div class="sec" style="margin-bottom:14px">POR VEHÍCULO</div>
-      ${activeV.map(v=>{const vI=tInc(v),vE=tExp(v),vP=vI-vE;return `<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);cursor:pointer" onclick="openV('${escJs(v.id)}')">
+      ${activeV.map(v=>{const vI=tInc(v),vE=tExp(v),vP=vI-vE;return `<button type="button" style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);cursor:pointer" onclick="openV('${escJs(v.id)}')" class="as-btn">
         <div style="width:5px;height:40px;border-radius:3px;background:${safeColor(v.color)};flex-shrink:0"></div>
         <div style="flex:1;min-width:0">
           <div style="font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(v.name)}</div>
@@ -5292,7 +5292,7 @@ function buildFlotaRightPanel(){
           <div style="font-family:var(--mono);font-size:14px;font-weight:700;color:var(--green)">${fmt(vI)}</div>
           <div style="font-family:var(--mono);font-size:12px;color:${vP>0?'var(--color-ok)':vP<0?'var(--red)':'var(--text2)'};margin-top:2px">${vP>=0?'+':''}${fmt(vP)}</div>
         </div>
-      </div>`}).join('')}
+      </button>`}).join('')}
     </div>
   </div>`;
 }
@@ -5384,7 +5384,7 @@ function renderAgendaMobile(res,activeV){
         }
       }else if(st==='maintenance'){chip=`<span class="chip chip-blue">${ico('wrench')} Mantenim.</span>`;}
       else{chip=`<span class="chip chip-red">${ico('ban')} Bloqueado</span>`;}
-      cards+=`<div class="dh-row ag-row" onclick="_agMobOpen('${escJs(v.id)}','${escJs(bid)}')">
+      cards+=`<button type="button" class="as-btn dh-row ag-row" onclick="_agMobOpen('${escJs(v.id)}','${escJs(bid)}')">
         ${_dot(v)}
         <div class="ag-b">
           <div class="t ell">${esc(v.name)} <span class="mono2">${esc(v.plate)}</span></div>
@@ -5392,7 +5392,7 @@ function renderAgendaMobile(res,activeV){
           ${dts?`<div class="s">${dts}</div>`:''}
         </div>
         ${chip}
-      </div>`;
+      </button>`;
     });
     h+=`<section class="ag-day">
       <div class="ag-dh${isT?' t':''}"><h3>${lbl}</h3><span class="q${isT?' ac':''}">${(isT||k===man)?DOW[dt.getDay()]+' · ':''}${esc(fmtDMY(k))}</span></div>
@@ -5412,10 +5412,10 @@ function renderAgendaBody(){
   const dim=new Date(agY,agM+1,0).getDate();
   const days=Array.from({length:dim},(_,i)=>i+1);
   let h=`<div id="agenda-nav" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
-    <div class="tap44" onclick="agPrev()" style="width:40px;height:40px;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px;cursor:pointer">‹</div>
+    <button type="button" class="as-btn tap44" onclick="agPrev()" style="width:40px;height:40px;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px;cursor:pointer">‹</button>
     <div style="font-size:17px;font-weight:800;letter-spacing:1px">${MON_ES[agM].toUpperCase()} ${agY}</div>
     <div style="display:flex;gap:8px"><button class="tap44" onclick="agToday()" style="min-height:40px;padding:0 14px;background:var(--bg3);border:1px solid var(--amber);color:var(--amber);border-radius:8px;font-family:var(--font);font-size:13px;font-weight:700;cursor:pointer">Hoy</button>
-    <div class="tap44" onclick="agNext()" style="width:40px;height:40px;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px;cursor:pointer">›</div></div>
+    <button type="button" class="as-btn tap44" onclick="agNext()" style="width:40px;height:40px;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px;cursor:pointer">›</button></div>
   </div>
   <div id="agenda-scroll" style="overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -16px;padding:0 16px">
   <table class="agenda-table" style="min-width:${Number(dim*26+140)}px;width:100%">
@@ -5424,7 +5424,7 @@ function renderAgendaBody(){
       ${days.map(d=>{const isT=d===today.getDate()&&agM===today.getMonth()&&agY===today.getFullYear();const dow=['D','L','M','X','J','V','S'][new Date(agY,agM,d).getDay()];return `<th style="width:26px;min-width:26px;padding:2px;text-align:center;${isT?'color:var(--amber);font-weight:800;':'color:var(--text3);'}font-size:12px">${d}<br>${dow}</th>`;}).join('')}
     </tr></thead>
     <tbody>
-    ${activeV.map(v=>`<tr onclick="openV('${escJs(v.id)}')" style="cursor:pointer">
+    ${activeV.map(v=>`<tr onclick="openV('${escJs(v.id)}')" style="cursor:pointer" role="button" tabindex="0">
       <td style="padding:3px 6px;position:sticky;left:0;background:var(--bg2);z-index:1;border-bottom:1px solid var(--border)">
         <div style="font-size:12px;font-weight:700;word-break:break-word;max-width:140px">${esc(v.name)}</div>
         <div style="font-family:var(--mono);font-size:12px;color:${plateColor(v.color)}">${esc(v.plate)}</div>
@@ -5467,14 +5467,14 @@ function renderAgenda(el){
       <div id="agFilterPanel" class="fx-fp" style="display:${_agFiltersOpen?'block':'none'}">
         <div class="q">Propiedad</div>
         <div class="pills">
-          <div class="pill" id="agtp-own-all" onclick="setAgendaOwnership('')" aria-pressed="${!_agFilterOwnership}">Todos</div>
-          <div class="pill" id="agtp-own-own" onclick="setAgendaOwnership('own')" aria-pressed="${_agFilterOwnership==='own'}">${ico('car')} Propio</div>
-          <div class="pill" id="agtp-own-managed" onclick="setAgendaOwnership('managed')" aria-pressed="${_agFilterOwnership==='managed'}">${ico('handshake')} Gestión</div>
+          <button type="button" class="as-btn pill" id="agtp-own-all" onclick="setAgendaOwnership('')" aria-pressed="${!_agFilterOwnership}">Todos</button>
+          <button type="button" class="as-btn pill" id="agtp-own-own" onclick="setAgendaOwnership('own')" aria-pressed="${_agFilterOwnership==='own'}">${ico('car')} Propio</button>
+          <button type="button" class="as-btn pill" id="agtp-own-managed" onclick="setAgendaOwnership('managed')" aria-pressed="${_agFilterOwnership==='managed'}">${ico('handshake')} Gestión</button>
         </div>
         <div class="q">Tipo de vehículo</div>
         <div class="pills">
-          <div class="pill" id="agtp-all" onclick="setAgendaVtype('')" aria-pressed="${!_agFilterVtype}">Todos</div>
-          ${VTYPES.map(t=>`<div class="pill" id="agtp-${t.id}" onclick="setAgendaVtype('${escJs(t.id)}')" aria-pressed="${_agFilterVtype===t.id}">${ico(t.icon)} ${t.label}</div>`).join('')}
+          <button type="button" class="as-btn pill" id="agtp-all" onclick="setAgendaVtype('')" aria-pressed="${!_agFilterVtype}">Todos</button>
+          ${VTYPES.map(t=>`<button type="button" class="as-btn pill" id="agtp-${t.id}" onclick="setAgendaVtype('${escJs(t.id)}')" aria-pressed="${_agFilterVtype===t.id}">${ico(t.icon)} ${t.label}</button>`).join('')}
         </div>
       </div>
     </div>
@@ -5527,11 +5527,11 @@ function _rentalsListHtml(){
   // Fila fina (.d-row, como el FAQ de la web): punto del coche · coche y matrícula / cliente / fechas y horas · importe y estado
   const bookingRow=(b,chip)=>{
     const v=b._v;
-    return `<div class="d-row al-r" onclick="openV('${escJs(v.id)}');setTimeout(()=>showBookingById('${escJs(b.id)}'),200)">
+    return `<button type="button" class="as-btn d-row al-r" onclick="openV('${escJs(v.id)}');setTimeout(()=>showBookingById('${escJs(b.id)}'),200)">
       ${_dot(v)}
       <div class="al-b"><div class="t ell">${esc(v.name)} <span class="mono2">${esc(v.plate)}</span></div><div class="al-c">${esc(b.clientName||'Sin cliente')}</div><div class="s">${_dm(b.startDate,b.startTime)} → ${_dm(b.endDate,b.endTime)}</div></div>
       <div class="r"><b>${fmtF(b.amount||0)}</b>${chip}</div>
-    </div>`;
+    </button>`;
   };
 
   let h=`<div class="anim">`;
@@ -5760,8 +5760,8 @@ function showQuoteDetailInContracts(){
   // Prepend back
   const pc=document.getElementById('PC');
   if(pc){
-    const back=document.createElement('div');
-    back.className='back';back.innerHTML=(ico('arrow-left')+' Volver a Contratos');
+    const back=document.createElement('button');back.type='button';
+    back.className='as-btn back';back.innerHTML=(ico('arrow-left')+' Volver a Contratos');
     back.style.marginBottom='12px';back.style.cursor='pointer';
     back.onclick=()=>{_contractsTab='presupuestos';renderContracts(document.getElementById('PC'));};
     pc.insertBefore(back,pc.firstChild);
@@ -5793,7 +5793,7 @@ function _renderWizardStep(){
       const activeB=(v.bookings||[]).find(b=>!b.cancelled&&!b.cancellation&&b.startDate<=today&&b.endDate>=today);
       const nextB=(v.bookings||[]).filter(b=>!b.cancelled&&!b.cancellation&&b.startDate>today).sort((a,b2)=>a.startDate.localeCompare(b2.startDate))[0];
       const statusTxt=activeB?`<span class="chip chip-amber">${ico('key')}<span>En alquiler · ${esc(activeB.clientName||'cliente')}</span></span>`:nextB?`<span class="chip chip-blue"><span>Próx. ${esc(fmtDMY(nextB.startDate))}</span></span>`:`<span class="chip chip-green">${ico('check')}<span>Disponible</span></span>`;
-      h+=`<div class="pk" onclick="_ctWizVid='${escJs(v.id)}';_ctWizStep=2;_renderWizardStep()">
+      h+=`<button type="button" class="as-btn pk" onclick="_ctWizVid='${escJs(v.id)}';_ctWizStep=2;_renderWizardStep()">
         <i class="dh-dot"${v.color?' style="background:'+safeColor(v.color)+'"':''}></i>
         <div class="pk-b">
           <div class="pk-n">${esc(v.name)}</div>
@@ -5801,7 +5801,7 @@ function _renderWizardStep(){
           <div class="pk-s">${statusTxt}</div>
         </div>
         <span class="pk-ar" aria-hidden="true">›</span>
-      </div>`;
+      </button>`;
     });
     if(!activeV.length)h+=`<div class="d-empty">${ico('car')}<h3>Sin vehículos</h3></div>`;
     h+=`</div>`;
@@ -5816,11 +5816,11 @@ function _renderWizardStep(){
     <div class="d-list ct-bl">`;
     bks.forEach((b,i)=>{
       const dur=_rentDaysTxt(_rentDays(b.startDate,b.startTime,b.endDate,b.endTime),'c');
-      h+=`<div class="d-row ct-br" onclick="_ctWizBid='${escJs(b.id)}';_ctWizStep=3;_renderWizardStep()">
+      h+=`<button type="button" class="as-btn d-row ct-br" onclick="_ctWizBid='${escJs(b.id)}';_ctWizStep=3;_renderWizardStep()">
         <span class="q">${String(i+1).padStart(2,'0')}</span>
         <div class="al-b"><div class="t ell">${esc(b.clientName||'Sin cliente')}</div><div class="s">${esc(fmtDMY(b.startDate))} → ${esc(fmtDMY(b.endDate))} · ${dur}</div></div>
         <div class="r"><b>${fmtF(b.amount||0)}</b>${b.cancelled?'<span class="chip chip-red">Cancelado</span>':''}</div>
-      </div>`;
+      </button>`;
     });
     h+=`</div>`;
     if(!bks.length)h+=`<div class="d-empty">${ico('calendar')}<h3>Sin reservas</h3><p>Este vehículo no tiene reservas. Ve a la ficha del vehículo para crear una.</p></div>`;
@@ -5962,9 +5962,9 @@ function renderBiz(el){
     if(!sorted.length)return '';
     const maxVal=sorted[0][1];
     let s=`<div class="nb-acc">`;
-    s+=`<div class="nb-as" role="button" onclick="var el=document.getElementById('${escJs(toggleId)}');el.style.display=el.style.display==='none'?'block':'none';this.querySelector('.chev').style.transform=el.style.display==='none'?'':'rotate(90deg)'">
+    s+=`<button type="button" class="as-btn nb-as" role="button" onclick="var el=document.getElementById('${escJs(toggleId)}');el.style.display=el.style.display==='none'?'block':'none';this.querySelector('.chev').style.transform=el.style.display==='none'?'':'rotate(90deg)'">
       <span class="q">${esc(no)}</span><span class="t">${title}</span><b>${fmt(total)}</b><span class="chev">${ico('chevron')}</span>
-    </div>`;
+    </button>`;
     s+=`<div id="${toggleId}" class="nb-ab" style="display:none">`;
     sorted.forEach(function(entry){const k=entry[0],v=entry[1];
       const pct=Math.round(v/total*100);
@@ -5995,7 +5995,7 @@ function renderBiz(el){
     h+='<div class="d-list fl-ml nb-ml">';
     filtered.forEach(e=>{
       const isIn=e.type==='income';
-      const delBtn=e._auto?'<span></span>':'<span class="al-x" role="button" aria-label="Borrar movimiento" onclick="delBiz(\''+escJs(e.id)+'\')">×</span>';
+      const delBtn=e._auto?'<span></span>':'<button type="button" class="as-btn as-btn-in al-x" role="button" aria-label="Borrar movimiento" onclick="delBiz(\''+escJs(e.id)+'\')">×</button>';
       h+='<div class="fl-mv">'
         +'<i class="dt '+(isIn?'dt-ok':'dt-err')+'"></i>'
         +'<div class="t"><span class="c">'+(e._auto?ico('car')+' ':'')+esc(e.category)+esc(_depNoSuma(e))+'</span>'
@@ -6383,10 +6383,10 @@ function buildMonthlyChart(v){
   // #137 Por cobrar de este coche: el mismo cálculo que el Inicio (_porCobrar: sin futuros ni Amovens/Getaround, restando lo recibido); al tocarlo, la lista
   const _pcV=_porCobrar(v.id),pendingBks=_pcV.rows,totalPending=_pcV.tot;
   const pendingRow=totalPending>0
-    ?`<div class="d-card s hl fl-pd" role="button" tabindex="0" style="cursor:pointer" onclick="openPorCobrar('${escJs(v.id)}')">
+    ?`<button type="button" class="as-btn d-card s hl fl-pd" role="button" tabindex="0" style="cursor:pointer" onclick="openPorCobrar('${escJs(v.id)}')">
         <div><span class="q ac">Por cobrar</span><div class="d-meta">${pendingBks.length} alquiler${pendingBks.length!==1?'es':''} con cobro pendiente</div></div>
         <b>${fmtF(totalPending)}</b>
-      </div>`:''
+      </button>`:''
   return buildChart(fins,chartYear,selKey,'setFM','prevChartYr','nextChartYr','')+pendingRow+commRow;
 }
 function prevChartYr(){chartYear--;renderDetail(document.getElementById('PC'));}
@@ -6562,11 +6562,11 @@ async function _qtAutoRejectBoot(){
 function _qtRow(q,click){
   const v=V.find(v=>v.id===q.vehicleId);
   const _d=s=>esc((fmtDMY(s)||'—').slice(0,5));
-  return `<div class="d-row qt-r" onclick="${click}">
+  return `<button type="button" class="as-btn d-row qt-r" onclick="${click}">
       <i class="dh-dot"${v&&v.color?' style="background:'+safeColor(v.color)+'"':''}></i>
       <div class="al-b"><div class="t ell">${v?esc(v.name)+' <span class="mono2">'+esc(v.plate)+'</span>':'Vehículo no encontrado'}</div><div class="al-c">${esc(q.clientName||'Sin cliente asignado')}</div><div class="s ell">${_d(q.startDate)} → ${_d(q.endDate)} · ${esc(_rentDaysTxt(_rentDays(q.startDate,q.startTime,q.endDate,q.endTime),'c'))} · ${esc(q.num||'—')}</div></div>
       <div class="r"><b>${fmtF(q.totalAmount||0)}</b>${_qtChip(q.status)}</div>
-    </div>`;
+    </button>`;
 }
 
 function renderQuotes(el){
@@ -6591,7 +6591,7 @@ function showQuoteDetail(el){
   const _tV=Number(q.totalAmount)||0,_tS=fmtF(_tV).split(','),_tE=_tS[0].replace(/\./g,''),_tD=_tS.length>1?','+_tS.slice(1).join(','):'';
   // Tarjeta del presupuesto (como la ficha del alquiler): rótulo y estado · coche · número y fecha · ficha técnica · desglose · total Doto tras línea discontinua
   let h=`<div class="anim qt-det">
-  <div class="back" onclick="_quoteEditId=null;renderQuotes(document.getElementById('PC'))"><span style="font-size:18px">${ico('arrow-left')}</span>Volver</div>
+  <button type="button" class="as-btn back" onclick="_quoteEditId=null;renderQuotes(document.getElementById('PC'))"><span style="font-size:18px">${ico('arrow-left')}</span>Volver</button>
   <div class="d-card xl qt-c">
     <div class="d-ch"><span class="q ac">Presupuesto</span>${_qtChip(q.status)}</div>
     <div><div class="d-ct al-ct">${esc(v?v.name+' · '+v.plate:'—')}</div><div class="d-meta al-mt6">${esc(q.num)} · ${esc(fmtDMY(ymd(new Date(q.createdAt))))}</div></div>
@@ -7484,12 +7484,12 @@ function renderMultas(el){
   else h+='<div class="d-list mu-list">'+F.map(f=>{
     const x=_muFindBk(f.bookingId);
     const cli=f.bookingId?(x?(x.b.clientName||'Sin cliente'):(f.clientName||'Alquiler no encontrado')):'Sin conductor vinculado';
-    return '<div class="d-row mu-r" data-fid="'+esc(f.id)+'" role="button" tabindex="0" onclick="_muOpen(\''+escJs(f.id)+'\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();_muOpen(\''+escJs(f.id)+'\')}">'
+    return '<button type="button" class="as-btn d-row mu-r" data-fid="'+esc(f.id)+'" role="button" tabindex="0" onclick="_muOpen(\''+escJs(f.id)+'\')">'
       +'<div class="mu-b"><div class="t ell">'+esc(_muVehTxt(f))+'</div>'
       +'<div class="s">'+esc(fmtDMY(f.date))+(f.time?' · '+esc(f.time):'')+(f.expediente?' · Exp. '+esc(f.expediente):'')+'</div>'
       +'<div class="s ell">'+ico('user','14')+' '+esc(cli)+(f.bookingArch?' · archivado '+esc(f.bookingArch):'')+'</div>'
       +'<div class="mu-ch">'+_muChip(f.status)+(f.dep?'<span class="chip chip-gray">'+ico('lock')+' Fianza −'+fmtF(f.dep.amount)+'</span>':'')+'</div></div>'
-      +'<div class="r"><b>'+fmtF(f.amount)+'</b></div></div>';
+      +'<div class="r"><b>'+fmtF(f.amount)+'</b></div></button>';
   }).join('')+'</div>';
   el.innerHTML=h+'</div>';
   if(_archState!=='ok')_muArchRetry(()=>{if(CV==='multas'&&!AV)render();});
