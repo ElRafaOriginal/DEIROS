@@ -273,22 +273,22 @@ def run():
     J("(()=>{const g=id=>document.getElementById(id),ev=e=>e.dispatchEvent(new Event('input',{bubbles:true}));g('retKmExtra').value='12.000';ev(g('retKmExtra'));})()");W(200)
     chk(abs(float(J("document.getElementById('retKmAmt').value"))-2280)<0.001,'retKmExtra «12.000» → importe 12000 × 0,19 = 2280 €',J("document.getElementById('retKmAmt').value"))
     J("closeSheet()")
-    # Km sueltos / prepago en el alquiler: «12.000» × 0,15 €
+    # PR 21: el campo libre de paquetes de km sustituye a «Km sueltos». «1.200» (punto de miles) → 1200 km × 0,14 € = 168 €
     J("openV('v1');openNewRental()");W(500)
-    r=J("""(()=>{const n=document.getElementById('exKmPrepagoN'),c=document.getElementById('ex_exKmPrepago');
-      if(!n||!c)return [false,null,null];
-      n.value='12.000';c.checked=true;
-      const t=_calcExtrasTotal(1,false),it=t.items.exKmPrepago||{};
+    r=J("""(()=>{const n=document.getElementById('kmFreeN');
+      if(!n)return [false,null,null];
+      n.value='1.200';_kmPackFree('1.200');
+      const t=_calcExtrasTotal(1,false),it=t.items.exKmPack||{};
       return [true,it.amt,it.label||''];})()""")
-    chk(r[0] and r[1]==1800 and '12000' in (r[2] or ''),'exKmPrepagoN «12.000» → 1800 € (12000 × 0,15) y la etiqueta lleva 12000, no 12',r)
+    chk(r[0] and r[1]==168 and '1.200' in (r[2] or ''),'Campo libre de km «1.200» → 168 € (1200 × 0,14) y la etiqueta lleva 1.200, no 1 (PR 21)',r)
     J("closeSheet()")
-    # Contrato: Km base y km sueltos
+    # Contrato: Km base y paquete de km
     J("openV('v1');openContractForm('v1','kmB')");W(500)
-    ct=J("""(()=>{const b=document.getElementById('ctKmInc'),n=document.getElementById('exKmPrepagoN'),c=document.getElementById('ex_exKmPrepago');
+    ct=J("""(()=>{const b=document.getElementById('ctKmInc'),n=document.getElementById('kmFreeN');
       if(!b)return [false,null,null];
-      b.value='12.000';if(n){n.value='1.000';}if(c)c.checked=true;_ctKmUpdate();
+      b.value='12.000';if(n){n.value='1.000';_kmPackFree('1.000');}_ctKmUpdate();
       return [true,(document.getElementById('ctKmTotalBadge')||{}).textContent||'',(document.getElementById('ctKmBaseRef')||{}).textContent||''];})()""")
-    chk(ct[0] and ct[1].replace(' ',' ').replace(' ','') in ('13000km','13.000km') and str(ct[2]).replace('.','')=='12000','Contrato: «12.000» de base + «1.000» sueltos = 13000 km en el total',ct)
+    chk(ct[0] and ct[1].replace('\u00a0',' ').replace(' ','') in ('13000km','13.000km') and str(ct[2]).replace('.','')=='12000','Contrato: «12.000» de base + paquete «1.000» = 13000 km en el total (PR 21)',ct)
     J("closeSheet()")
     # Mantenimiento: saveMaintKm y el alta de un gasto (dato de prueba)
     chk(J("(()=>{saveMaintKm('v1','12.000');return V.find(v=>v.id==='v1').maint_km})()")=='12000','saveMaintKm(«12.000») guarda la cadena "12000"',J("V.find(v=>v.id==='v1').maint_km"))
@@ -301,28 +301,29 @@ def run():
       return [e&&e.maint&&e.maint.km,e&&e.maint&&e.maint.nextKm,v.maint_km];})()""")
     chk(m[0]==12000 and m[1]==15000 and m[2]=='12000','eMaintKm/eMaintNextKm «12.000»/«15.000» guardan 12000 y 15000 (maint_km string "12000")',m)
     J("closeSheet()")
-    # O3: el campo de km sueltos cabe 7+ caracteres
+    # O3 (PR 21): el campo libre de km cabe 7+ caracteres
     J("openV('v1');openNewRental()");W(400)
+    J("(()=>{const g=id=>document.getElementById(id),t=todayStr();g('rSD').value=addDays(t,40);g('rED').value=addDays(t,43);g('rAmt').value='100';})()")
     J("_rwGo(2)");W(300)
-    w=J("(()=>{const n=document.getElementById('exKmPrepagoN');if(!n)return [0,0];n.value='1234567';const cs=getComputedStyle(n),box=n.getBoundingClientRect().width,pad=(parseFloat(cs.paddingLeft)||0)+(parseFloat(cs.paddingRight)||0)+(parseFloat(cs.borderLeftWidth)||0)+(parseFloat(cs.borderRightWidth)||0);return [Math.round(box),Math.round(box-pad),parseFloat(cs.width)||0];})()")
-    chk(w[2]>=120,'Campo de km sueltos: ancho CSS ≥ 120 px (antes 84), para que quepan 7+ caracteres',w)
+    w=J("(()=>{const n=document.getElementById('kmFreeN');if(!n)return [0,0,0];n.value='1234567';const cs=getComputedStyle(n),box=n.getBoundingClientRect().width,pad=(parseFloat(cs.paddingLeft)||0)+(parseFloat(cs.paddingRight)||0)+(parseFloat(cs.borderLeftWidth)||0)+(parseFloat(cs.borderRightWidth)||0);return [Math.round(box),0,box-pad];})()")
+    chk(w[2]>=120,'Campo libre de km: ancho CSS ≥ 120 px, para que quepan 7+ caracteres',w)
     J("closeSheet()")
-    # F1: «12.000,5» en km sueltos se guarda como 12001 y 1800,15 €, y no cambia al editar sin tocar (dato de prueba)
+    # PR 21: paquete escrito «1.200,5» se guarda como 1201 km (168,14 €) y no cambia al editar sin tocar (dato de prueba)
     J("openV('v1');openNewRental()");W(500)
     J("(()=>{const g=id=>document.getElementById(id),t=todayStr();g('rSD').value=addDays(t,40);g('rST').value='10:00';g('rED').value=addDays(t,43);g('rET').value='10:00';g('rAmt').value='100';const p=g('rClientPicker');if(p)p.value='Km Sueltos Prueba';const n=g('rCN');if(n)n.value='Km Sueltos Prueba';const b=g('rClBirth');if(b)b.value='1985-01-01';})()")
     J("_rwGo(2)");W(300)
-    J("(()=>{const n=document.getElementById('exKmPrepagoN'),c=document.getElementById('ex_exKmPrepago');n.value='12.000,5';c.checked=true;_calcExtrasTotal(4,false);})()")
+    J("(()=>{const n=document.getElementById('kmFreeN');n.value='1.200,5';_kmPackFree('1.200,5');})()")
     J("window.__AL=[];submitRental()");W(800)
     bid=J("(()=>{const b=V.find(v=>v.id==='v1').bookings.find(x=>x.clientName==='Km Sueltos Prueba');return b?b.id:null})()")
-    ex=J("(()=>{const b=V.find(v=>v.id==='v1').bookings.find(x=>x.clientName==='Km Sueltos Prueba');const e=(b&&b.extras||[]).find(x=>x.id==='exKmPrepago');return b?[e&&e.amount,e&&e.label||'',_kmPrepagoOf(b),window.__AL||[]]:[null,null,null,window.__AL||[]]})()")
-    chk(bid and abs(float(ex[0])-1800.15)<0.001 and '12001' in (ex[1] or '') and ex[2]==12001,'Alta: «12.000,5» sueltos se guarda como 12001 km y 1800,15 €', (bid,ex))
+    ex=J("(()=>{const b=V.find(v=>v.id==='v1').bookings.find(x=>x.clientName==='Km Sueltos Prueba');const e=(b&&b.extras||[]).find(x=>x.id==='exKmPack');return b?[e&&e.amount,e&&e.label||'',_kmPackOf(b),window.__AL||[],b.kmV]:[null,null,null,window.__AL||[]]})()")
+    chk(bid and abs(float(ex[0] or 0)-168.14)<0.001 and ex[2]==1201 and ex[4]==2,'Alta: paquete «1.200,5» se guarda como 1201 km y 168,14 € (PR 21)', (bid,ex))
     J("closeSheet();openV('v1');editBooking(%r)"%bid if bid else "closeSheet()");W(600)
     if bid:
-        shown=J("(document.getElementById('exKmPrepagoN')||{}).value||''")
-        chk(shown.replace('.','').replace(',','') in ('12001',),'Al editar, el campo muestra 12001 (entero), no 12000.5',shown)
+        shown=J("(document.getElementById('kmFreeN')||{}).value||''")
+        chk(shown.replace('.','').replace(',','') in ('1201',),'Al editar, el campo libre muestra 1201 (entero), no 1200.5',shown)
         J("window.__AL=[];submitEditBooking(%r)"%bid);W(800)
-        ex2=J("(()=>{const b=V.find(v=>v.id==='v1').bookings.find(x=>x.id===%r);const e=(b&&b.extras||[]).find(x=>x.id==='exKmPrepago');return [e&&e.amount,e&&e.label||'',_kmPrepagoOf(b)]})()"%bid)
-        chk(abs(float(ex2[0])-1800.15)<0.001 and ex2[1]==ex[1] and ex2[2]==12001,'Editar y guardar sin tocar: mismos 12001 km y 1800,15 €',ex2)
+        ex2=J("(()=>{const b=V.find(v=>v.id==='v1').bookings.find(x=>x.id===%r);const e=(b&&b.extras||[]).find(x=>x.id==='exKmPack');return [e&&e.amount,e&&e.label||'',_kmPackOf(b)]})()"%bid)
+        chk(abs(float(ex2[0] or 0)-168.14)<0.001 and ex2[1]==ex[1] and ex2[2]==1201,'Editar y guardar sin tocar: mismos 1201 km y 168,14 €',ex2)
         J("closeSheet()")
         # Dato antiguo con decimales: se lee y se guarda igual si no se toca
         J("(()=>{const v=V.find(x=>x.id==='v1'),t=todayStr();v.bookings.push({id:'kmOldDec',startDate:addDays(t,60),startTime:'10:00',endDate:addDays(t,63),endTime:'10:00',platform:'sinapp',amount:80,clientName:'Km Decimal Antiguo',finance:[],fianza:0,paid:false,kmStart:12000.5,kmEnd:13000.5});})()")

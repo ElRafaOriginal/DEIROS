@@ -189,6 +189,46 @@ const KM_RATE_CFG={
   turismo:  {base:200, b:40.18, kmPre:0.15, kmExtra:0.19, total30:3000},
   furgoneta:{base:200, b:40.18, kmPre:0.15, kmExtra:0.19, total30:3000},
 };
+
+// ── PR 21 · Paquetes de km extra (decisión de Rafael, 26/12/2026). Precios con IVA incluido. ──
+// Km contratados por adelantado: TODO el paquete al precio del tramo en el que cae el total (no marginal). Por encima del último tramo no hay precio: se ofrecen ilimitados.
+// Km ilimitados: precio cerrado por alquiler, solo desde «minDays» días. Exceso al devolver: «excess» €/km sobre los km incluidos + contratados; 0 con ilimitados.
+// Configuración: settings.kmPacks (campo opcional dentro de settings, que ya existe en Firestore data/main y en la copia v4). Solo se guarda si no es la de por defecto,
+// así sin cambios la copia v4 y data/main tienen exactamente las claves y los valores de siempre. La leen la app y todos los PDF (nunca valores fijos duplicados).
+const KM_PACK_DEF={tiers:[{to:499,price:0.15},{to:1499,price:0.14},{to:3000,price:0.13}],excess:0.20,quick:[100,200,300,500,750,1000,1500,2000,3000],unl:420,minDays:7};
+const KM_OLD_IDS=['exBolsa200','exBolsa500','exBolsa1000','exKmPrepago']; // packs antiguos: ya no se ofrecen; se conservan en alquileres y presupuestos antiguos
+function _kmCfgNorm(c){
+  if(!c||typeof c!=='object'||Array.isArray(c))return null;
+  const num=(x,a,b)=>typeof x==='number'&&isFinite(x)&&x>=a&&x<=b;
+  if(!Array.isArray(c.tiers)||!c.tiers.length||c.tiers.length>10)return null;
+  let prev=0;const tiers=[];
+  for(const t of c.tiers){if(!t||typeof t!=='object'||!Number.isInteger(t.to)||t.to<=prev||t.to>100000||!num(t.price,0,100))return null;tiers.push({to:t.to,price:Math.round(t.price*1000)/1000});prev=t.to;}
+  if(!num(c.excess,0,100)||!num(c.unl,0,100000)||!Number.isInteger(c.minDays)||c.minDays<1||c.minDays>365)return null;
+  if(!Array.isArray(c.quick)||!c.quick.length||c.quick.length>15||!c.quick.every(k=>Number.isInteger(k)&&k>=1&&k<=prev))return null;
+  return {tiers,excess:Math.round(c.excess*1000)/1000,quick:[...new Set(c.quick)].sort((a,b)=>a-b),unl:Math.round(c.unl*100)/100,minDays:c.minDays};
+}
+function _kmCfgErr(c){return _kmCfgNorm(c)?null:'«settings · kmPacks» no es una configuración de paquetes de km válida.';}
+function _kmCfg(){const c=_kmCfgNorm(typeof AJ!=='undefined'&&AJ&&AJ.kmPacks);return c||JSON.parse(JSON.stringify(KM_PACK_DEF));}
+function _kmCfgIsDef(c){return JSON.stringify(_kmCfgNorm(c))===JSON.stringify(_kmCfgNorm(KM_PACK_DEF));}
+function _kmMax(c){c=c||_kmCfg();return c.tiers[c.tiers.length-1].to;}
+// Precio de un paquete de km: null si no es válido o pasa del último tramo
+function _kmPackPrice(km,c){c=c||_kmCfg();km=Math.round(Number(km)||0);if(!(km>=1)||km>_kmMax(c))return null;const t=c.tiers.find(t=>km<=t.to);return {km,rate:t.price,amt:Math.round(km*t.price*100)/100};}
+function _kmEur(n){return (Math.round((Number(n)||0)*100)/100).toFixed(2).replace('.',',');}
+function _kmRateTxt(n){n=Math.round((Number(n)||0)*1000)/1000;return (Math.round(n*1000)%10===0?n.toFixed(2):String(n)).replace('.',',');} // 0,2 → «0,20»; 0,155 → «0,155»
+function _kmNumTxt(n){return String(Math.round(Number(n)||0)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');}
+// Línea explicativa: «575 km × 0,14 €/km = 80,50 €»
+function _kmPackLine(km,c){const p=_kmPackPrice(km,c);return p?_kmNumTxt(p.km)+' km × '+_kmRateTxt(p.rate)+' €/km = '+_kmEur(p.amt)+' €':'';}
+function _kmPackLabel(km,c){const p=_kmPackPrice(km,c);return p?'Paquete '+_kmNumTxt(p.km)+' km ('+_kmPackLine(km,c).replace(/ = .*$/,'').replace(' €/km','€/km')+')':'Paquete '+_kmNumTxt(km)+' km';}
+// Km de un paquete nuevo guardado: del campo km (presupuestos) o de la etiqueta «Paquete 1.500 km (…)»
+function _kmPackOf(x){
+  const ex=((x&&x.extras)||[]).find(e=>e&&e.id==='exKmPack');if(!ex)return 0;
+  if(Number(ex.km)>0)return Math.round(Number(ex.km));
+  const m=/Paquete\s+([\d.]+)\s*km/.exec(ex.label||'');if(m)return parseInt(m[1].replace(/\./g,''))||0;
+  const f=((x&&x.finance)||[]).find(f=>f&&f._autoExtra&&/^Paquete\s+[\d.]+\s*km/.test(f.concept||''));const m2=f&&/Paquete\s+([\d.]+)\s*km/.exec(f.concept);return m2?parseInt(m2[1].replace(/\./g,''))||0:0;
+}
+// Alquiler con las reglas nuevas: creado o convertido desde esta versión (campo opcional kmV:2) o con un paquete nuevo
+function _kmNewRules(b){return !!b&&(b.kmV===2||(Array.isArray(b.extras)&&b.extras.some(e=>e&&e.id==='exKmPack')));}
+function _kmExcessRate(b){return _kmNewRules(b)?_kmCfg().excess:null;} // null = tarifa antigua (KM_RATE_CFG)
 // ── Tarifa por tramos de la calculadora de deiros.net (Rafael, 18/12/2026). IVA incluido. Constante de código, no es un dato guardado ──
 // Precio por defecto del alquiler y del presupuesto si no se escribe a mano un precio/día ni un total (_tarifa). d = desde cuántos días vale el tramo;
 // pd = € por día de TODOS los días (7 días de turismo = 7 × 25 = 175 €); s = precio de la semana que se enseña (furgoneta: 200/7 €/día, redondeo a

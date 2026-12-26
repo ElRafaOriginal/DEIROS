@@ -92,7 +92,7 @@ with H.playwright() as p:
         p2.evaluate("([s,e])=>{closeSheet();nav('quotes');openNewQuote();setTimeout(()=>{const g=id=>document.getElementById(id);g('qVehicle').value='v1';g('qStart').value=s;g('qEnd').value=e;g('qStartT').value='10:00';g('qEndT').value='10:00';_loadQuoteExtrasUpdate();},150)}",[d(7),d(8)]);p2.wait_for_timeout(700)
         p2.screenshot(path=os.path.join(CAP,'3-formulario-ocupado-claro.png'));c2.close()
     print('── 7. Sin campos nuevos ──')
-    cl=J(CLOUD);known=set().union(*[set(x.keys()) for x in D['quotes']])|{'bookingId','kmIncTotal','customRate','basePriceBreakdown','extrasAmount','dailyRate','totalAmount','notes','endTime','startTime'}
+    cl=J(CLOUD);known=set().union(*[set(x.keys()) for x in D['quotes']])|{'bookingId','kmIncTotal','customRate','basePriceBreakdown','extrasAmount','dailyRate','totalAmount','notes','endTime','startTime','kmV'} # PR 21: kmV opcional (reglas nuevas de km)
     chk(not sorted(set().union(*[set(x.keys()) for x in cl['quotes']])-known),'Presupuestos en la nube: ningún campo nuevo')
     chk(J("_validateBackup(_backupObject())") in (None,''),'Copia v4 válida')
     H.fin()

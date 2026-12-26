@@ -2202,3 +2202,20 @@ html.fi-lock,html.fi-lock body{overflow:hidden;}
 .d-toast.ui-alert>.grow{white-space:pre-line;overflow-wrap:anywhere;font-size:14px;}
 .d-toast.ui-alert .acts>button{min-height:44px;font-size:14px;}
 @media(max-width:380px){.d-dlg.ui-dlg .ui-dlg-acts{grid-template-columns:1fr;}}
+/* PR 21 · Paquetes de km extra */
+.kmp{margin:6px 0 10px}
+.kmp-g{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.kmp-b{min-height:48px;min-width:0;padding:6px 4px;border-radius:10px;border:1px solid var(--border2);background:var(--bg3);color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;line-height:1.2;cursor:pointer}
+.kmp-b b{font-size:13px;font-weight:700}
+.kmp-b span{font-size:12px;color:var(--text2)}
+.kmp-b.on{border-color:var(--amber);background:var(--acc-s)}
+.kmp-b.on span{color:var(--text)}
+.kmp-b:disabled{opacity:.45;cursor:not-allowed}
+.kmp-u{grid-column:span 1}
+.kmp-w,.kmp-x,.kmp-o{font-size:12px;margin:6px 0 0;color:var(--text2)}
+.kmp-w{color:var(--amber)}
+.kmp-f{display:flex;align-items:center;gap:8px;margin-top:8px}
+.kmp-f input{flex:1;min-width:0;min-height:44px;font-size:14px}
+.kmp-q{min-height:44px;margin-top:6px;font-size:12px}
+.kms-t input{min-height:44px}
+@media (max-width:420px){.kmp-g{grid-template-columns:repeat(3,minmax(0,1fr))}}

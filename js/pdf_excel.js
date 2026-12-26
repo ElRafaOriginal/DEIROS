@@ -795,6 +795,7 @@ async function generateContractPDF(vId,bookingId){
   const _kmCalc=_parseKm(g('ctKmInc'))||calcKmIncExacto(b.startDate,b.startTime||'',b.endDate,b.endTime||'',_isFurgPDF);
   const _extrasItems=b.extras||{};
   const _kmBonus=(function(){
+    if(document.getElementById('kmPackBox')&&window._kmUI)return _kmUIBonus(); // PR 21: selector común de paquetes de km
     const chk=id=>document.getElementById('ex_'+id)?.checked;
     if(chk('exKmIlimitados'))return Infinity;
     let bonus=0;
@@ -813,7 +814,7 @@ async function generateContractPDF(vId,bookingId){
   // Fianza del contrato: queda registrada en el alquiler (control de fianzas, recibo)
   {const _fz=parseFloat(String(co.fianza||'').replace(',','.'));b.fianza=Number.isFinite(_fz)&&_fz>0?Math.round(_fz*100)/100:0;if(Number(b.fianzaRetainedAmount)>b.fianza)b.fianzaRetainedAmount=Math.min(Number(b.fianzaRetainedAmount),b.fianza);_fzRetSync(b);save();} // #195
   // Mismo precio del km excedido en la Tercera y en la Sexta; recargo de combustible por litro (4.4)
-  const _kmXR=(String(co.kmExtra||'').trim()||'0.19').replace('.',',');
+  const _kmXR=(function(){const t=String(co.kmExtra||'').trim()||'0.19';const n=parseFloat(t.replace(',','.'));return Number.isFinite(n)&&/^\d+[.,]\d$/.test(t)?n.toFixed(2).replace('.',','):t.replace('.',',');})(); // PR 21: «0.2» → «0,20»
   const _recN=parseFloat(String(co.recargoCombL||'').replace(',','.'));
   const _recXR=(Number.isFinite(_recN)&&_recN>=0?_recN:2).toFixed(2).replace('.',',');
   const veh={make:g('ctVMake'),model:g('ctVModel'),plate:g('ctVPlate'),fuel:g('ctVFuel'),km:String(_parseKm(g('ctVKm'))??g('ctVKm'))};
@@ -2694,7 +2695,7 @@ let _actaBusy=false;
 function _actaKmInc(v,b){
   const isF=(v.vehicle_type||'turismo').startsWith('l'),ex=b.extras||[];
   if(b.kmIlimitados||ex.some(e=>e.id==='exKmIlimitados'))return null;
-  return calcKmIncExacto(b.startDate,safeTime(b.startTime),b.endDate,safeTime(b.endTime),isF)+(Number(b.kmContracted)||0)+(ex.some(e=>e.id==='exBolsa1000')?1000:0)+(ex.some(e=>e.id==='exBolsa500')?500:0)+(ex.some(e=>e.id==='exBolsa200')?200:0)+_kmPrepagoOf(b);
+  return calcKmIncExacto(b.startDate,safeTime(b.startTime),b.endDate,safeTime(b.endTime),isF)+(Number(b.kmContracted)||0)+(ex.some(e=>e.id==='exBolsa1000')?1000:0)+(ex.some(e=>e.id==='exBolsa500')?500:0)+(ex.some(e=>e.id==='exBolsa200')?200:0)+_kmPrepagoOf(b)+_kmPackOf(b);
 }
 // Foto para el PDF: lado largo 1024 px y JPEG 0,6; si pasa del cupo por foto, 800 px / 0,5 y luego 640 px / 0,45 (8 fotos < 1 MB)
 function _actaJpg(src,L,q){return new Promise(ok=>{const i=new Image();i.onload=()=>{try{const c=_fxCanvas(i,i.naturalWidth,i.naturalHeight,L);ok({d:c.toDataURL('image/jpeg',q),w:c.width,h:c.height});}catch(e){ok(null);}};i.onerror=()=>ok(null);i.src=src;});}
@@ -2898,6 +2899,7 @@ async function generateQuotePDF(id){
         var prepKm=Number(e.km||0);
         bonus+=prepKm;
       }
+      if(e.id==='exKmPack')bonus+=_kmPackOf({extras:[e]}); // PR 21
     });
     return bonus;
   })();
@@ -2905,8 +2907,9 @@ async function generateQuotePDF(id){
   const kmIncDia=q.dur>1?Math.round(kmTotal/q.dur):200;
   const kmIncMes=calcKmInc(30,isFurg);
   const _qD=_rentDaysTxt(_rentDays(q.startDate,q.startTime,q.endDate,q.endTime)); // duración que se muestra (q.dur guardado: el multiplicador de los extras)
-  const kmPreRate='0,15€/km';
-  const kmExcRate='0,19€/km';
+  const _kmC=_kmCfg(); // PR 21: precios de km de Ajustes (los mismos que la app)
+  const kmExcRate=_kmRateTxt(_kmC.excess)+'€/km';
+  const kmPreRate=_kmC.tiers.map(t=>_kmRateTxt(t.price)).join(' / ')+'€/km según tramo';
   const co=getCompanyData();
   const _coPie=[co.nombre||'DEIROS',co.ciudad,co.direccion,co.nif&&('NIF '+co.nif),co.telefono,co.email].filter(Boolean).join(' · ');
 
@@ -2957,7 +2960,7 @@ async function generateQuotePDF(id){
   doc.text(kmTotal.toLocaleString('es-ES')+' km',R-50,y+5,{align:'left'});
   doc.setFontSize(7);doc.setFont('helvetica','normal');doc.setTextColor(...MID);
   doc.text(_extrasKmBonus>0?kmTotalConExtras:'base '+_qD,R-50,y+9.5,{align:'left'});
-  doc.text('Exceso: '+kmExcRate+'  ·  Prepago: '+kmPreRate,R-50,y+13.5,{align:'left'});
+  doc.text('Exceso: '+kmExcRate,R-50,y+13.5,{align:'left'}); // PR 21: los paquetes van en «Plan de kilómetros» y en la página 2
   y+=22;
 
   // ── Dates: inicio → fin ──
@@ -3041,13 +3044,13 @@ async function generateQuotePDF(id){
   doc.text('PLAN DE KILÓMETROS',M,y);y+=2.5;
   doc.setDrawColor(...PDFS.K);doc.setLineWidth(0.35);doc.line(M,y,W-M,y);doc.setLineWidth(0.2);y+=5;
   const kmRows=[['Km base incluidos',kmTotal+' km']];
-  if(_extrasKmBonus===Infinity){kmRows.push(['Bolsa km','\u221e Ilimitados']);}
+  if(_extrasKmBonus===Infinity){kmRows.push(['Km ilimitados','\u221e Ilimitados']);}
   else if(_extrasKmBonus>0){
-    kmRows.push(['Bolsa km extra','+'+_extrasKmBonus+' km']);
+    kmRows.push(['Km extra contratados','+'+_extrasKmBonus+' km']);
     kmRows.push(['TOTAL KM INCLUIDOS',(kmTotal+_extrasKmBonus)+' km']);
   }
   kmRows.push(['Km por exceso al devolver (penalizaci\u00f3n)',kmExcRate]);
-  kmRows.push(['Km sueltos prepago (contrataci\u00f3n anticipada)',kmPreRate]);
+  kmRows.push(['Km extra contratados por adelantado (paquete completo a su tramo)',kmPreRate]);
   kmRows.forEach(([lbl,val],i)=>{
     doc.setDrawColor(...PDFS.LN);doc.setLineWidth(0.15);doc.line(M,y+4,W-M,y+4);doc.setLineWidth(0.2);
     doc.setFontSize(8);doc.setFont('helvetica','normal');doc.setTextColor(...PDFS.T);
@@ -3077,7 +3080,7 @@ async function generateQuotePDF(id){
   // ── Conditions ──
   const conds=[
     '\u2022 Seguro de responsabilidad civil obligatoria incluido en el precio.',
-    '\u2022 Km incluidos para '+_qD+': '+kmTotalConExtras+' (progresi\u00f3n logar\u00edtmica: 200km d\u00eda 1, ~3.000km/30d). Km prepago (anticipo): '+kmPreRate+'  \u2022  Exceso al devolver: '+kmExcRate,
+    '\u2022 Km incluidos para '+_qD+': '+kmTotalConExtras+' (progresi\u00f3n logar\u00edtmica: 200km d\u00eda 1, ~3.000km/30d). Km extra por adelantado: '+kmPreRate+'  \u2022  Exceso al devolver: '+kmExcRate,
     '\u2022 Combustible: pol\u00edtica full-to-full. Entrega y devoluci\u00f3n al mismo nivel.',
     '\u2022 Cancelaci\u00f3n gratuita hasta 24 h antes del inicio. Se\u00f1al del 30% no reembolsable si se cancela en menos de 24 h.',
     '\u2022 Conductor con 26 a\u00f1os cumplidos y carnet de conducir en vigor con al menos 2 a\u00f1os de antig\u00fcedad + DNI o pasaporte.',
@@ -3116,44 +3119,40 @@ async function generateQuotePDF(id){
     u+=7;
   };
 
-  // ── BOLSAS DE KILOMETROS ──────────────────────────────────────────────────
-  _blk('BOLSAS DE KILOMETROS','Contrata ahora y evita el cargo por exceso al devolver (0,19€/km).',82);
+  // ── PAQUETES DE KM EXTRA (PR 21) ─ leídos de la configuración de Ajustes (_kmCfg) ──────────
+  _blk('PAQUETES DE KM EXTRA','Contrata ahora y evita el cargo por exceso al devolver ('+_kmRateTxt(_kmC.excess)+'€/km).',76);
 
-  // 4 tarjetas de km ─ solo trazo; la recomendada en morado y la de ilimitados en dorado
-  const _kW=(CW-3*4)/4; // ~41.5 mm c/u
-  const _kCards=[
-    ['+200 km','24,99','La mas corta','Para trayectos urbanos\ny escapadas de un dia.',false,false],
-    ['+500 km','39,99','La mas elegida','La opcion favorita.\nComodidad sin sorpresas.',true,false],
-    ['+1.000 km','59,99','Viajes largos','Recorre sin contar.\nIdeal para road trips.',false,false],
-    ['Ilimitados','79,99','Sin limites','Conduce todo lo que quieras.\nTransquilidad absoluta.',false,true],
-  ];
-  _kCards.forEach(function(card,i){
-    var kx=M+i*(_kW+4),ky=u,kh=47;
-    var isRecom=card[4],isTop=card[5];
-    doc.setDrawColor(...(isRecom?PDFS.P:isTop?PDFS.P:PDFS.LN));doc.setLineWidth(isRecom||isTop?0.6:0.3);
-    doc.rect(kx,ky,_kW,kh,'S');doc.setLineWidth(0.2);
-    // Etiqueta
-    doc.setFontSize(6);doc.setFont('jbm','bold');doc.setTextColor(...(isRecom?PDFS.P:isTop?PDFS.P:PDFS.T2));
-    doc.text(card[2].toUpperCase(),kx+4,ky+7);
-    // Km label grande
-    doc.setFont('syne','bold');var _fs=15;doc.setFontSize(_fs);
-    while(doc.getTextWidth(card[0])>_kW-8&&_fs>9){_fs-=0.5;doc.setFontSize(_fs);}
-    doc.setTextColor(...PDFS.K);doc.text(card[0],kx+4,ky+20);
-    // Precio
-    doc.setFontSize(12);doc.setFont('jbm','bold');doc.setTextColor(...PDFS.P);
-    doc.text(card[1]+'€',kx+4,ky+29);
-    // Descripcion
-    doc.setFontSize(6.3);doc.setFont('helvetica','normal');doc.setTextColor(...PDFS.T2);
-    var dl=doc.splitTextToSize(card[3],_kW-8);
-    doc.text(dl,kx+4,ky+36);
+  // Tarjetas: paquetes rápidos de Ajustes con su precio (todo el paquete al precio de su tramo) + ilimitados
+  const _kItems=_kmC.quick.map(function(k){var p=_kmPackPrice(k,_kmC);return p?['+'+_kmNumTxt(k)+' km',_kmEur(p.amt),_kmRateTxt(p.rate)+' €/km',false]:null;}).filter(Boolean);
+  _kItems.push(['Ilimitados',_kmEur(_kmC.unl),'desde '+_kmC.minDays+' dias',true]);
+  const _kCols=5,_kW=(CW-(_kCols-1)*3)/_kCols,_kH=24;
+  _kItems.forEach(function(card,i){
+    var col=i%_kCols,row=Math.floor(i/_kCols);
+    var kx=M+col*(_kW+3),ky=u+row*(_kH+3);
+    doc.setDrawColor(...(card[3]?PDFS.P:PDFS.LN));doc.setLineWidth(card[3]?0.6:0.3);
+    doc.rect(kx,ky,_kW,_kH,'S');doc.setLineWidth(0.2);
+    doc.setFont('syne','bold');var _fs=11;doc.setFontSize(_fs);
+    while(doc.getTextWidth(card[0])>_kW-6&&_fs>7){_fs-=0.5;doc.setFontSize(_fs);}
+    doc.setTextColor(...PDFS.K);doc.text(card[0],kx+3,ky+8);
+    doc.setFontSize(10);doc.setFont('jbm','bold');doc.setTextColor(...PDFS.P);
+    doc.text(card[1]+'€',kx+3,ky+15.5);
+    doc.setFontSize(6);doc.setFont('jbm','normal');doc.setTextColor(...PDFS.T2);
+    doc.text(card[2],kx+3,ky+21);
   });
-  u+=53;
+  u+=Math.ceil(_kItems.length/_kCols)*(_kH+3)+2;
 
-  // Línea informativa de km sueltos (entre filetes, sin fondo)
-  doc.setDrawColor(...PDFS.LN);doc.setLineWidth(0.2);doc.line(M,u,W-M,u);doc.line(M,u+9,W-M,u+9);
-  doc.setFontSize(7.5);doc.setFont('jbm','normal');doc.setTextColor(...PDFS.T2);
-  doc.text('Km sueltos a 0,15€/km  ·  Sin bolsa, exceso al devolver: 0,19€/km  ·  Con bolsa: 0,15€/km',M+2,u+6,{maxWidth:CW-4});
-  u+=15;
+  // Tramos y condiciones (entre filetes, sin fondo)
+  const _kmTr=_kmC.tiers.map(function(t,i){var from=i?_kmC.tiers[i-1].to+1:1;return _kmNumTxt(from)+' a '+_kmNumTxt(t.to)+' km: '+_kmRateTxt(t.price)+' €/km';}).join('  ·  ');
+  doc.setDrawColor(...PDFS.LN);doc.setLineWidth(0.2);doc.line(M,u,W-M,u);
+  doc.setFontSize(7);doc.setFont('jbm','normal');doc.setTextColor(...PDFS.T2);
+  var _tl=doc.splitTextToSize('Tramos (todo el paquete al precio de su tramo): '+_kmTr,CW-4);
+  doc.text(_tl,M+2,u+5);
+  var _y2=u+5+_tl.length*3.6;
+  var _tl2=doc.splitTextToSize('Km ilimitados: '+_kmEur(_kmC.unl)+' € por alquiler, solo en alquileres de '+_kmC.minDays+' días o más (sin cargo por exceso al devolver)  ·  Exceso al devolver: '+_kmRateTxt(_kmC.excess)+' €/km sobre los km incluidos + contratados',CW-4);
+  doc.text(_tl2,M+2,_y2);
+  u=_y2+_tl2.length*3.6+3;
+  doc.line(M,u,W-M,u);
+  u+=8;
 
   // ── NUESTROS PACKS ────────────────────────────────────────────────────────
   _blk('NUESTROS PACKS','Todo lo que necesitas, listo desde el primer minuto. Sin preparativos.',64);
