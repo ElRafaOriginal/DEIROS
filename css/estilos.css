@@ -2221,8 +2221,9 @@ html.fi-lock,html.fi-lock body{overflow:hidden;}
 @media (max-width:420px){.kmp-g{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
 /* ══ PR 20b (M8): botones accesibles en lugar de div/span con onclick. .as-btn anula el estilo propio del navegador
-   para que el botón se vea igual que el div/span anterior (las clases de siempre mandan porque :where() no suma especificidad) ══ */
-:where(button.as-btn){appearance:none;-webkit-appearance:none;display:block;width:auto;margin:0;padding:0;border:0;border-radius:0;background:none;font:inherit;color:inherit;letter-spacing:inherit;line-height:inherit;text-align:inherit;text-transform:inherit;cursor:pointer;}
+   para que el botón se vea igual que el div/span anterior; width:100% porque los <button> se encogen a su contenido (las píldoras y los antiguos span conservan su ancho) (las clases de siempre mandan porque :where() no suma especificidad) ══ */
+:where(button.as-btn){appearance:none;-webkit-appearance:none;display:block;width:100%;margin:0;padding:0;border:0;border-radius:0;background:none;font:inherit;color:inherit;letter-spacing:inherit;line-height:inherit;text-align:inherit;text-transform:inherit;cursor:pointer;}
 :where(button.as-btn-in){display:inline;}
+:where(button.as-btn-in,button.as-btn.pill){width:auto;}
 .cl-stars>button.as-btn{display:grid;place-items:center;width:44px;height:44px;cursor:pointer;font-size:24px;}
 :where(button.as-btn,[role="button"][tabindex="0"]):focus-visible{outline:2px solid var(--amber);outline-offset:2px;}
