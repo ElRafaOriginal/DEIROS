@@ -80,7 +80,7 @@ with H.playwright() as p:
     J("nav('biz');setBizFM('2026-11')");W(500);c=J(CARD)
     ben=J("(()=>{const e=_getBizEntriesWithMgmt().filter(e=>e.date.slice(0,7)==='2026-11');return Math.round((e.filter(x=>x.type==='income'&&!_isDepositInc(x)).reduce((s,x)=>s+x.amount,0)-e.filter(x=>x.type==='expense').reduce((s,x)=>s+x.amount,0))*100)/100})()")
     chk(c and abs(c['rows'][0]-ben)<0.011 and abs(c['rows'][1]-(ben-c2(allN)))<0.011 and abs(c['rows'][2]-(ben-c2(mixN)))<0.011 and abs(c['dec']-c2(mixN))<0.011,'Noviembre: beneficio %.2f · si todo llevara IVA %.2f · mixto %.2f · a declarar %.2f'%(ben,ben-c2(allN),ben-c2(mixN),c2(mixN)),c)
-    chk(c and 'alquiler completo' in c['nota'] and 'se resta entero' in c['nota'],'La nota de gestión sigue ahí (IVA sobre el alquiler completo, restado entero)',c and c['nota'])
+    chk(c and c['nota']=='','PR 22: la tarjeta IVA ya no lleva la nota aclaratoria de los coches en gestión',c and c['nota'])
     J("setBizFM('2026-12')");W(300);c=J(CARD)
     chk(c and abs(c['dec']-c2(tot(D0,CON)))<0.011,'Filtro de mes: diciembre muestra solo su IVA a declarar',c)
     J("setBizFM('2026-10')");W(300);c=J(CARD)

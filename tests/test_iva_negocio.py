@@ -98,11 +98,11 @@ def run(indice,modo,etiqueta):
             hero=J("document.querySelector('.nb-hd .d-n').textContent.replace(/[^0-9,]/g,'')")
             chk(hero.replace(',','.')==('%.2f'%ben).rstrip('0').rstrip('.') or abs(float(hero.replace(',','.'))-ben)<0.011,etiqueta+'El beneficio total de la tarjeta es el de la cabecera de Negocio (no se resta IVA)',hero)
             if modo['gestion']=='alquiler':
-                chk('alquiler completo' in c['nota'] and 'se resta entero' in c['nota'] and 'solo cuente la comisión' in c['nota'],etiqueta+'Nota de gestión: IVA sobre el alquiler completo, se resta entero aunque Negocio solo cuente la comisión',c['nota'])
+                chk(c['nota']=='' and 'IVA de coches en gestión' not in c['txt'],etiqueta+'PR 22: la tarjeta IVA ya no lleva la nota aclaratoria de los coches en gestión',c['txt'])
                 # ejemplo del informe: en gestión, 300 € por Bizum → comisión 90 (beneficio de Negocio) − IVA 52,07 (de los 300 €) = 37,93
                 chk(abs((90-g)-37.93)<0.011,etiqueta+'Ejemplo en gestión: 300 € por Bizum, comisión 90 € − IVA 52,07 € = 37,93 € de beneficio mixto de ese alquiler',round(90-g,2))
             else:
-                chk('solo sobre la parte que es comisión' in c['nota'],etiqueta+'Nota de gestión (modo comisión): IVA solo sobre la comisión',c['nota'])
+                chk(c['nota']=='' and 'IVA de coches en gestión' not in c['txt'],etiqueta+'PR 22: la tarjeta IVA ya no lleva la nota aclaratoria de los coches en gestión (modo comisión)',c['txt'])
             if H.CAPTURAS and etiqueta=='':
                 J("document.getElementById('nbIva').scrollIntoView({block:'center'});0");W(200)
                 pg.screenshot(path=os.path.join(H.CAPTURAS,'iva-tarjeta-movil-oscuro.png'))
