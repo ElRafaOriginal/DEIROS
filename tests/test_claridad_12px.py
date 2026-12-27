@@ -1,6 +1,6 @@
 # PR 13 · Claridad de textos, menús, «Antes de entregar» y letra mínima 12 px.
-# Comprueba: aclaración visible del IVA estimado en Analítica (y que el cálculo «sin IVA (aprox.)» no cambia);
-# línea aclaratoria de la cifra del mes en Resumen, Negocio y Analítica;
+# Comprueba: que el cálculo «sin IVA (aprox.)» no cambia y conserva la marca «aprox.» (PR 22 quitó el párrafo que lo explicaba);
+# PR 22: sin línea aclaratoria de la cifra del mes en Resumen, Negocio y Analítica;
 # menús coherentes en móvil (390 px) y escritorio (1280 px): «Resumen», «Flota», «Presupuestos» (sin «Dashboard» ni «Vehículos»);
 # «Antes de entregar»: check manual persistente de DNI/NIE y carnet (b.preEntrega) y contrato firmado conectado con b.firmas.contrato;
 # copia v4 con preEntrega, copia v4 antigua sin él y rechazo de preEntrega mal formado;
@@ -126,21 +126,16 @@ with H.playwright() as p:
         si=J("(document.querySelector('.an-si')||{}).textContent||''")
         esp=J("(()=>{const X=new Map(),A=V.filter(v=>!v.archived),R=_anRange(A,X),S=_anStatsN(A,R.ms,X,_anGen());return 'sin IVA (aprox.) '+fmt(S.sin);})()")
         chk(si.strip()==esp.strip(),'%s · Analítica mantiene el mismo «sin IVA (aprox.)» calculado como antes'%modo,[si,esp])
-        acl=J("(()=>{const e=document.getElementById('aclIvaAnalitica');if(!e)return null;const r=e.getBoundingClientRect();return {t:e.textContent,vis:r.width>0&&r.height>0,fs:parseFloat(getComputedStyle(e).fontSize)};})()")
-        chk(acl and acl['vis'] and 'estimación aproximada' in acl['t'] and 'IVA real' in acl['t'] and 'Negocio' in acl['t'],
-            '%s · Analítica aclara que el IVA es una estimación aproximada y que el IVA real por forma de pago está en Negocio'%modo,acl)
-        s_=J("document.querySelector('.an-si')&&document.getElementById('aclIvaAnalitica')?document.querySelector('.an-si').compareDocumentPosition(document.getElementById('aclIvaAnalitica'))&4:0")
-        chk(bool(s_),'%s · la aclaración del IVA está junto a la cifra «sin IVA (aprox.)»'%modo)
+        chk('sin IVA (aprox.)' in si,'%s · Analítica conserva la marca corta «aprox.» del IVA (decisión de Rafael del 24/12)'%modo,si)
+        chk(J("!document.getElementById('aclIvaAnalitica')&&!/estimación aproximada/.test(document.body.innerText)"),'%s · PR 22: Analítica ya no lleva el párrafo que explicaba el IVA aproximado'%modo)
         shot(pg,'analitica-%d'%w)
 
-        # ── 3. Línea aclaratoria del mes ──
-        for nombre,js,eid,debe in [('Resumen','nav("dashboard")','aclResumen',['parte del propietario','Negocio']),
-                                  ('Negocio','nav("biz")','aclNegocio',['comisión','propietario','Resumen']),
-                                  ('Analítica','nav("analytics")','aclAnalitica',['Negocio','comisión'])]:
+        # ── 3. PR 22: sin líneas aclaratorias de la cifra del mes ──
+        for nombre,js,eid in [('Resumen','nav("dashboard")','aclResumen'),
+                                  ('Negocio','nav("biz")','aclNegocio'),
+                                  ('Analítica','nav("analytics")','aclAnalitica')]:
             pg.evaluate(js);pg.wait_for_timeout(600)
-            a=J("(()=>{const e=document.getElementById('%s');if(!e)return null;const r=e.getBoundingClientRect();return {t:e.textContent,vis:r.width>0&&r.height>0,fs:parseFloat(getComputedStyle(e).fontSize)};})()"%eid)
-            chk(a and a['vis'] and a['t'].startswith('Qué incluye') and all(x in a['t'] for x in debe) and a['fs']>=12,
-                '%s · %s explica en una línea qué incluye la cifra del mes'%(modo,nombre),a)
+            chk(J("!document.getElementById('%s')&&!/Qué incluye/.test(document.body.innerText)"%eid),'%s · PR 22: %s ya no lleva el párrafo «Qué incluye…»'%(modo,nombre))
             o=J(OVER)
             chk(o['sw']<=o['iw']+1 and o['x']==0,'%s · %s sin desborde horizontal'%(modo,nombre),o)
             if nombre!='Analítica':shot(pg,nombre.lower()+'-%d'%w)
