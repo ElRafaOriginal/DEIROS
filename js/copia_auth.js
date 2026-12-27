@@ -708,7 +708,7 @@ function openNotifSettings(){
     ${perm==='denied'?'<p class="d-hint aj-h">Ve a Ajustes → Privacidad → Notificaciones y permite DEIROS Fleet.</p>':''}
     ${perm==='default'?`<button class="btn-pri aj-on" onclick="_notifAsk()">Activar notificaciones</button>`:''}
     <div class="al-h"><h3>Alertas activas</h3><span class="q">${String(alerts.length).padStart(2,'0')}</span></div>
-    ${alerts.length?'<div class="d-list">'+_alGrupos(alerts.slice(0,8)).map(g=>`<div class="al-g" data-vid="${esc(g.vid)}"><div class="al-gh" onclick="closeSheet();openV('${escJs(g.vid)}')">${ico('car')} ${esc(g.vname)}<span class="q">${g.items.length}</span></div>`+g.items.map(a=>`<div class="aj-r al-gi">
+    ${alerts.length?'<div class="d-list">'+_alGrupos(alerts.slice(0,8)).map(g=>`<div class="al-g" data-vid="${esc(g.vid)}"><button type="button" class="as-btn al-gh" onclick="closeSheet();openV('${escJs(g.vid)}')">${ico('car')} ${esc(g.vname)}<span class="q">${g.items.length}</span></button>`+g.items.map(a=>`<div class="aj-r al-gi">
         <span class="aj-i">${a.ico?ico(a.ico):''}</span>
         <div class="al-b"><div class="s">${esc(a.label)}</div></div>
         <span class="chip ${a.expired?'chip-err':'chip-warn'}">${esc(_alChip(a))}</span>
@@ -1106,3 +1106,15 @@ function _kmCfgSave(){
   save();closeSheet();_saveToast('Paquetes de km guardados','ok');
 }
 function _kmCfgReset(){AJ=_ajNorm(AJ);delete AJ.kmPacks;save();closeSheet();_saveToast('Paquetes de km: valores por defecto restaurados','ok');}
+
+// PR 20b (M8): los div/tr con role="button" y tabindex="0" (los que no pueden ser <button> porque contienen otros botones o son filas de tabla)
+// se activan con Enter o Espacio igual que con un clic. Los <button> nativos ya lo hacen solos; si el elemento trae su propio onkeydown, se respeta.
+document.addEventListener('keydown',function(e){
+  if(e.key!=='Enter'&&e.key!==' '&&e.key!=='Spacebar')return;
+  const el=e.target;
+  if(!el||el.nodeType!==1||el.tagName==='BUTTON'||el.tagName==='A'||el.tagName==='INPUT'||el.tagName==='TEXTAREA'||el.tagName==='SELECT')return;
+  if(el.getAttribute('role')!=='button'||!el.hasAttribute('tabindex')||el.hasAttribute('onkeydown')||el.getAttribute('aria-disabled')==='true')return;
+  if(e.repeat){e.preventDefault();return;}
+  e.preventDefault();
+  el.click();
+});

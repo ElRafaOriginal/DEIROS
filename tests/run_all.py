@@ -107,6 +107,7 @@ TODAS+=[('test_danos_coche.py',[],True)] # PR 17: marcar daños en un dibujo del
 TODAS+=[('test_dos_dispositivos.py',[],True)] # PR 18: protección al usar la app en dos dispositivos (I5)
 TODAS+=[('test_limpiezas_auditoria.py',[],True)] # PR 19: limpiezas de auditoría (M2, M3, M4, M11, M12 y EXTRAS_CAT)
 TODAS+=[('test_dialogos_accesibles.py',[],True)] # PR 20: diálogos propios en lugar de alert/confirm/prompt
+TODAS+=[('test_botones_accesibles.py',[],True)] # PR 20b: botones accesibles en lugar de div/span con onclick (M8)
 
 TODAS+=[('test_paquetes_km.py',[],True)] # PR 21: paquetes de km extra (26/12/2026)
 if __name__=='__main__':main()

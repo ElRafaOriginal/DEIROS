@@ -34,54 +34,54 @@
     <div class="desk-logo-sub">FLEET MANAGER</div>
   </div>
   <div class="desk-nav">
-    <div class="desk-ni active" id="dni-dashboard" onclick="nav('dashboard')">
+    <button type="button" class="as-btn desk-ni active" id="dni-dashboard" onclick="nav('dashboard')">
       <span class="desk-icon"><i data-ico="chart"></i></span><span class="desk-lbl">Resumen</span>
-    </div>
-    <div class="desk-ni" id="dni-rentals" onclick="nav('rentals')">
+    </button>
+    <button type="button" class="as-btn desk-ni" id="dni-rentals" onclick="nav('rentals')">
       <span class="desk-icon"><i data-ico="key"></i></span><span class="desk-lbl">Alquileres</span>
-    </div>
-    <div class="desk-ni" id="dni-vehicles" onclick="nav('vehicles')">
+    </button>
+    <button type="button" class="as-btn desk-ni" id="dni-vehicles" onclick="nav('vehicles')">
       <span class="desk-icon"><i data-ico="car"></i></span><span class="desk-lbl">Flota</span>
-    </div>
-    <div class="desk-ni" id="dni-contracts" onclick="nav('contracts')">
+    </button>
+    <button type="button" class="as-btn desk-ni" id="dni-contracts" onclick="nav('contracts')">
       <span class="desk-icon"><i data-ico="doc"></i></span><span class="desk-lbl">Presupuestos</span>
-    </div>
-    <div class="desk-ni" id="dni-biz" onclick="nav('biz')">
+    </button>
+    <button type="button" class="as-btn desk-ni" id="dni-biz" onclick="nav('biz')">
       <span class="desk-icon"><i data-ico="briefcase"></i></span><span class="desk-lbl">Negocio</span>
-    </div>
+    </button>
     <div class="desk-nav-sep"></div>
     <div class="desk-nav-label">OTROS</div>
-    <div class="desk-ni-sm" id="dni-clients" onclick="nav('clients')">
+    <button type="button" class="as-btn desk-ni-sm" id="dni-clients" onclick="nav('clients')">
       <span class="desk-icon"><i data-ico="user"></i></span><span class="desk-lbl">Clientes</span>
-    </div>
-    <div class="desk-ni-sm" id="dni-agenda" onclick="nav('agenda')">
+    </button>
+    <button type="button" class="as-btn desk-ni-sm" id="dni-agenda" onclick="nav('agenda')">
       <span class="desk-icon"><i data-ico="calendar"></i></span><span class="desk-lbl">Agenda</span>
-    </div>
-    <div class="desk-ni-sm" id="dni-owners" onclick="nav('owners')">
+    </button>
+    <button type="button" class="as-btn desk-ni-sm" id="dni-owners" onclick="nav('owners')">
       <span class="desk-icon"><i data-ico="users"></i></span><span class="desk-lbl">Propietarios</span>
-    </div>
-    <div class="desk-ni-sm" id="dni-analytics" onclick="nav('analytics')">
+    </button>
+    <button type="button" class="as-btn desk-ni-sm" id="dni-analytics" onclick="nav('analytics')">
       <span class="desk-icon"><i data-ico="trend-up"></i></span><span class="desk-lbl">Analítica</span>
-    </div>
-    <div class="desk-ni-sm" onclick="openPendingDeposits()">
+    </button>
+    <button type="button" class="as-btn desk-ni-sm" onclick="openPendingDeposits()">
       <span class="desk-icon"><i data-ico="lock"></i></span><span class="desk-lbl">Fianzas</span>
-    </div>
-    <div class="desk-ni-sm" id="dni-archive" onclick="nav('archive')">
+    </button>
+    <button type="button" class="as-btn desk-ni-sm" id="dni-archive" onclick="nav('archive')">
       <span class="desk-icon"><i data-ico="box"></i></span><span class="desk-lbl">Archivo</span>
-    </div>
-    <div class="desk-ni-sm" id="dni-recurring" onclick="nav('recurring')">
+    </button>
+    <button type="button" class="as-btn desk-ni-sm" id="dni-recurring" onclick="nav('recurring')">
       <span class="desk-icon"><i data-ico="repeat"></i></span><span class="desk-lbl">Recurrentes</span>
-    </div>
-    <div class="desk-ni-sm" id="dni-multas" onclick="nav('multas')">
+    </button>
+    <button type="button" class="as-btn desk-ni-sm" id="dni-multas" onclick="nav('multas')">
       <span class="desk-icon"><i data-ico="alert"></i></span><span class="desk-lbl">Multas</span>
-    </div>
+    </button>
   </div>
   <div class="desk-footer">
-    <div class="desk-footer-btn" onclick="openNotifSettings()"><i data-ico="bell"></i> <span>Notificaciones</span></div>
-    <div class="desk-footer-btn" onclick="openBackup()"><i data-ico="save"></i> <span>Copia de seguridad</span></div>
-    <div class="desk-footer-btn" onclick="openReviewSettings()"><i data-ico="star"></i> <span>Reseñas de Google</span></div>
-    <div class="desk-footer-btn" onclick="openCompanySettings()"><i data-ico="building"></i> <span>Empresa</span></div>
-    <div class="desk-footer-btn" onclick="doLogout()" style="color:var(--red)"><i data-ico="logout"></i> <span>Cerrar sesión</span></div>
+    <button type="button" class="as-btn desk-footer-btn" onclick="openNotifSettings()"><i data-ico="bell"></i> <span>Notificaciones</span></button>
+    <button type="button" class="as-btn desk-footer-btn" onclick="openBackup()"><i data-ico="save"></i> <span>Copia de seguridad</span></button>
+    <button type="button" class="as-btn desk-footer-btn" onclick="openReviewSettings()"><i data-ico="star"></i> <span>Reseñas de Google</span></button>
+    <button type="button" class="as-btn desk-footer-btn" onclick="openCompanySettings()"><i data-ico="building"></i> <span>Empresa</span></button>
+    <button type="button" class="as-btn desk-footer-btn" onclick="doLogout()" style="color:var(--red)"><i data-ico="logout"></i> <span>Cerrar sesión</span></button>
   </div>
 </div>
 
@@ -103,11 +103,11 @@
   <img class="logo-osc tb-logo" src="logo_horizontal_amarillo_600x180.png" alt="DEIROS" width="133" height="40"/>
   <div class="tb-t"><div class="tt" id="TT">DEIROS</div><div class="ts" id="TS">FLEET MANAGER</div></div>
   <div style="display:flex;gap:8px;align-items:center">
-    <div class="tap44" onclick="toggleHamburger()" id="hamburgerBtn" style="width:44px;height:44px;background:transparent;border:1px solid var(--border2);border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;padding:12px">
+    <button type="button" class="as-btn tap44" onclick="toggleHamburger()" id="hamburgerBtn" aria-label="Abrir menú" style="width:44px;height:44px;background:transparent;border:1px solid var(--border2);border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;padding:12px">
       <span class="hbar" id="hbar1"></span>
       <span class="hbar" id="hbar2"></span>
       <span class="hbar" id="hbar3"></span>
-    </div>
+    </button>
   </div>
 </div>
 <!-- HAMBURGER MENU OVERLAY -->
@@ -123,69 +123,69 @@
   </div>
   <!-- Secciones -->
   <span class="q ac">Secciones</span>
-  <div onclick="closeHamburger();nav('contracts')" class="hmenu-item" id="hni-contracts" data-n="01">
+  <button type="button" onclick="closeHamburger();nav('contracts')" class="as-btn hmenu-item" id="hni-contracts" data-n="01">
     <span class="hmenu-icon"><i data-ico="doc"></i></span><span class="hmenu-lbl">Presupuestos</span>
-  </div>
-  <div onclick="closeHamburger();openFreeVehiclesSearch()" class="hmenu-item" data-n="02">
+  </button>
+  <button type="button" onclick="closeHamburger();openFreeVehiclesSearch()" class="as-btn hmenu-item" data-n="02">
     <span class="hmenu-icon"><i data-ico="search"></i></span><span class="hmenu-lbl">Coches libres</span>
-  </div>
-  <div onclick="closeHamburger();nav('clients')" class="hmenu-item" id="hni-clients" data-n="03">
+  </button>
+  <button type="button" onclick="closeHamburger();nav('clients')" class="as-btn hmenu-item" id="hni-clients" data-n="03">
     <span class="hmenu-icon"><i data-ico="user"></i></span><span class="hmenu-lbl">Clientes</span>
-  </div>
-  <div onclick="closeHamburger();nav('agenda')" class="hmenu-item" id="hni-agenda" data-n="04">
+  </button>
+  <button type="button" onclick="closeHamburger();nav('agenda')" class="as-btn hmenu-item" id="hni-agenda" data-n="04">
     <span class="hmenu-icon"><i data-ico="calendar"></i></span><span class="hmenu-lbl">Agenda</span>
-  </div>
-  <div onclick="closeHamburger();nav('owners')" class="hmenu-item" id="hni-owners" data-n="05">
+  </button>
+  <button type="button" onclick="closeHamburger();nav('owners')" class="as-btn hmenu-item" id="hni-owners" data-n="05">
     <span class="hmenu-icon"><i data-ico="users"></i></span><span class="hmenu-lbl">Propietarios</span>
-  </div>
-  <div onclick="closeHamburger();nav('analytics')" class="hmenu-item" id="hni-analytics" data-n="06">
+  </button>
+  <button type="button" onclick="closeHamburger();nav('analytics')" class="as-btn hmenu-item" id="hni-analytics" data-n="06">
     <span class="hmenu-icon"><i data-ico="trend-up"></i></span><span class="hmenu-lbl">Analítica</span>
-  </div>
-  <div onclick="closeHamburger();nav('recurring')" class="hmenu-item" id="hni-recurring" data-n="07">
+  </button>
+  <button type="button" onclick="closeHamburger();nav('recurring')" class="as-btn hmenu-item" id="hni-recurring" data-n="07">
     <span class="hmenu-icon"><i data-ico="repeat"></i></span><span class="hmenu-lbl">Gastos recurrentes</span>
-  </div>
-  <div onclick="closeHamburger();openPendingDeposits()" class="hmenu-item" data-n="08">
+  </button>
+  <button type="button" onclick="closeHamburger();openPendingDeposits()" class="as-btn hmenu-item" data-n="08">
     <span class="hmenu-icon"><i data-ico="lock"></i></span><span class="hmenu-lbl">Fianzas</span>
-  </div>
-  <div onclick="closeHamburger();nav('archive')" class="hmenu-item" id="hni-archive" data-n="09">
+  </button>
+  <button type="button" onclick="closeHamburger();nav('archive')" class="as-btn hmenu-item" id="hni-archive" data-n="09">
     <span class="hmenu-icon"><i data-ico="box"></i></span><span class="hmenu-lbl">Archivo</span>
-  </div>
-  <div onclick="closeHamburger();nav('multas')" class="hmenu-item" id="hni-multas" data-n="10">
+  </button>
+  <button type="button" onclick="closeHamburger();nav('multas')" class="as-btn hmenu-item" id="hni-multas" data-n="10">
     <span class="hmenu-icon"><i data-ico="alert"></i></span><span class="hmenu-lbl">Multas</span>
-  </div>
+  </button>
   <!-- Ajustes -->
   <span class="q ac">Ajustes</span>
-  <div onclick="closeHamburger();openNotifSettings()" class="hmenu-item" data-n="11">
+  <button type="button" onclick="closeHamburger();openNotifSettings()" class="as-btn hmenu-item" data-n="11">
     <span class="hmenu-icon"><i data-ico="bell"></i></span><span class="hmenu-lbl">Notificaciones</span>
-  </div>
-  <div onclick="closeHamburger();openBackup()" class="hmenu-item" data-n="12">
+  </button>
+  <button type="button" onclick="closeHamburger();openBackup()" class="as-btn hmenu-item" data-n="12">
     <span class="hmenu-icon"><i data-ico="save"></i></span><span class="hmenu-lbl">Copia de seguridad</span>
-  </div>
-  <div onclick="closeHamburger();openReviewSettings()" class="hmenu-item" data-n="13">
+  </button>
+  <button type="button" onclick="closeHamburger();openReviewSettings()" class="as-btn hmenu-item" data-n="13">
     <span class="hmenu-icon"><i data-ico="star"></i></span><span class="hmenu-lbl">Reseñas de Google</span>
-  </div>
-  <div onclick="closeHamburger();openCompanySettings()" class="hmenu-item" data-n="14">
+  </button>
+  <button type="button" onclick="closeHamburger();openCompanySettings()" class="as-btn hmenu-item" data-n="14">
     <span class="hmenu-icon"><i data-ico="building"></i></span><span class="hmenu-lbl">Empresa</span>
-  </div>
-  <div onclick="closeHamburger();openRateSeasons()" class="hmenu-item" data-n="15">
+  </button>
+  <button type="button" onclick="closeHamburger();openRateSeasons()" class="as-btn hmenu-item" data-n="15">
     <span class="hmenu-icon"><i data-ico="tag"></i></span><span class="hmenu-lbl">Tarifas y temporadas</span>
-  </div>
-  <div onclick="closeHamburger();openKmPackSettings()" class="hmenu-item" data-n="16">
+  </button>
+  <button type="button" onclick="closeHamburger();openKmPackSettings()" class="as-btn hmenu-item" data-n="16">
     <span class="hmenu-icon"><i data-ico="odometer"></i></span><span class="hmenu-lbl">Paquetes de km</span>
-  </div>
-  <div onclick="closeHamburger();doLogout()" class="hmenu-item err">
+  </button>
+  <button type="button" onclick="closeHamburger();doLogout()" class="as-btn hmenu-item err">
     <span class="hmenu-icon"><i data-ico="logout"></i></span><span class="hmenu-lbl">Cerrar sesión</span>
-  </div>
+  </button>
 </div>
 <div class="page" id="mainPage"><div class="pi" id="PC"></div></div>
 <nav class="bnav" id="BN">
-  <div class="ni active" onclick="nav('dashboard')" id="ni-dashboard"><div class="ni-icon"><i data-ico="chart"></i></div><div class="ni-lbl">RESUMEN</div><div class="ni-dot" id="nd-dashboard"></div></div>
-  <div class="ni" onclick="nav('rentals')" id="ni-rentals"><div class="ni-icon"><i data-ico="key"></i></div><div class="ni-lbl">ALQUIL.</div><div class="ni-dot" id="nd-rentals"></div></div>
-  <div class="ni" onclick="nav('vehicles')" id="ni-vehicles"><div class="ni-icon"><i data-ico="car"></i></div><div class="ni-lbl">FLOTA</div><div class="ni-dot" id="nd-vehicles"></div></div>
-  <div class="ni" onclick="nav('biz')" id="ni-biz"><div class="ni-icon"><i data-ico="briefcase"></i></div><div class="ni-lbl">NEGOCIO</div><div class="ni-dot" id="nd-biz"></div></div>
+  <button type="button" class="as-btn ni active" onclick="nav('dashboard')" id="ni-dashboard"><div class="ni-icon"><i data-ico="chart"></i></div><div class="ni-lbl">RESUMEN</div><div class="ni-dot" id="nd-dashboard"></div></button>
+  <button type="button" class="as-btn ni" onclick="nav('rentals')" id="ni-rentals"><div class="ni-icon"><i data-ico="key"></i></div><div class="ni-lbl">ALQUIL.</div><div class="ni-dot" id="nd-rentals"></div></button>
+  <button type="button" class="as-btn ni" onclick="nav('vehicles')" id="ni-vehicles"><div class="ni-icon"><i data-ico="car"></i></div><div class="ni-lbl">FLOTA</div><div class="ni-dot" id="nd-vehicles"></div></button>
+  <button type="button" class="as-btn ni" onclick="nav('biz')" id="ni-biz"><div class="ni-icon"><i data-ico="briefcase"></i></div><div class="ni-lbl">NEGOCIO</div><div class="ni-dot" id="nd-biz"></div></button>
   <button type="button" class="ni-new" id="NINEW" onclick="niNewClick()" aria-label="Nuevo alquiler"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg><span>Nuevo<br>alquiler</span></button>
 </nav>
-<div class="fab" id="FAB" title="Nuevo" aria-label="Nuevo" onclick="fabClick()" style="display:none">＋</div>
+<button type="button" class="as-btn fab" id="FAB" title="Nuevo" aria-label="Nuevo" onclick="fabClick()" style="display:none">＋</button>
 <div class="ov" id="OV" onclick="_shTryClose()"></div>
 <div class="sheet" id="SH"><div class="sh"></div><div id="SC"></div></div>
 

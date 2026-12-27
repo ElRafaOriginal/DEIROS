@@ -1477,7 +1477,7 @@ function openBizReportPicker(){
   openSheet(`<div class="stitle">${ico('doc')} Informe de negocio</div>
     <div class="ssub">Elige un período o selecciona los meses</div>
     <div class="d-list nb-rp">
-      ${presets.map((p,i)=>`<div class="d-row" onclick="dlBizReport('${escJs(p.from)}','${escJs(p.to)}','${escJs(p.label)}')"><span class="q">${String(i+1).padStart(2,'0')}</span><span class="t">${esc(p.label)}</span>${ico('download')}</div>`).join('')}
+      ${presets.map((p,i)=>`<button type="button" class="as-btn d-row" onclick="dlBizReport('${escJs(p.from)}','${escJs(p.to)}','${escJs(p.label)}')"><span class="q">${String(i+1).padStart(2,'0')}</span><span class="t">${esc(p.label)}</span>${ico('download')}</button>`).join('')}
     </div>
     <div class="al-h"><h3>Rango personalizado</h3></div>
     <div class="d-f"><label class="q" for="bizRptFrom">Desde</label><input type="month" id="bizRptFrom" value="${esc(safeMonth(ym(y,0)))}" max="${esc(safeMonth(curM))}"/></div>

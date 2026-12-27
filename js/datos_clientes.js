@@ -580,11 +580,11 @@ function renderClientsBody(){
     h+=`<div class="cl-g">`;
     filtered.forEach(cl=>{
       const bks=_clientsGetBks(cl);const total=bks.reduce((s,b)=>s+(b.cancelled||b.cancellation?_bookingRealTotal(b):Number(b.amount)||0),0);const nBk=bks.filter(b=>!b.cancelled&&!b.cancellation).length; // cancelado: no cuenta como alquiler; suma su penalización neta (_bookingRealTotal), como el informe PDF
-      h+=`<div class="d-card s cl-gc" onclick="${open(cl)}">
+      h+=`<button type="button" class="as-btn d-card s cl-gc" onclick="${open(cl)}">
         <div><div class="cl-gn">${esc(cl.name||'Sin nombre')}</div><div class="d-meta cl-gm">${esc(cl.dni?_sxM('dni',cl.dni):cl.phone?_sxM('tel',cl.phone):'Sin datos')}</div></div>
         <div class="spec cl-gs"><div>Total<b class="cl-in">${fmt(total)}</b></div><div>Alq.<b>${nBk}</b></div></div>
         <div class="cl-gr">${ico('star',null,'ico-fill').repeat(cl.rating||0)+ico('star').repeat(5-(cl.rating||0))}</div>
-      </div>`;
+      </button>`;
     });
     h+=`</div>`;
   } else {
@@ -593,11 +593,11 @@ function renderClientsBody(){
     filtered.forEach((cl,i)=>{
       const bks=_clientsGetBks(cl);const total=bks.reduce((s,b)=>s+(b.cancelled||b.cancellation?_bookingRealTotal(b):Number(b.amount)||0),0);const nBk=bks.filter(b=>!b.cancelled&&!b.cancellation).length; // cancelado: no cuenta como alquiler; suma su penalización neta (_bookingRealTotal), como el informe PDF
       const ids=[_sxM('dni',cl.dni),_sxM('tel',cl.phone)].filter(Boolean).map(x=>esc(x)).join(' · ');const ult=bks.find(b=>!b.cancelled&&!b.cancellation); // «Último»: el último no cancelado
-      h+=`<div class="d-row cl-r${_clientsMode==='compact'?' cl-rc':''}" onclick="${open(cl)}">
+      h+=`<button type="button" class="as-btn d-row cl-r${_clientsMode==='compact'?' cl-rc':''}" onclick="${open(cl)}">
         <span class="q">${String(i+1).padStart(2,'0')}</span>
         <div class="al-b"><div class="t ell">${esc(cl.name||'Sin nombre')}</div><div class="s ell">${ids||'Sin datos'}${_clientsMode==='compact'?'':' '+stars(cl)}</div>${_clientsMode!=='compact'&&ult?`<div class="s ell">Último ${esc(fmtDMY(ult.startDate))} · ${esc(ult.vname)}</div>`:''}${_clientsMode!=='compact'&&cl.notes?`<div class="cl-nt">${esc(cl.notes)}</div>`:''}</div>
         <div class="r"><b class="cl-in">${fmt(total)}</b><span class="mono2">${nBk} ${_clientsMode==='compact'?'alq.':'alquiler'+(nBk!==1?'es':'')}</span></div>
-      </div>`;
+      </button>`;
     });
     h+=`</div>`;
   }
@@ -635,7 +635,7 @@ function renderClientDetail(el){
   // Ficha del cliente: tarjeta con rótulo, nombre, ficha técnica de sus datos, valoración y total facturado en Doto tras línea discontinua
   const _dD=_clDeuda(cl),_ddH=_clDeudaHtml(cl,_dD); // estado de cuenta (18/12/2026): con deuda, «Debe X €» arriba del todo; al día, debajo de la ficha
   let h=`<div class="anim cl-det">
-  <div class="back" onclick="_clientDetail=null;renderClients(document.getElementById('PC'))"><span style="font-size:18px">${ico('arrow-left')}</span>Volver a clientes</div>
+  <button type="button" class="as-btn back" onclick="_clientDetail=null;renderClients(document.getElementById('PC'))"><span style="font-size:18px">${ico('arrow-left')}</span>Volver a clientes</button>
   ${_dD.rows.length?_ddH:''}
   <div class="d-card xl cl-c">
     <div class="d-ch"><span class="q ac">Cliente</span><span class="sx-r">${_sxEye(cl.dni||cl.phone||cl.email||cl.address||cl.birthdate)}<button class="btn-sec cl-ed" onclick="openEditClient('${escJs(cl.id)}')">${ico('edit')} Editar</button></span></div>
@@ -647,7 +647,7 @@ function renderClientDetail(el){
     </div>
     ${_waBtns(cl.phone,'c',cl.id)}
     <div class="wa-two cl-nw"><button type="button" class="btn-pri" onclick="openNewRentalPicker('${escJs(cl.id)}')">${ico('key')} Nuevo alquiler</button><button type="button" class="btn-sec" onclick="openNewQuote();_clPickerSelect('qClient','${escJs(cl.id)}')">${ico('quote')} Presupuesto</button></div>
-    <div class="cl-rate"><span class="q">Valoración</span><div class="cl-stars">${[1,2,3,4,5].map(i=>`<span class="tap44" onclick="setClientRating('${escJs(cl.id)}',${i})">${i<=(cl.rating||0)?ico('star',null,'ico-fill'):ico('star')}</span>`).join('')}</div></div>
+    <div class="cl-rate"><span class="q">Valoración</span><div class="cl-stars">${[1,2,3,4,5].map(i=>`<button type="button" class="as-btn as-btn-in tap44" onclick="setClientRating('${escJs(cl.id)}',${i})">${i<=(cl.rating||0)?ico('star',null,'ico-fill'):ico('star')}</button>`).join('')}</div></div>
     ${cl.notes?`<p class="d-note">${esc(cl.notes)}</p>`:''}
     <div class="d-tot"><span class="q">Total facturado</span><div class="d-n n2">${esc(_tE)}<small>${esc(_tD)}</small></div><p>${nBk} alquiler${nBk!==1?'es':''} · IVA incluido</p></div>
   </div>
@@ -661,11 +661,11 @@ function renderClientDetail(el){
     bks.forEach(b=>{
       const p=PLATS[b.platform];
       const pc={amovens:'var(--plat-amovens)',getaround:'var(--plat-getaround)',sinapp:'var(--plat-sinapp)'}[_platK(b.platform)]||'var(--plat-otra)';
-      h+=`<div class="d-row cl-h" onclick="openV('${escJs(b.vid)}')">
+      h+=`<button type="button" class="as-btn d-row cl-h" onclick="openV('${escJs(b.vid)}')">
         <i class="dh-dot"${b.vcolor?' style="background:'+safeColor(b.vcolor)+'"':''}></i>
         <div class="al-b"><div class="t ell">${esc(b.vname)}</div><div class="s">${esc(fmtDMY(b.startDate))} → ${esc(fmtDMY(b.endDate))}${b.cancelled||b.cancellation?' · Cancelado':''}</div>${b.notes?`<div class="s ell">${esc(b.notes)}</div>`:''}</div>
         <div class="r"><b class="cl-in">${fmt((b.cancelled||b.cancellation?_bookingRealTotal(b):Number(b.amount)||0))}</b><span class="chip cl-pl" style="--pc:${pc}">${esc(p?p.label:b.platform)}</span></div>
-      </div>`;
+      </button>`;
     });
     h+='</div>';
   }

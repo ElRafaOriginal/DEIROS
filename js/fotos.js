@@ -500,7 +500,7 @@ function _fxView(){
   let o=document.getElementById('fxV');
   if(!o){o=document.createElement('div');o.id='fxV';o.className='fx-v';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');document.body.appendChild(o);}
   o.innerHTML='<div class="fx-in"><div class="d-ch"><span class="q ac">'+esc(num+' '+lbl+' · '+(fase==='entrega'?'Entrega':'Devolución')+' · '+_fxHM(f.at))+'</span><button type="button" class="d-ib" aria-label="Cerrar" onclick="_fxVClose()">'+ico('close')+'</button></div>'
-    +'<div class="fx-vi" onclick="this.classList.toggle(\'z\')"><img id="fxVImg" src="'+esc(_fxSrc(f.th))+'" alt="'+esc(lbl)+'"/></div>'
+    +'<button type="button" class="as-btn fx-vi" onclick="this.classList.toggle(\'z\')"><img id="fxVImg" src="'+esc(_fxSrc(f.th))+'" alt="'+esc(lbl)+'"/></button>'
     +(_fx.vl.length>1?'<div class="fx-nav"><button type="button" class="d-ib" aria-label="Foto anterior" onclick="_fxVGo(-1)">'+ico('arrow-left')+'</button><span class="q">'+(_fx.vi+1)+' / '+_fx.vl.length+'</span><button type="button" class="d-ib" aria-label="Foto siguiente" onclick="_fxVGo(1)">'+ico('chevron')+'</button></div>':'')
     +(ed?((isD&&fase==='devolucion'?'<div class="d-seg" role="group" aria-label="Tipo de daño"><button type="button" aria-pressed="'+(f.nuevo!==false)+'" onclick="_fxSetNuevo(\''+A+'\',\''+F+'\',1)">'+ico('alert')+' Nuevo</button><button type="button" aria-pressed="'+(f.nuevo===false)+'" onclick="_fxSetNuevo(\''+A+'\',\''+F+'\',0)">'+ico('check')+' Ya existía</button></div>':'')
       +'<div class="d-f"><label class="q" for="fxVNota">Nota</label><input id="fxVNota" type="text" maxlength="200" autocomplete="off" value="'+esc(f.nota||'')+'" placeholder="'+(isD?'Ej: arañazo de 8 cm en el paragolpes trasero':'Opcional')+'" onchange="_fxSetNota(\''+A+'\',\''+F+'\',this.value)"/>'
@@ -937,7 +937,7 @@ function _gxV(){
   const when=f?'Hecha el '+fmtDMY(ymd(new Date(f.at)))+' · '+_fxHM(f.at)+(_fx.pend.has(f.id)?' · sin subir':''):'Hueco vacío';
   o.innerHTML='<div class="fx-in"><div class="d-ch"><span class="q ac">'+esc(n+' de 08'+(t[0]===1?' · Portada':''))+'</span><button type="button" class="d-ib" aria-label="Cerrar" onclick="_gxVClose()">'+ico('close')+'</button></div>'
     +'<div><div class="stitle">'+esc(t[2])+'</div><div class="d-meta">'+esc(v.name+' · '+v.plate)+'</div></div>'
-    +(f?'<div class="fx-vi" onclick="this.classList.toggle(\'z\')"><img id="gxVImg" src="'+esc(_gx.full[f.id]||_fxSrc(f.th))+'" alt="'+esc(t[2])+'"/></div>'
+    +(f?'<button type="button" class="as-btn fx-vi" onclick="this.classList.toggle(\'z\')"><img id="gxVImg" src="'+esc(_gx.full[f.id]||_fxSrc(f.th))+'" alt="'+esc(t[2])+'"/></button>'
       :'<div class="gx-ve">'+ico(t[3],'88','vx')+'<span>'+esc(t[4])+'</span></div>')
     +'<div class="fx-nav"><button type="button" class="d-ib" aria-label="Hueco anterior" onclick="_gxVGo(-1)"'+dis+'>'+ico('arrow-left')+'</button><span class="q">'+esc(_gx.busy?'Guardando…':when)+'</span><button type="button" class="d-ib" aria-label="Hueco siguiente" onclick="_gxVGo(1)"'+dis+'>'+ico('chevron')+'</button></div>'
     +'<div class="d-acts"><div class="two"><button type="button" class="'+(f?'btn-sec':'btn-pri')+'" onclick="_gxShoot('+t[0]+')"'+dis+'>'+ico('camera')+' '+(f?'Repetir':'Cámara')+'</button><button type="button" class="btn-sec" onclick="_gxShoot('+t[0]+',1)"'+dis+'>'+ico('upload')+' Galería</button></div>'
