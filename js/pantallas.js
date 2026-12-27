@@ -156,8 +156,6 @@ function renderAnalytics(el){
     <div class="d-n n1 ${S.ben<0?'neg':S.ben>0?'ac c-ok':'ac'}">${esc(_bE)}<small>${esc(_bD)}</small></div>
     <div class="d-meta an-mg">Margen ${_anMgH(S)}</div>
     <div class="d-meta an-si">sin IVA (aprox.) ${esc(fmt(S.sin))}</div>
-    <p class="mes-acl an-iva-acl" id="aclIvaAnalitica">«sin IVA (aprox.)» es una estimación aproximada. El IVA real según la forma de pago está en Negocio, en la tarjeta «IVA».</p>
-    <p class="mes-acl" id="aclAnalitica">Qué incluye el beneficio neto: la misma cifra que Negocio (coches propios y movimientos generales y, de los coches en gestión, solo la comisión de DEIROS, sin la parte del propietario), en el período elegido y sin fianzas.</p>
     ${_sg?`<div class="d-meta an-sg">sin gastos generales</div>`:''}
     ${_meta?`<div class="d-meta an-dl">${_meta}</div>`:''}
     ${_hs.length>1?`<div class="spec an-hs">${_hs.map(([l,v,c,sb])=>`<div>${esc(l)}<b class="${v<0?'err':v>0?'c-ok':c}">${fmt(v)}</b>${sb?`<span class="dh-sub">${esc(sb)}</span>`:''}</div>`).join('')}</div>`:''}
@@ -2496,8 +2494,7 @@ function renderDash(el){
   const _mes=`<section class="dh-card hl dotbg dh-res${_hid?' hid':''}">
     <div class="dh-h"><span class="q ac">Resultado flota</span><span class="dh-hr"><span class="q">${MON_LABEL.slice(0,3).toUpperCase()} ${now.getFullYear()}</span><button type="button" class="dh-eye" onclick="_dashEye(this)" aria-pressed="${_hid}" aria-label="${_hid?'Mostrar cifras':'Ocultar cifras'}">${ico(_hid?'eye-off':'eye')}</button></span></div>
     <div class="dh-big mx${mP<0?' neg':mP>0?' c-ok':''}${_mpE.length>6?' l':''}">${esc(_mpE)}<small>${esc(_mpD)}</small></div><div class="dh-big mx dh-mk" aria-hidden="true">••••<small>€</small></div>
-    <div class="dh-note">Incl. coches en gestión (parte del propietario) · ${mI>0?'<span class="dh-mv">Margen '+Math.round(mP/mI*100)+' % · </span><span class="dh-mk" aria-hidden="true">Margen •• % · </span>':''}${mBks} alq. este mes</div>
-    <p class="mes-acl" id="aclResumen">Qué incluye: ingresos menos gastos del mes de todos los coches activos (también el alquiler completo de los coches en gestión, con la parte del propietario) y los movimientos generales, sin fianzas. Por eso puede no coincidir con Negocio ni con Analítica.</p>
+    <div class="dh-note">${mI>0?'<span class="dh-mv">Margen '+Math.round(mP/mI*100)+' % · </span><span class="dh-mk" aria-hidden="true">Margen •• % · </span>':''}${mBks} alq. este mes</div>
     <div class="spec">
       <div><i class="dt dt-ok"></i>INGRESOS MES<b class="lg">${fmt(mI)}</b><b class="lg dh-mk" aria-hidden="true">•••• €</b></div>
       <div><i class="dt dt-err"></i>GASTOS MES<b class="lg">${fmt(mE)}</b><b class="lg dh-mk" aria-hidden="true">•••• €</b></div>
@@ -5863,7 +5860,6 @@ function renderBiz(el){
   // Cabecera con el beneficio del mes en Doto (en buildChart), exportar e informe como secundarios, filtros en píldoras y el mes en su propia línea
   let h=`<div class="anim nb">${isD?'<div style="display:grid;grid-template-columns:1fr 320px;gap:24px;align-items:start"><div>':''}
   ${buildBizChart()}
-  <p class="mes-acl" id="aclNegocio">Qué incluye el beneficio del mes: coches propios y movimientos generales y, de los coches en gestión, solo la comisión de DEIROS (no la parte del propietario), sin fianzas. El Resumen suma además la parte de los propietarios.</p>
   ${_ivaCardHtml()}
   <div class="d-acts nb-acts"><div class="two">
     <button class="btn-sec" onclick="exportGlobalExcel()">${ico('chart')} Excel</button>

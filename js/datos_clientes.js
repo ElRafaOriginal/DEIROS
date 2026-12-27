@@ -2833,13 +2833,9 @@ function _ivaCardHtml(){
   const p=ent.filter(e=>e.type==='income'&&!_isDepositInc(e)).reduce((s,e)=>s+(Number(e.amount)||0),0)-ent.filter(e=>e.type==='expense').reduce((s,e)=>s+(Number(e.amount)||0),0);
   const x=_ivaMes(sk);
   const rows=[['Beneficio total','sin restar IVA',p],['Si todo llevara IVA','resta el IVA de todos los cobros',p-x.all],['Beneficio mixto (real)','resta solo el IVA de '+_ivaLabels(),p-x.mix]];
-  const nota=x.gest>=0.005?(IVA_GESTION==='alquiler'
-    ?'Incluye '+fmtF(x.gest)+' de IVA de coches en gestión: se calcula sobre el alquiler completo cobrado al cliente y se resta entero del beneficio, aunque Negocio solo cuente la comisión como ingreso.'
-    :'Incluye '+fmtF(x.gest)+' de IVA de coches en gestión, calculado solo sobre la parte que es comisión del negocio.'):'';
   return `<div class="dh-card nb-iva" id="nbIva">
     <div class="dh-h"><span class="q ac">IVA · ${esc((MON_ES[parseInt(sm)-1]||'')+' '+sy)}</span><div class="dh-mg"><span>A DECLARAR</span><b>${fmtF(x.mix)}</b></div></div>
     <div class="nb-ivl">${rows.map(r=>`<div><span class="t">${esc(r[0])}<small>${esc(r[1])}</small></span><b style="color:${r[2]>0?'var(--color-ok)':r[2]<0?'var(--red)':'var(--text)'}">${fmtF(r[2])}</b></div>`).join('')}</div>
-    ${nota?`<p class="d-hint nb-ivn">${esc(nota)}</p>`:''}
     ${_ivaTriHtml()}
   </div>`;
 }
