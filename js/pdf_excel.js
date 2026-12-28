@@ -88,7 +88,11 @@ async function generateAnalyticsPDF(fromMonth,toMonth){
   doc.setFont('syne','bold');doc.setFontSize(26);doc.setTextColor(...(S.ben<0?PDFS.KO:PDFS.K));
   doc.text(fmt(S.ben),m,y+11);
   {const t='sin IVA (aprox.) '+fmt(S.sin);doc.setFont('jbm','normal');doc.setFontSize(8);doc.setTextColor(...PDFS.T2);doc.text(t,m,y+18);
-   const mx=m+doc.getTextWidth(t)+5;doc.setFont('jbm','bold');doc.setTextColor(...(_anMg(S)<0?PDFS.KO:PDFS.T));doc.text('Margen '+_anMgT(S),mx,y+18);} // margen, como la pantalla
+   } // PR 23: el margen (porcentaje de beneficio total) pasa, grande, junto al importe
+   // Porcentaje de beneficio total del período (_anMgT: beneficio neto / ingresos, como la pantalla), grande junto a «Beneficio neto»
+   {doc.setFont('syne','bold');doc.setFontSize(26);const bw=doc.getTextWidth(fmt(S.ben));
+    doc.setFont('jbm','normal');doc.setFontSize(6);doc.setTextColor(...PDFS.T2);doc.text('MARGEN',m+bw+8,y+4);
+    doc.setFont('syne','bold');doc.setFontSize(18);doc.setTextColor(...(_anMg(S)<0?PDFS.KO:PDFS.K));doc.text(_anMgT(S),m+bw+8,y+11);}
   // Desglose que suma la cifra, como la pantalla (anmargen): con «Todos» y coches de los dos, Propios (con generales) + Gestión; si no, coches propios, gestión y generales
   {const G=_bizNeto(R.ms,[],X,true),o=_bizNeto(R.ms,own,X,false).ben,g=_bizNeto(R.ms,mgd,X,false).ben;
    const hs=gN&&own.length&&mgd.length?[[`PROPIOS (${own.length})`,o+G.ben,G.inc||G.exp?'con generales '+fmt(G.ben):''],[`GESTIÓN (${mgd.length})`,g]]
@@ -181,6 +185,30 @@ async function generateAnalyticsPDF(fromMonth,toMonth){
     [['Facturado',st=>fmt(st.fac)],['Beneficio neto',st=>fmt(st.ben)],['Alquileres',st=>String(st.bks)],['Ocupación',st=>pct(st.occ,st.cap)+'%'],['Precio medio día',st=>st.dc?fmt(st.fac/st.dc):'—']].forEach(([l,f])=>{
       row([[l,m,'left',PDFS.T2],[f(tv[0]),m+120,'right',PDFS.T,'jbm',false,8.5],[f(tv[1]),W-m,'right',PDFS.T,'jbm',false,8.5]],8);});
   }
+
+  // ══ ROI DE LOS VEHÍCULOS EN PROPIEDAD (PR 23) ══
+  // Solo coches propios del filtro actual (v.vtype !== 'managed'); si no hay ninguno, no se muestra. Compra = purchase_price (Number), como genReport/dlReport;
+  // beneficio del período = s.ben de la tabla de coches; acumulado = tInc(v) − tExp(v), como el ROI del informe del coche. Sin precio de compra (pp > 0): «—».
+  // TOTAL: solo los propios con precio de compra, para que el ROI total sea coherente con la inversión.
+  {const oc=cars.filter(c=>c.v.vtype!=='managed');
+   if(oc.length){
+    const pc=x=>x.toFixed(1).replace('.',',')+' %';
+    const rows=oc.map(({v,s})=>{const pp=Number(v.purchase_price)||0,ok=pp>0,allP=tInc(v)-tExp(v);
+      return {v,pp,ok,ben:s.ben,allP,rp:ok?pc(s.ben/pp*100):'—',ra:ok?pc(allP/pp*100):'—'};});
+    const thR=()=>{_pdfTh(doc,y,[['VEHÍCULO',m,'left'],['COMPRA',m+76,'right'],['BENEF. PERÍODO',m+104,'right'],['ROI PERÍODO',m+128,'right'],['BENEF. ACUMULADO',m+156,'right'],['ROI ACUMULADO',W-m,'right']]);y+=7;};
+    y+=8;const hb=10+7+8*rows.length+9;need(hb<=BOT-PDFS.TOP?hb:10+7+8+8); // si el bloque entero cabe en una página, no se parte
+    sec('ROI de vehículos en propiedad');thR();
+    rows.forEach(r=>{need(8,thR);
+      doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(...PDFS.T);doc.text(_pdfFit(doc,r.v.name+(r.v.plate?' · '+r.v.plate:''),54),m,y+5.2);
+      row([[r.ok?fmt(r.pp):'—',m+76,'right',r.ok?PDFS.T:PDFS.T2,'jbm'],[fmt(r.ben),m+104,'right',r.ben<0?PDFS.KO:PDFS.T,'jbm'],
+        [r.rp,m+128,'right',r.ok&&r.ben<0?PDFS.KO:r.ok?PDFS.T:PDFS.T2,'jbm'],[fmt(r.allP),m+156,'right',r.allP<0?PDFS.KO:PDFS.T,'jbm'],
+        [r.ra,W-m,'right',r.ok&&r.allP<0?PDFS.KO:r.ok?PDFS.T:PDFS.T2,'jbm']],8,true,5.2);});
+    need(9,thR);
+    {const k=rows.filter(r=>r.ok),inv=k.reduce((t,r)=>t+r.pp,0),bp=k.reduce((t,r)=>t+r.ben,0),ba=k.reduce((t,r)=>t+r.allP,0),ok=inv>0;
+     total([['TOTAL',m,'left',PDFS.T],[ok?fmt(inv):'—',m+76,'right',PDFS.T,'jbm'],[fmt(bp),m+104,'right',bp<0?PDFS.KO:PDFS.T,'jbm'],
+       [ok?pc(bp/inv*100):'—',m+128,'right',ok&&bp<0?PDFS.KO:PDFS.T,'jbm'],[fmt(ba),m+156,'right',ba<0?PDFS.KO:PDFS.T,'jbm'],
+       [ok?pc(ba/inv*100):'—',W-m,'right',ok&&ba<0?PDFS.KO:PDFS.T,'jbm']]);}
+    y+=8;}}
 
   // ══ PÁGINA 3 · GASTOS Y DURACIÓN; PÁGINA 4 · CLIENTES Y PLATAFORMAS (alquileres que empiezan en el período, sin anonimizados) ══
   doc.addPage();y=PDFS.TOP;
