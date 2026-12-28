@@ -78,7 +78,7 @@ with H.playwright() as p:
     # ── 2. Cifras de noviembre, iguales que la pantalla «Mes» ──
     chk(after(L,'BENEFICIO NETO')==['585,00 €'] and after(L,'585,00 €')==['sin IVA (aprox.) 483,47 €'],'Beneficio neto de noviembre 585 € (Negocio) y sin IVA (aprox.) 483,47 €',after(L,'BENEFICIO NETO',2))
     chk(not any(t.startswith('vs ') for t in L),'Sin variación del beneficio',[t for t in L if t.startswith('vs ')])
-    chk(after(L,'sin IVA (aprox.) 483,47 €')==['Margen 85 %'],'Margen 85 % junto a la cifra (585 / 685)',after(L,'sin IVA (aprox.) 483,47 €'))
+    chk(after(L,'sin IVA (aprox.) 483,47 €',2)==['MARGEN','85 %'],'Margen 85 % junto a la cifra (585 / 685); PR 23: grande junto al importe, con el rótulo «MARGEN»',after(L,'sin IVA (aprox.) 483,47 €'))
     chk(after(L,'PROPIOS (2)',2)==['420,00 €','con generales -60,00 €'] and after(L,'GESTIÓN (1)')==['165,00 €'] and 'GENERALES' not in L,'Propios 420 € (con los generales −60) + Gestión 165 € = 585 €',[after(L,'PROPIOS (2)',2),after(L,'GESTIÓN (1)')])
     K={k:(before(L,k),after(L,k)) for k in ('OCUPACIÓN','PRECIO MEDIO DÍA','RINDE AL DÍA','DÍAS LIBRES')}
     chk(K=={'OCUPACIÓN':('27%',['-8 pt']),'PRECIO MEDIO DÍA':('53,33 €',['+29 %']),'RINDE AL DÍA':('12,44 €',['-7 %']),'DÍAS LIBRES':('64 d',['+24 d'])},'Las 4 cifras y su variación frente a octubre',K)
@@ -99,9 +99,10 @@ with H.playwright() as p:
     chk(io>0 and L[io-1:io+2]==['NOV 2026','OCT','NOV 2025'],'Comparativa: NOV 2026 · OCT · NOV 2025',L[io-1:io+2] if io>0 else None)
     chk(cmp=={'Facturado':['1120,00 €','830,00 €','150,00 €'],'Gastos':['100,00 €','100,00 €','0,00 €'],'Beneficio neto':['585,00 €','380,00 €','150,00 €'],'Margen':['85 %','79 %','100 %'],'Alquileres':['3','2','1'],'Clientes':['3','2','1']},'Comparativa con las cifras de la pantalla (y el margen)',cmp)
     # ── 4. Coches: lo que deja cada uno (como la pantalla), ocupación y amortización solo de los propios ──
-    names=[t for t in L if re.match(r'(Coche Uno|Furgo Dos|Coche Tres) · ',t)]
+    LC=L[:L.index('ROI DE VEHÍCULOS EN PROPIEDAD')] if 'ROI DE VEHÍCULOS EN PROPIEDAD' in L else L # PR 23: el bloque ROI repite los nombres de los propios
+    names=[t for t in LC if re.match(r'(Coche Uno|Furgo Dos|Coche Tres) · ',t)]
     chk(names==['Coche Uno · 0000AAA','Furgo Dos · 1111BBB','Coche Tres · 2222CCC'],'Coches en el mismo orden que la pantalla',names)
-    rows={n.split(' · ')[0]:L[L.index(n)+1:L.index(n)+9] for n in names}
+    rows={n.split(' · ')[0]:LC[LC.index(n)+1:LC.index(n)+9] for n in names}
     chk(rows.get('Coche Uno',[None])[0]=='Amortizado 11 % · ~61 meses' and rows['Coche Uno'][1:7]==['2','15','50%','17,33 €','520,00 €','480,00 €'],'Coche Uno: amortizado 11 % · ~61 meses; 2 alq., 15 días, 50 %, rinde 17,33 € al día, 520 € facturado, deja 480 €',rows.get('Coche Uno'))
     chk(rows.get('Furgo Dos',[None])[0]=='Gestión 30 %' and rows['Furgo Dos'][6]=='165,00 €','Furgo Dos: gestión 30 %, sin amortización, deja 165 €',rows.get('Furgo Dos'))
     chk(rows.get('Coche Tres',[None])[0]=='0' and 'Amortizado' not in ' '.join(rows.get('Coche Tres',[])),'Coche Tres: sin precio de compra, sin amortización',rows.get('Coche Tres'))
@@ -118,8 +119,8 @@ with H.playwright() as p:
     chk(after(L,'Largo (8 días o más)',3)==['2','67%','500,00 €'],'Duración: 2 largos (400 y 600 €: Ø 500 €)',after(L,'Largo (8 días o más)',3))
     # ── 6. Nada de lo antiguo ni textos que expliquen cálculos ──
     txt=' | '.join(L)
-    malos=[x for x in ('PROYECCI','Break-even','RANKING','PART.NEGOCIO','(G)','ROI','Ocup. global','ORIGEN DE CLIENTES','déficit','BFO. ACTIVIDAD','EFICIENCIA','DESGLOSE MENSUAL','DESGLOSE ECONÓMICO','Período:','€ / DÍA','€/DÍA','€/día') if x.lower() in txt.lower()]
-    chk(not malos,'Sin bloques ni textos antiguos (proyección, ranking, ROI, plataformas, eficiencia, «€/día», explicaciones…)',malos)
+    malos=[x for x in ('PROYECCI','Break-even','RANKING','PART.NEGOCIO','(G)','Ocup. global','ORIGEN DE CLIENTES','déficit','BFO. ACTIVIDAD','EFICIENCIA','DESGLOSE MENSUAL','DESGLOSE ECONÓMICO','Período:','€ / DÍA','€/DÍA','€/día') if x.lower() in txt.lower()]
+    chk(not malos,'Sin bloques ni textos antiguos (proyección, ranking, plataformas, eficiencia, «€/día», explicaciones…)',malos)
     # ── 7. Período desde/hasta: octubre y noviembre = 1025 €; enero a noviembre = pantalla «Año» ──
     L2,f2,name2,_=pdf(pg,'2026-10','2026-11')
     chk('OCT-NOV 2026' in L2 and after(L2,'BENEFICIO NETO')==['965,00 €'] and name2=='Informe-analitica_2026-10_2026-11.pdf','Octubre y noviembre: 965 € (Negocio), «OCT-NOV 2026»',[after(L2,'BENEFICIO NETO'),name2])

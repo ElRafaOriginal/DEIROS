@@ -134,8 +134,8 @@ with H.playwright() as p:
     # ── Informe PDF de Analítica = pantalla = Negocio ──
     L=[H.N(t) for t in J("async()=>await __pdfText(()=>generateAnalyticsPDF('2026-01','2026-12'))")]
     i=L.index('BENEFICIO NETO') if 'BENEFICIO NETO' in L else -1
-    chk(i>=0 and EUR(L[i+1])==nAno and L[i+2]=='sin IVA (aprox.) 1215,29 €' and L[i+3]=='Margen 60 %','PDF ene–dic: Beneficio neto 1544 € = Negocio, sin IVA (aprox.) 1215,29 € y margen 60 %',L[i:i+4])
-    chk(L[i+4:i+9]==['PROPIOS (2)','1300,00 €','con generales 40,00 €','GESTIÓN (1)','244,00 €'] and 'GENERALES' not in L,'PDF: Propios (con los generales) 1300 + Gestión 244, como la pantalla',L[i+4:i+9])
+    chk(i>=0 and EUR(L[i+1])==nAno and L[i+2]=='sin IVA (aprox.) 1215,29 €' and L[i+3:i+5]==['MARGEN','60 %'],'PDF ene–dic: Beneficio neto 1544 € = Negocio, sin IVA (aprox.) 1215,29 € y margen 60 %',L[i:i+4])
+    chk(L[i+5:i+10]==['PROPIOS (2)','1300,00 €','con generales 40,00 €','GESTIÓN (1)','244,00 €'] and 'GENERALES' not in L,'PDF: Propios (con los generales) 1300 + Gestión 244, como la pantalla',L[i+5:i+10])
     j=L.index('Margen') if 'Margen' in L else -1
     chk(j>0 and L[j+1:j+3]==['60 %','67 %'],'PDF comparativa: margen 60 % (2026) y 67 % (2025: 260 / 390)',L[j:j+3])
     rw={n:L[L.index(n)+1:L.index(n)+10] for n in ('Uno · 0000AAA','Furgo · 1111BBB','Gest · 2222CCC') if n in L}
@@ -151,7 +151,7 @@ with H.playwright() as p:
     chk(hero()==-476 and tx('.an-hero .an-mg')=='Margen -91 %' and red,'Margen negativo: −476 / 524 = −91 %, en rojo',[hero(),tx('.an-hero .an-mg'),red])
     chk(J("(()=>{const r=[...document.querySelectorAll('.an-c3>div')].find(r=>r.children[0].textContent.trim()==='Margen');return !!r&&!!r.children[1].querySelector('b.err');})()"),'Comparativa: el margen negativo de diciembre, en rojo')
     L=[H.N(t) for t in J("async()=>await __pdfText(()=>generateAnalyticsPDF('2026-12','2026-12'))")]
-    chk('Margen -91 %' in L,'PDF de diciembre: «Margen -91 %»',[t for t in L if t.startswith('Margen')])
+    chk('MARGEN' in L and L[L.index('MARGEN')+1]=='-91 %','PDF de diciembre: «Margen -91 %»',[t for t in L if t.startswith('Margen')])
     o=J('''()=>{document.getElementById('cmpA').value='2026-01';document.getElementById('cmpB').value='2026-12';runComparison();
       const r=[...document.querySelectorAll('#cmpResults .an-cmp>div')].find(r=>r.children[0].textContent.trim()==='Margen');return r?[...r.children].map(c=>c.textContent.trim()):null;}''')
     chk(o==['Margen','—','-91 %',''] and 'NaN' not in str(o),'«Elegir otros meses»: enero sin ingresos «—» (antes «0%»), diciembre −91 % y sin variación',o)
