@@ -196,7 +196,8 @@ async function generateAnalyticsPDF(fromMonth,toMonth){
     const rows=oc.map(({v,s})=>{const pp=Number(v.purchase_price)||0,ok=pp>0,allP=tInc(v)-tExp(v);
       return {v,pp,ok,ben:s.ben,allP,rp:ok?pc(s.ben/pp*100):'—',ra:ok?pc(allP/pp*100):'—'};});
     const thR=()=>{_pdfTh(doc,y,[['VEHÍCULO',m,'left'],['COMPRA',m+76,'right'],['BENEF. PERÍODO',m+104,'right'],['ROI PERÍODO',m+128,'right'],['BENEF. ACUMULADO',m+156,'right'],['ROI ACUMULADO',W-m,'right']]);y+=7;};
-    y+=8;need(10+7+8+8);sec('ROI de vehículos en propiedad');thR();
+    y+=8;const hb=10+7+8*rows.length+9;need(hb<=BOT-PDFS.TOP?hb:10+7+8+8); // si el bloque entero cabe en una página, no se parte
+    sec('ROI de vehículos en propiedad');thR();
     rows.forEach(r=>{need(8,thR);
       doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(...PDFS.T);doc.text(_pdfFit(doc,r.v.name+(r.v.plate?' · '+r.v.plate:''),54),m,y+5.2);
       row([[r.ok?fmt(r.pp):'—',m+76,'right',r.ok?PDFS.T:PDFS.T2,'jbm'],[fmt(r.ben),m+104,'right',r.ben<0?PDFS.KO:PDFS.T,'jbm'],
