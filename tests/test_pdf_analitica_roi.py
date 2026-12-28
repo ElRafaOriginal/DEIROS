@@ -76,7 +76,8 @@ def bloque(pags):
             c=(w['top']+w['bottom'])/2
             if lineas and abs(lineas[-1][0]-c)<3:lineas[-1][1].append(w)
             else:lineas.append([c,[w]])
-            ws=sorted(lineas[k],key=lambda w:w['x0']);txt=H.N(' '.join(w['text'] for w in ws))
+        for k in range(len(lineas)):
+            ws=sorted(lineas[k][1],key=lambda w:w['x0']);txt=H.N(' '.join(w['text'] for w in ws))
             if not dentro:
                 if 'ROI DE VEHÍCULOS EN PROPIEDAD' in txt:dentro=True;out.append(txt)
                 continue
