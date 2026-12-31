@@ -652,7 +652,7 @@ const EX_TXT_AL={exConductorAdicional:['Conductor adicional','14,99€/día'],ex
 function _exCatRows(ids,txt){
   return ids.map(id=>EXTRAS_CAT.find(r=>r[0]===id)).filter(Boolean).map(r=>{const t=(txt&&txt[r[0]])||[r[2],String(r[3]).replace('.',',')+'€',r[5]];return [r[0],r[1]].concat(t);});
 }
-const EX_RETIRADOS=['exProteccionDeiros','exCargadorUniversal','exFueraComunidad','exFueraNacional'];
+const EX_RETIRADOS=['exProteccionDeiros','exCargadorUniversal','exFueraComunidad','exFueraNacional','exPackConfort'];
 function _exVisible(ex,id){return EX_RETIRADOS.indexOf(id)<0||(Array.isArray(ex)&&ex.some(x=>x&&x.id===id));}
 const EX_DIA_FURG={exSeparadorCarga:14.99,exRevestimientoSuelo:9.99,exCorreasCinchas:4.99,exRampaCarga:9.99,exFajaGuantes:4.99,exCajaHerramientas:4.99,exCarretillaPlegable:4.99,exEstantesInteriores:14.99,exSeguroMercancias:9.99};
 function _exDiaAmt(id,d,isFurg){
@@ -1967,7 +1967,7 @@ function openContractForm(vId,bookingId){
       ['exPackCamping','tent','Pack Camping','49,99€','tienda 2p, 2 sacos, esterillas, linterna frontal'],
       ['exPackMascota','paw','Pack Mascota','19,99€','funda asiento trasero + arnés homologado'],
       ['exPackConfort','sparkle','Pack Confort','174,99€','depósito bonificado + conductor adicional + km ilimitados · mín. 5 días'],
-    ].map(([id,icon,label,price,note])=>_exC(id,icon,label,price,note)).join('')}
+    ].filter(r=>_exVisible(b.extras,r[0])).map(([id,icon,label,price,note])=>_exC(id,icon,label,price,note)).join('')}
   </div>
   <div class="al-q ct-kq"><span class="q">Paquetes de km extra</span><span class="mono2">base: <b id="ctKmBaseRef">${_kmBase}</b> km</span></div><span class="d-hint ct-ph">Elige un paquete o ninguno</span>
   ${_kmPackHtml()}
@@ -3700,7 +3700,7 @@ function editBooking(id){
     </div>
     <span class="q al-q">Packs</span>
     <div class="al-exl">
-      ${[['exPackBebe','child-seat','Pack Bebé','34,99€'],['exPackVerano','sun','Pack Verano','44,99€'],['exPackInvierno','snow','Pack Invierno','24,99€'],['exPackOcio','racket','Pack Ocio','4,99€/día'],['exPackCamping','tent','Pack Camping','49,99€'],['exPackMascota','paw','Pack Mascota','19,99€'],['exPackConfort','sparkle','Pack Confort','174,99€']].map(([eid,icon,label,price])=>_exR(eid,icon,label,price)).join('')}
+      ${[['exPackBebe','child-seat','Pack Bebé','34,99€'],['exPackVerano','sun','Pack Verano','44,99€'],['exPackInvierno','snow','Pack Invierno','24,99€'],['exPackOcio','racket','Pack Ocio','4,99€/día'],['exPackCamping','tent','Pack Camping','49,99€'],['exPackMascota','paw','Pack Mascota','19,99€'],['exPackConfort','sparkle','Pack Confort','174,99€']].filter(r=>_exVisible(b.extras,r[0])).map(([eid,icon,label,price])=>_exR(eid,icon,label,price)).join('')}
     </div>
     <span class="q al-q" id="rExKmLbl">KM — ${calcKmIncExacto(b.startDate,safeTime(b.startTime),b.endDate,safeTime(b.endTime),isFurgEdit)} km incluidos (${esc(_rentDaysTxt(_rentDays(b.startDate,b.startTime,b.endDate,b.endTime)))})</span>
     ${_kmPackHtml()}
@@ -4087,7 +4087,7 @@ function openNewRental(){
     </div>
     <span class="q al-q">Packs</span>
     <div class="al-exl">
-      ${[['exPackBebe','child-seat','Pack Bebé','34,99€'],['exPackVerano','sun','Pack Verano','44,99€'],['exPackInvierno','snow','Pack Invierno','24,99€'],['exPackOcio','racket','Pack Ocio','4,99€/día'],['exPackCamping','tent','Pack Camping','49,99€'],['exPackMascota','paw','Pack Mascota','19,99€'],['exPackConfort','sparkle','Pack Confort','174,99€']].map(([id,icon,label,price])=>_exR(id,icon,label,price)).join('')}
+      ${[['exPackBebe','child-seat','Pack Bebé','34,99€'],['exPackVerano','sun','Pack Verano','44,99€'],['exPackInvierno','snow','Pack Invierno','24,99€'],['exPackOcio','racket','Pack Ocio','4,99€/día'],['exPackCamping','tent','Pack Camping','49,99€'],['exPackMascota','paw','Pack Mascota','19,99€']].map(([id,icon,label,price])=>_exR(id,icon,label,price)).join('')}
     </div>
     <span class="q al-q" id="rExKmLbl">KM — ${calcKmInc(durNR,isFurgNR)} km incluidos (${durNR} día)</span>
     ${_kmPackHtml()}
@@ -6741,7 +6741,7 @@ function _openQuoteForm(q){
       ['exPackCamping','tent','Pack Camping','49.99','fixedPlus','tienda 2p, 2 sacos, esterillas, linterna frontal'],
       ['exPackMascota','paw','Pack Mascota','19.99','fixedPlus','funda asiento trasero + arnés homologado'],
       ['exPackConfort','sparkle','Pack Confort','174.99','fixedPlus','conductor adicional, km ilimitados, depósito bonificado · mín. 5d'],
-    ].map(([id,icon,label,price,type,note])=>{
+    ].filter(r=>_exVisible(q&&q.extras,r[0])).map(([id,icon,label,price,type,note])=>{
       const chk=savedExtras.some(e=>e.id===id);
       const priceDisp=type==='day'?price+'€/día':price+'€';
       return _qR(id,icon,label,price,type,chk,priceDisp+' · '+note);

@@ -3217,18 +3217,6 @@ async function generateQuotePDF(id){
   var _pRows=Math.ceil(_pkData.length/3);
   u+=_pRows*(_pH+4);
 
-  // Pack Confort — ancho completo, marco dorado fino
-  doc.setDrawColor(...PDFS.P);doc.setLineWidth(0.6);doc.rect(M,u,CW,19,'S');doc.setLineWidth(0.2);
-  doc.setFontSize(6.5);doc.setFont('jbm','bold');doc.setTextColor(...PDFS.P);
-  doc.text('PREMIUM',M+5,u+6);
-  doc.setFontSize(9.5);doc.setFont('helvetica','bold');doc.setTextColor(...PDFS.K);
-  doc.text('Pack Confort',M+5,u+13);
-  doc.setFontSize(10.5);doc.setFont('jbm','bold');doc.setTextColor(...PDFS.P);
-  doc.text('174,99€',W-M-3,u+13,{align:'right'});
-  doc.setFontSize(6.8);doc.setFont('helvetica','normal');doc.setTextColor(...PDFS.T2);
-  doc.text('Conductor adicional + Km ilimitados + Deposito bonificado  ·  La opcion todo incluido para alquileres de 5 o mas dias.',M+55,u+13,{maxWidth:CW-75});
-  u+=25;
-
   // ── CTA (texto entre filetes, sin bloque de color) ───────────────────────
   if(u+18<272){
     doc.setDrawColor(...PDFS.K);doc.setLineWidth(0.35);doc.line(M,u,W-M,u);doc.setLineWidth(0.2);
