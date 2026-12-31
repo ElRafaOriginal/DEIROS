@@ -112,4 +112,5 @@ TODAS+=[('test_sin_textos_explicativos.py',[],True)] # PR 22: quitar textos expl
 TODAS+=[('test_pdf_analitica_roi.py',[],True)] # PR 23: porcentaje de beneficio total y ROI de vehículos en propiedad en el PDF de analíticas
 
 TODAS+=[('test_paquetes_km.py',[],True)] # PR 21: paquetes de km extra (26/12/2026)
+TODAS+=[('test_sin_pack_confort.py',[],True)] # PR 24: Pack Confort retirado de la oferta; se conserva en datos antiguos
 if __name__=='__main__':main()
