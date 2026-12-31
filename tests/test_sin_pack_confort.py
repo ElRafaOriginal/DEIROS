@@ -122,7 +122,7 @@ with H.playwright() as p:
         exp=[round(300+174.99+19.99+300+19.99,2),round(300+160.50,2)]
         chk(all(abs(a-b)<0.005 for a,b in zip(inc,exp)),fase+': ingresos de coche propio y en gestión incluyen el Pack Confort',[inc,exp])
         biz=J("_getBizEntriesWithMgmt().filter(e=>/Pack Confort/.test((e.category||'')+' '+(e.description||'')+' '+(e.concept||''))).map(e=>Number(e.amount))")
-        chk(abs(sum(biz)-174.99)<0.005 and m['settle']['v2']['tI']==460.5,fase+': Negocio y liquidación del propietario incluyen el Pack Confort',[biz,m['settle']])
+        chk(abs(sum(biz)-174.99)<0.005 and m['settle']['v2'][0]==460.5,fase+': Negocio y liquidación del propietario incluyen el Pack Confort',[biz,m['settle']])
         J("nav('biz')");W(300)
         chk('Error' not in J("document.getElementById('PC').innerText"),fase+': Negocio se muestra')
         g=excel(None)
