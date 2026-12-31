@@ -626,7 +626,7 @@ const EX_DIA={exConductorAdicional:14.99,exProteccionDeiros:9.99,exCargadorUnive
 // PR 19: fuente única de los extras del contrato (alta y edición del alquiler, formulario del contrato y presupuesto).
 // [id, icono, nombre, precio, tipo de cobro, nota]. Cada pantalla conserva sus textos cortos de siempre (EX_TXT_*), pero ids, iconos y orden salen de aquí.
 const EXTRAS_CAT=[
-  ['exConductorAdicional','user','Conductor adicional','14.99','scale_dur','por alquiler'],
+  ['exConductorAdicional','user','Conductor adicional','14.99','scale_dur','14,99€/día desde 15 días'],
   ['exProteccionDeiros','shield','Protección Deiros (franquicia 350€)','9.99','day','por día'],
   ['exCargadorUniversal','plug','Cargador universal + adaptadores','2.99','day','por día'],
   ['exSillaBebe','child-seat','Silla de bebé suelta','39','fixedPlus','cobro único/escalado'],
@@ -642,21 +642,31 @@ const EX_DIA_IDS=['exConductorAdicional','exProteccionDeiros','exCargadorUnivers
 const EX_FIJO1_IDS=['exSillaBebe','exFueraComunidad','exFueraNacional'];
 const EX_FIJO2_IDS=['exDevolucionFueraHorario','exSeguroLimpieza','exRotulacion'];
 // Textos de siempre del formulario del contrato: [nombre, precio, nota]
-const EX_TXT_CT={exConductorAdicional:['Conductor adicional','14,99€/día','escala ×2 si >15 días'],exProteccionDeiros:['Protección Deiros','9,99€/día','Cubre franquicia hasta 350€'],exCargadorUniversal:['Cargador universal + adaptadores','2,99€/día',''],
+const EX_TXT_CT={exConductorAdicional:['Conductor adicional','29,98€/día','baja a 14,99€/día desde 15 días'],exProteccionDeiros:['Protección Deiros','9,99€/día','Cubre franquicia hasta 350€'],exCargadorUniversal:['Cargador universal + adaptadores','2,99€/día',''],
   exSillaBebe:['Silla de bebé suelta','39€','precio fijo (exceso proporcional >30d)'],exFueraComunidad:['Fuera de comunidad autónoma','9,99€','escala ×2 si >15 días'],exFueraNacional:['Fuera de territorio nacional','69€','escala ×2 si >15 días'],
   exDevolucionFueraHorario:['Devolución fuera de horario','14,99€',''],exSeguroLimpieza:['Seguro de limpieza (prepago)','24,99€','cobro único'],exRotulacion:['Rotulación temporal empresa','49€','']};
 // Textos de siempre del alta y la edición del alquiler: [nombre, precio]
-const EX_TXT_AL={exConductorAdicional:['Conductor adicional','14,99€/día'],exProteccionDeiros:['Protección Deiros','9,99€/día'],exCargadorUniversal:['Cargador universal','2,99€/día'],
+const EX_TXT_AL={exConductorAdicional:['Conductor adicional','29,98€/día','baja a 14,99€/día desde 15 días'],exProteccionDeiros:['Protección Deiros','9,99€/día'],exCargadorUniversal:['Cargador universal','2,99€/día'],
   exSillaBebe:['Silla de bebé','39€'],exFueraComunidad:['Fuera de comunidad','9,99€'],exFueraNacional:['Fuera de nacional','69€'],
   exDevolucionFueraHorario:['Devolución fuera de horario','14,99€'],exSeguroLimpieza:['Seguro de limpieza','24,99€'],exRotulacion:['Rotulación empresa','49€']};
 function _exCatRows(ids,txt){
-  return ids.map(id=>EXTRAS_CAT.find(r=>r[0]===id)).filter(Boolean).map(r=>{const t=(txt&&txt[r[0]])||[r[2],String(r[3]).replace('.',',')+'€',r[5]];return [r[0],r[1]].concat(t);});
+  return ids.map(id=>EXTRAS_CAT.find(r=>r[0]===id)).filter(Boolean).map(r=>{let t=(txt&&txt[r[0]])||[r[2],String(r[3]).replace('.',',')+'€',r[5]];
+    if(r[0]==='exConductorAdicional'&&window._adFormV===1)t=txt===EX_TXT_CT?['Conductor adicional','14,99€/día','escala ×2 si >15 días']:['Conductor adicional','14,99€/día'];
+    return [r[0],r[1]].concat(t);});
+}
+// PR 24: conductor adicional, escala nueva (adV:2): 29,98 €/día el primer día, baja hasta 14,99 €/día desde 15 días.
+// Alquileres y presupuestos sin adV conservan la escala antigua.
+function _adAmt(d){
+  const a=Math.round(Math.round(14.99*Math.max(1,2-Math.max(0,(d-1)/14))*100)/100*d*100)/100;
+  // Entre 14 y 15 días (horas sueltas) no puede costar más que 15 días completos.
+  return d>14&&d<15?Math.min(a,Math.round(14.99*15*100)/100):a;
 }
 const EX_RETIRADOS=['exProteccionDeiros','exCargadorUniversal','exFueraComunidad','exFueraNacional','exPackConfort'];
 function _exVisible(ex,id){return EX_RETIRADOS.indexOf(id)<0||(Array.isArray(ex)&&ex.some(x=>x&&x.id===id));}
 const EX_DIA_FURG={exSeparadorCarga:14.99,exRevestimientoSuelo:9.99,exCorreasCinchas:4.99,exRampaCarga:9.99,exFajaGuantes:4.99,exCajaHerramientas:4.99,exCarretillaPlegable:4.99,exEstantesInteriores:14.99,exSeguroMercancias:9.99};
-function _exDiaAmt(id,d,isFurg){
+function _exDiaAmt(id,d,isFurg,adV){
   const p=EX_DIA[id]!=null?EX_DIA[id]:(isFurg&&EX_DIA_FURG[id]!=null?EX_DIA_FURG[id]:null);if(p==null||!(d>0))return null;
+  if(id==='exConductorAdicional'&&adV===2)return _adAmt(d);
   if(id==='exConductorAdicional')return Math.round(Math.round(p*Math.min(2,1+Math.max(0,(d-1)/14))*100)/100*d*100)/100;
   return Math.round(p*d*100)/100;
 }
@@ -667,8 +677,8 @@ function _extExtras(b,v,oE,oT,nE,nT){
   if(b.platform&&_platK(b.platform)!=='sinapp')return out;
   const isF=String(v.vehicle_type||'').startsWith('l'),st=safeTime(b.startTime),hh=!!(st&&oT&&nT);
   const d0=_rentDaysU(_rentDays(b.startDate,hh?st:'',oE,hh?oT:'')),d1=_rentDaysU(_rentDays(b.startDate,hh?st:'',nE,hh?nT:''));
-  (Array.isArray(b.extras)?b.extras:[]).forEach(e=>{if(!e)return;const a0=_exDiaAmt(e.id,d0,isF),a1=_exDiaAmt(e.id,d1,isF);if(a0==null||a1==null)return;
-    const a=Math.round((a1-a0)*100)/100;if(a>0){out.items.push({label:String(e.label||'Extra').replace(/\s*×[\d.,]+d$/,''),amt:a});out.tot=Math.round((out.tot+a)*100)/100;}});
+  (Array.isArray(b.extras)?b.extras:[]).forEach(e=>{if(!e)return;const a0=_exDiaAmt(e.id,d0,isF,b.adV),a1=_exDiaAmt(e.id,d1,isF,b.adV);if(a0==null||a1==null)return;
+    const a=Math.max(0,Math.round((a1-a0)*100)/100);if(a>0){out.items.push({label:String(e.label||'Extra').replace(/\s*×[\d.,]+d$/,''),amt:a});out.tot=Math.round((out.tot+a)*100)/100;}});
   return out;
 }
 // En la nota de la ampliación (texto de siempre): « · Extras por día: Protección Deiros (franquicia 350€) 19,98 €; Pack Ocio 9,98 €». _ampEx la lee (recibo, anexo, precio/día).
@@ -1760,7 +1770,7 @@ function _calcExtrasTotal(dur,isFurg){
   const e={};let total=0;const _dl=String(Math.round(dur*100)/100).replace('.',','); // días de los extras en el texto («×3,67d»; enteros como siempre)
   const scale=(base,d)=>Math.round(base*Math.min(2,1+Math.max(0,(d-1)/14))*100)/100;
   const fixedPlus=(base,d)=>d<=30?base:Math.round((base+base/30*(d-30))*100)/100;
-  if(chk('exConductorAdicional')){const a=Math.round(scale(14.99,dur)*dur*100)/100;e.exConductorAdicional={label:'Conductor adicional',amt:a};total+=a;}
+  if(chk('exConductorAdicional')){const a=window._adFormV===1?Math.round(scale(14.99,dur)*dur*100)/100:_adAmt(dur);e.exConductorAdicional={label:'Conductor adicional',amt:a};total+=a;}
   if(chk('exProteccionDeiros')){const a=Math.round(9.99*dur*100)/100;e.exProteccionDeiros={label:'Protección Deiros (franquicia 350€)',amt:a};total+=a;}
   if(chk('exCargadorUniversal')){const a=Math.round(2.99*dur*100)/100;e.exCargadorUniversal={label:'Cargador universal + adaptadores',amt:a};total+=a;}
   if(chk('exSillaBebe')){const a=fixedPlus(39,dur);e.exSillaBebe={label:'Silla de bebé suelta',amt:a};total+=a;}
@@ -3633,7 +3643,7 @@ function editBooking(id){
   const _clE=_clFind({name:b.clientName,dni:b.clientDni,phone:b.clientPhone},b.id);
   closeSheet();
   // Fila de extra (lista técnica, como el asistente de alquiler). Mismos ids, clases _exrow/_kmrow y data-* que leen _toggleExtra/_kmToggleStyled
-  const _exR=(eid,icon,label,price,km)=>'<div class="_exrow'+(km?' _kmrow':'')+' al-ex" data-exid="'+eid+'" data-dur="'+dur+'" id="row_ex_'+eid+'"><span class="i">'+ico(icon)+'</span><span class="t">'+label+'</span><span class="p">'+price+'</span><div id="chk_ex_'+eid+'" class="al-ck">&nbsp;</div><input type="checkbox" id="ex_'+eid+'" style="display:none"/></div>';
+  const _exR=(eid,icon,label,price,km,note)=>'<div class="_exrow'+(km?' _kmrow':'')+' al-ex" data-exid="'+eid+'" data-dur="'+dur+'" id="row_ex_'+eid+'"><span class="i">'+ico(icon)+'</span><span class="t">'+label+(note?'<small>'+note+'</small>':'')+'</span><span class="p">'+price+'</span><div id="chk_ex_'+eid+'" class="al-ck">&nbsp;</div><input type="checkbox" id="ex_'+eid+'" style="display:none"/></div>';
   openSheet(`<div class="stitle">Editar alquiler</div><div class="ssub">${esc(fmtDMY(b.startDate))} → ${esc(fmtDMY(b.endDate))}</div>
     <div class="d-f"><label class="q" for="rNewVehicle">Vehículo</label>
       <select id="rNewVehicle">
@@ -3692,7 +3702,7 @@ function editBooking(id){
     <div class="al-h"><h3>Extras</h3><span class="mono2" id="rExDurLabel">(${esc(_rentDaysTxt(_dEd))})</span></div>
     <span class="q al-q">Por día</span>
     <div class="al-exl">
-      ${_exCatRows(EX_DIA_IDS,EX_TXT_AL).filter(r=>_exVisible(b.extras,r[0])).map(([eid,icon,label,price])=>_exR(eid,icon,label,price)).join('')}
+      ${_exCatRows(EX_DIA_IDS,EX_TXT_AL).filter(r=>_exVisible(b.extras,r[0])).map(([eid,icon,label,price,note])=>_exR(eid,icon,label,price,false,note)).join('')}
     </div>
     <span class="q al-q">Fijo por alquiler</span>
     <div class="al-exl">
@@ -4028,7 +4038,7 @@ function openNewRental(){
   _exKeepSet(null);
   const _vNR=gV();const isFurgNR=(_vNR?.vehicle_type||'turismo').startsWith('l');const durNR=1;
   // Fila de extra (lista técnica): icono · nombre · precio · marca redonda. Mismos ids, clases _exrow/_kmrow y data-* que leen _toggleExtra/_kmToggleStyled
-  const _exR=(id,icon,label,price,km)=>'<div class="_exrow'+(km?' _kmrow':'')+' al-ex" data-exid="'+id+'" data-dur="'+durNR+'" id="row_ex_'+id+'"><span class="i">'+ico(icon)+'</span><span class="t">'+label+'</span><span class="p">'+price+'</span><div id="chk_ex_'+id+'" class="al-ck">&nbsp;</div><input type="checkbox" id="ex_'+id+'" style="display:none"/></div>';
+  const _exR=(id,icon,label,price,km,note)=>'<div class="_exrow'+(km?' _kmrow':'')+' al-ex" data-exid="'+id+'" data-dur="'+durNR+'" id="row_ex_'+id+'"><span class="i">'+ico(icon)+'</span><span class="t">'+label+(note?'<small>'+note+'</small>':'')+'</span><span class="p">'+price+'</span><div id="chk_ex_'+id+'" class="al-ck">&nbsp;</div><input type="checkbox" id="ex_'+id+'" style="display:none"/></div>';
   openSheet(`<div class="stitle">Nuevo alquiler</div><div class="ssub" id="rwSub">Paso 1: lo imprescindible</div>
     <div class="wiz-bar">${['Datos','Extras','Resumen'].map((l,i)=>'<div class="wiz-stp'+(i===0?' active':'')+'" id="rwS'+(i+1)+'"><div class="wiz-dot">'+String(i+1).padStart(2,'0')+'</div><div class="wiz-lbl">'+l+'</div></div>').join('')}</div>
     <div data-rw="1">
@@ -4079,7 +4089,7 @@ function openNewRental(){
     <div class="al-h"><h3>Extras</h3><span class="mono2" id="rExDurLabel">(${durNR} día)</span></div>
     <span class="q al-q">Por día</span>
     <div class="al-exl">
-      ${_exCatRows(EX_DIA_IDS,EX_TXT_AL).filter(r=>_exVisible(null,r[0])).map(([id,icon,label,price])=>_exR(id,icon,label,price)).join('')}
+      ${_exCatRows(EX_DIA_IDS,EX_TXT_AL).filter(r=>_exVisible(null,r[0])).map(([id,icon,label,price,note])=>_exR(id,icon,label,price,false,note)).join('')}
     </div>
     <span class="q al-q">Fijo por alquiler</span>
     <div class="al-exl">
@@ -4250,7 +4260,7 @@ async function submitRental(){
   if(!v.finances)v.finances=[];
   if(!v.bookings)v.bookings=[];
   // Recoger extras seleccionados
-  window._exKeep=null;const _durSR=_rentDaysU(_rentDays(sd,st,ed,et));
+  window._exKeep=null;window._adFormV=2;const _durSR=_rentDaysU(_rentDays(sd,st,ed,et));
   const _isFurgSR=(v.vehicle_type||'').startsWith('l');
   const _extDataSR=_calcExtrasTotal(_durSR,_isFurgSR);
   const _payR=_ivaPayOk(document.getElementById('rPay')?.value); // método de pago: el del alquiler y, de entrada, el de sus extras
@@ -4264,7 +4274,7 @@ async function submitRental(){
   // Fianza: la escrita (también 0). Vacía: la de por defecto si es sin app; 0 en plataformas (gestionan ellas el depósito)
   const _fzRawSR=(document.getElementById('rFianza')?.value||'').trim();
   const _fzSR=_fzRawSR!==''?Math.max(0,Math.round((parseFloat(_fzRawSR.replace(',','.'))||0)*100)/100):(_plat==='sinapp'?(parseFloat(_fianzaDefault())||0):0);
-  v.bookings.push({id:bId,startDate:sd,startTime:st,endDate:ed,endTime:et,platform:_plat,amount:amt,notes,clientName,clientPhone,clientDni,kmStart,kmEnd,financeIds:fIds,financeId:fIds[0]||null,paid:false,extras:_extArrSR,finance:[],priceDay:_priceDaySR,fianza:_fzSR,deliveryPlace,returnPlace,kmV:2}); // PR 21: alquiler nuevo con las reglas nuevas de km
+  v.bookings.push({id:bId,startDate:sd,startTime:st,endDate:ed,endTime:et,platform:_plat,amount:amt,notes,clientName,clientPhone,clientDni,kmStart,kmEnd,financeIds:fIds,financeId:fIds[0]||null,paid:false,extras:_extArrSR,finance:[],priceDay:_priceDaySR,fianza:_fzSR,deliveryPlace,returnPlace,kmV:2,adV:2}); // PR 21: alquiler nuevo con las reglas nuevas de km
   // Guardar entradas de finanza por cada extra
   const _bkSR=v.bookings.find(b=>b.id===bId);
   if(_payR)_bkSR.payMethod=_payR;
@@ -6684,6 +6694,7 @@ function openEditQuote(id){
 }
 
 function _openQuoteForm(q){
+  window._qAdV=(!q||q.adV===2)?2:1;
   window._qKeep=q?{k:[safeDate(q.startDate),safeTime(q.startTime||'09:00')||'09:00',safeDate(q.endDate),safeTime(q.endTime||'09:00')||'09:00'].join('|'),a:Object.fromEntries((Array.isArray(q.extras)?q.extras:[]).filter(x=>x&&x.id).map(x=>[x.id,Number(x.amount)||0])),b:q.basePriceBreakdown!==Q_MANO?{amt:Number(q.baseAmount)||0,bd:q.basePriceBreakdown||'',v:q.vehicleId,r:Number(q.customRate)||0}:null}:null; // bloque 3 · #tarifa: b = base guardada (no se recalcula sin cambiar coche, fechas, horas ni precio/día)
   const today=todayStr();
   const vOpts=V.filter(v=>v.active!==false).map(v=>`<option value="${esc(v.id)}" ${q&&q.vehicleId===v.id?'selected':''}>${esc(v.name)} · ${esc(v.plate)}</option>`).join('');
@@ -6701,6 +6712,7 @@ function _openQuoteForm(q){
     const _pdisp={'day':price+'€/día','km':price+'€/km','scale_dur':'desde '+price+'€/día','scale_fixed':'desde '+price+'€','fixedPlus':price+'€','fixed':price+'€','fixed_cond':price+'€','free':'Gratis'};
     let priceDisp=_pdisp[type]||price+'€';
     if(id==='exEntregaDomicilio'){const _se=savedExtras.find(e=>e&&e.id===id);return _qR(id,icon,esc((_se&&_se.label)||label),price,type,chk,note,'<input id="qamt_'+id+'" class="al-kmn" type="text" inputmode="decimal" autocomplete="off" placeholder="50 €" aria-label="Importe de la entrega en euros" value="'+(_se?_entregaVal(_se.amount):'')+'" onclick="event.stopPropagation()" oninput="_qEntregaInp(this)"/>');}
+    if(id==='exConductorAdicional'){if(window._qAdV===2){priceDisp='29,98€/día';note='baja a 14,99€/día desde 15 días';}else note='por alquiler';}
     return _qR(id,icon,label,price,type,chk,priceDisp+' · '+note,type==='km'?`<input id="qkm_${id}" class="al-kmn" type="text" inputmode="numeric" onclick="event.stopPropagation()" oninput="_calcQuoteTotal()"/>`:'');
   }).join('');
   const _ph='Tarifa'; // #tarifa: _calcQuoteTotal pone el €/día del tramo
@@ -6899,7 +6911,7 @@ function _tarifaTemp(base,sd,D,h,m,T,tr,own){
 }
 // Alquiler ya guardado (editar, contrato): mientras no cambien sus fechas y horas, cada extra que depende de los días conserva su importe y su texto guardados,
 // así abrir y guardar sin tocar nada no cambia el precio. Entrega y km sueltos no (llevan importe o km escritos a mano). null = alquiler nuevo
-function _exKeepSet(b){window._exKeep=b?{k:[safeDate(b.startDate),safeTime(b.startTime),safeDate(b.endDate),safeTime(b.endTime)].join('|'),a:Object.fromEntries((Array.isArray(b.extras)?b.extras:[]).filter(x=>x&&x.id&&x.id!=='exEntregaDomicilio'&&x.id!=='exKmPrepago').map(x=>[x.id,{label:x.label,amt:Number(x.amount)||0}]))}:null;}
+function _exKeepSet(b){window._adFormV=(!b||b.adV===2)?2:1;window._exKeep=b?{k:[safeDate(b.startDate),safeTime(b.startTime),safeDate(b.endDate),safeTime(b.endTime)].join('|'),a:Object.fromEntries((Array.isArray(b.extras)?b.extras:[]).filter(x=>x&&x.id&&x.id!=='exEntregaDomicilio'&&x.id!=='exKmPrepago').map(x=>[x.id,{label:x.label,amt:Number(x.amount)||0}]))}:null;}
 // Acta de una devolución ya registrada (bloque 2): el exceso de km es el que se cobró (movimiento «Exceso de km» de la devolución), sin recalcular; sin ese movimiento no se cobró exceso
 function _actaKmCobrado(b){if(!b||!b.returned)return null;const f=(b.finance||[]).find(x=>x&&x._returnCharge&&x.type==='income'&&x.concept==='Exceso de km');if(!f)return {km:0,amt:0};const m=/(\d[\d.]*)\s*km/.exec(String(f.notes||''));return {km:m?Number(m[1].replace(/\./g,''))||0:0,amt:Number(f.amount)||0};}
 function calcKmInc(dur, isFurg){
@@ -6999,7 +7011,7 @@ function _calcQuoteTotal(){
     const type=row.dataset.type;
     let amt=0,km=0;
     if(type==='day')amt=Math.round(price*_qu*100)/100;
-    else if(type==='scale_dur')amt=Math.round(_qscale(price,_qu)*_qu*100)/100;
+    else if(type==='scale_dur')amt=(id==='exConductorAdicional'&&window._qAdV===2)?_adAmt(_qu):Math.round(_qscale(price,_qu)*_qu*100)/100;
     else if(type==='scale_fixed')amt=Math.round(_qscale(price,_qu)*100)/100;
     else if(type==='fixedPlus')amt=_qfixedPlus(price,_qu);
     else if(type==='km'){km=_parseKm(document.getElementById('qkm_'+id)?.value)||0;amt=Math.round(km*price*100)/100;}
@@ -7087,6 +7099,7 @@ function _saveQuote(){
     totalAmount:calc.total||0,
     notes:(document.getElementById('qNotes')?.value||'').trim(),
   };
+  if(!existing||existing.adV===2)q.adV=2; // PR 24: conserva la escala del conductor adicional
   {const _qbk=existing?(existing.bookingId||_qtBooking(existing)?.id||''):'';if(_qbk)q.bookingId=_qbk;} // editar conserva el alquiler creado desde él (antes se perdía)
   // PR 21: presupuesto nuevo → reglas nuevas de km (campo opcional kmV:2). Uno antiguo lo sigue siendo salvo que se elija un paquete nuevo.
   {const S=window._kmUI;if(!existing)q.kmV=2;else if(existing.kmV===2)q.kmV=2;else if(S&&S.quote&&S.touched&&S.sel!=null)q.kmV=2;else delete q.kmV;}
@@ -7365,6 +7378,7 @@ async function _convertQuoteToBookingDo(id){
     kmStart:Number(v.km)||0,
     finance:[],financeIds:[],financeId:null,
   };
+  if(q.adV===2)b.adV=2; // PR 24: conserva la escala del conductor adicional del presupuesto
   if(q.kmV===2)b.kmV=2; // PR 21: conserva las reglas de km del presupuesto (paquete o ilimitados ya van en extras)
   const _chgQ=await _clDniChange(_fq.id,b.clientDni,{bId,startDate:b.startDate});
   if(!_chgQ.ok)return;
