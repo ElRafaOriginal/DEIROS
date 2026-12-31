@@ -113,4 +113,5 @@ TODAS+=[('test_pdf_analitica_roi.py',[],True)] # PR 23: porcentaje de beneficio 
 
 TODAS+=[('test_paquetes_km.py',[],True)] # PR 21: paquetes de km extra (26/12/2026)
 TODAS+=[('test_sin_pack_confort.py',[],True)] # PR 24: Pack Confort retirado de la oferta; se conserva en datos antiguos
+TODAS+=[('test_conductor_inverso.py',[],True)] # PR 24: escala inversa del conductor adicional
 if __name__=='__main__':main()
