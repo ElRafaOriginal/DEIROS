@@ -206,6 +206,7 @@ function _checkBooking(b,label){
     if(!Array.isArray(b.finances))return '«'+label+' · finances» tiene que ser una lista.';
     for(let i=0;i<b.finances.length;i++){err=_checkEntry(b.finances[i],label+' · finances nº '+(i+1));if(err)return err;}
   }
+  if('adV' in b&&b.adV!=null&&b.adV!==2)return '«'+label+' · escala del conductor adicional» no es válida.'; // PR 24
   if('extras' in b&&b.extras!=null&&!Array.isArray(b.extras))return '«'+label+' · extras» tiene que ser una lista.';
   if('firmas' in b&&b.firmas!=null){err=_checkFirmas(b.firmas,label+' · firmas');if(err)return err;} // PR 10
   // PR 17: daños marcados en el dibujo del coche (campo opcional b.danos). Copias antiguas sin él: válidas. Si viene, tiene que estar bien formado.
@@ -373,6 +374,7 @@ function _validateBackup(data){
       const q=data.quotes[i];
       err=_expectStr(q,'id','quotes nº '+(i+1)+' · id')||_expectStr(q,'clientName','quotes nº '+(i+1)+' · cliente')||_expectStr(q,'notes','quotes nº '+(i+1)+' · notas')||_expectStr(q,'num','quotes nº '+(i+1)+' · número')||_expectStr(q,'clientId','quotes nº '+(i+1)+' · ficha del cliente');
       if(err)return err;
+      if('adV' in q&&q.adV!=null&&q.adV!==2)return '«quotes nº '+(i+1)+' · escala del conductor adicional» no es válida.'; // PR 24
       if('extras' in q&&q.extras!=null&&!Array.isArray(q.extras))return '«quotes nº '+(i+1)+' · extras» tiene que ser una lista.';
     }
   }

@@ -41,7 +41,7 @@ def run():
     # ── 0. Mismos importes que el alta (_calcExtrasTotal) ──
     eq=J("""(()=>{const ids=Object.keys(EX_DIA).concat(Object.keys(EX_DIA_FURG)),bad=[];
       ids.forEach(id=>[1,3,3+4/6,5,14,20,31].forEach(d=>{const f=!!EX_DIA_FURG[id];document.body.insertAdjacentHTML('beforeend','<input type=checkbox id="ex_'+id+'" checked>');
-        const a=(_calcExtrasTotal(d,f).items[id]||{}).amt;document.getElementById('ex_'+id).remove();if(a!==_exDiaAmt(id,d,f))bad.push([id,d,a,_exDiaAmt(id,d,f)]);}));return bad;})()""")
+        const a=(_calcExtrasTotal(d,f).items[id]||{}).amt;document.getElementById('ex_'+id).remove();if(a!==_exDiaAmt(id,d,f,2))bad.push([id,d,a,_exDiaAmt(id,d,f)]);}));return bad;})()""")
     chk(eq==[],'Extras por día: los mismos importes que el alta (_calcExtrasTotal) para 1 a 31 días, también con horas sueltas',eq)
     # ── 1. Ampliar 2 días a 30 €/día: + Protección 19,98 + Pack Ocio 9,98 + conductor adicional 44,96 (escala 5 días) = 74,92; la silla (fija) no ──
     t=hoja('T','2026-11-06',pd='30')
